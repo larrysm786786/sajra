@@ -2966,11 +2966,19 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .member-profile-auth-actions .responsive-action-label { display: none; }
 .member-profile-contact-list { display: grid; gap: 8px; margin-top: 12px; }
 .member-profile-contact-list .member-contact-item { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.member-biography { margin-top: 16px; }
+.member-biography h2 { margin: 0 0 6px; color: var(--accent-strong); font-size: 1.1rem; }
+.member-biography p { margin: 0; line-height: 1.8; text-align: justify; }
 .member-contact-item svg { flex: 0 0 18px; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .member-self-photo { display: flex; align-items: center; gap: 16px; }
 .member-self-photo img { width: 92px; height: 92px; border: 1px solid var(--border); border-radius: 16px; object-fit: cover; }
 .member-self-photo label { position: relative; overflow: hidden; cursor: pointer; }
 .member-self-photo input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.member-self-gallery-upload { display: grid; gap: 12px; padding: clamp(14px, 2.5vw, 20px); border: 1px solid var(--border); border-top: 3px solid var(--accent); border-radius: 14px; background: var(--surface-strong); }
+.member-self-gallery-upload h2 { margin: 0; color: var(--accent-strong); font-size: 1.05rem; }
+.member-self-gallery-upload > label { display: grid; gap: 7px; font-weight: 650; }
+.member-self-gallery-upload input[type="file"] { width: 100%; min-width: 0; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; }
+.member-self-gallery-upload .muted { margin: 0; overflow-wrap: anywhere; }
 .member-access-tools { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; padding: 16px; }
 .member-access-tools .hint { margin: 4px 0 0; }
 .member-access-batch-result { width: 100%; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--border); }
@@ -2980,6 +2988,10 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .member-setup-code-button { min-height: 40px; }
 .member-password-change-trigger { margin-top: 12px; }
 .member-self-gallery { margin-top: 24px; }
+.member-gallery-inline-upload { margin-top: 20px; padding: clamp(14px, 2.5vw, 22px); border: 1px solid var(--border); border-top: 3px solid var(--accent); border-radius: 16px; background: var(--surface-strong); }
+.member-gallery-inline-upload h2 { margin: 0; color: var(--accent-strong); font-size: 1.15rem; }
+.member-gallery-inline-upload .member-gallery-upload { margin-block: 12px 0; padding: 0; background: transparent; }
+.member-gallery-file-picked { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; color: var(--muted); overflow-wrap: anywhere; }
 @media (max-width: 720px) {
   .member-access-tools { align-items: stretch; }
   .member-access-tools > .btn-ghost { width: 100%; }

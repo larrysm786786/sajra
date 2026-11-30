@@ -16,8 +16,8 @@ const copy = {
     quiz:"Family Prize Quiz", committees:"Family Committee", title:"Title",
     quizIntro:"Take part in a short quiz about Sajra and family history. Sajra members and guests can both join.",
     committeeIntro:"Track monthly contributions and the agreed payout order. Payments are arranged separately by participants.",
-    gallery:"Family photo gallery", galleryIntro:"Browse approved family photos or send a photo to the admin/editor for review.", closeGallery:"Close gallery", zoomIn:"Zoom in", zoomOut:"Zoom out", zoomReset:"Reset zoom", previousPhoto:"Previous photo", nextPhoto:"Next photo", noMemberPhoto:"No approved photos yet. You can submit one for review.",
-    uploadPhoto:"Choose a family photo", caption:"Photo caption (optional)", submit:"Send photo for review", pending:"Photo sent to the admin/editor for review.", emptyGallery:"No approved photos in this member’s gallery yet.",
+    gallery:"Family photo gallery", galleryIntro:"Browse approved family photos.", closeGallery:"Close gallery", zoomIn:"Zoom in", zoomOut:"Zoom out", zoomReset:"Reset zoom", previousPhoto:"Previous photo", nextPhoto:"Next photo", noMemberPhoto:"No approved photos yet.",
+    uploadPhoto:"Choose a family photo", addPhoto:"Add a family photo", selectedPhoto:"Selected photo", caption:"Photo caption (optional)", submit:"Send photo for review", pending:"Photo sent to the admin/editor for review.", emptyGallery:"No approved photos in this member’s gallery yet.",
     competition:"Create a prize quiz", prize:"Prize", start:"Quiz opens", end:"Quiz closes", duration:"Time allowed (minutes)",
     questions:"Quiz questions (one per line: question | option 1 | option 2 | correct option number)",
     questionsHelp:"Add at least 3 questions. Use 1 for the first correct option, 2 for the second, and so on.", minimumQuestions:"Please add at least 3 complete questions before publishing.", create:"Publish quiz", enter:"Join quiz", play:"Start quiz", send:"Submit answers", winner:"Select winner", deleteQuiz:"Delete quiz", deleteQuizConfirm:"Delete this quiz and all its entries? This cannot be undone.",
@@ -28,8 +28,8 @@ const copy = {
     quiz:"خاندانی انعامی کوئز", committees:"خاندانی کمیٹی", title:"عنوان",
     quizIntro:"سجرا اور خاندانی تاریخ کے بارے میں کوئز میں حصہ لیں۔ خاندان کے افراد اور دوسرے مہمان بھی شامل ہو سکتے ہیں۔",
     committeeIntro:"ماہانہ قسطوں اور طے شدہ ادائیگی کی ترتیب کا ریکارڈ رکھیں۔ رقم کی ادائیگی شرکاء الگ سے کریں گے۔",
-    gallery:"خاندانی تصاویر کی گیلری", galleryIntro:"منظور شدہ خاندانی تصاویر دیکھیں یا جائزے کے لیے تصویر بھیجیں۔", closeGallery:"گیلری بند کریں", zoomIn:"تصویر بڑی کریں", zoomOut:"تصویر چھوٹی کریں", zoomReset:"اصل سائز دکھائیں", previousPhoto:"پچھلی تصویر", nextPhoto:"اگلی تصویر", noMemberPhoto:"ابھی منظور شدہ تصاویر نہیں ہیں۔ آپ جائزے کے لیے تصویر بھیج سکتے ہیں۔",
-    uploadPhoto:"خاندانی تصویر منتخب کریں", caption:"تصویر کا کیپشن (اختیاری)", submit:"جائزے کے لیے تصویر بھیجیں", pending:"تصویر ایڈمن/ایڈیٹر کے جائزے کے لیے بھیج دی گئی ہے۔", emptyGallery:"اس رکن کی گیلری میں ابھی منظور شدہ تصاویر نہیں ہیں۔",
+    gallery:"خاندانی تصاویر کی گیلری", galleryIntro:"منظور شدہ خاندانی تصاویر دیکھیں۔", closeGallery:"گیلری بند کریں", zoomIn:"تصویر بڑی کریں", zoomOut:"تصویر چھوٹی کریں", zoomReset:"اصل سائز دکھائیں", previousPhoto:"پچھلی تصویر", nextPhoto:"اگلی تصویر", noMemberPhoto:"ابھی کوئی منظور شدہ تصویر نہیں ہے۔",
+    uploadPhoto:"خاندانی تصویر منتخب کریں", addPhoto:"خاندانی تصویر شامل کریں", selectedPhoto:"منتخب تصویر", caption:"تصویر کا کیپشن (اختیاری)", submit:"جائزے کے لیے تصویر بھیجیں", pending:"تصویر ایڈمن/ایڈیٹر کے جائزے کے لیے بھیج دی گئی ہے۔", emptyGallery:"اس رکن کی گیلری میں ابھی منظور شدہ تصاویر نہیں ہیں۔",
     competition:"انعامی کوئز بنائیں", prize:"انعام", start:"کوئز شروع ہونے کا وقت", end:"کوئز بند ہونے کا وقت", duration:"کوئز کے لیے وقت (منٹ)",
     questions:"سوالات (ہر سطر: سوال | جواب 1 | جواب 2 | درست جواب کا نمبر)", questionsHelp:"کم از کم 3 مکمل سوالات شامل کریں۔ پہلے درست جواب کے لیے 1، دوسرے کے لیے 2 لکھیں۔", minimumQuestions:"کوئز شائع کرنے سے پہلے کم از کم 3 مکمل سوالات شامل کریں۔", create:"کوئز شائع کریں",
     enter:"کوئز میں شامل ہوں", play:"کوئز شروع کریں", send:"جوابات جمع کریں", winner:"فاتح منتخب کریں", deleteQuiz:"کوئز حذف کریں", deleteQuizConfirm:"کیا یہ کوئز اور اس کے تمام اندراجات حذف کر دیں؟ یہ عمل واپس نہیں ہو سکتا۔",
@@ -48,7 +48,7 @@ export function FamilyFeaturePages({ page, members, isStaff, canManage, memberId
   const [prize,setPrize]=useState(""); const [description,setDescription]=useState(""); const [starts,setStarts]=useState(toLocalInput(new Date(Date.now()+3600000))); const [ends,setEnds]=useState(toLocalInput(new Date(Date.now()+86400000))); const [minutes,setMinutes]=useState("5"); const [questionText,setQuestionText]=useState("");
   const [amount,setAmount]=useState("1000"); const [committeeStart,setCommitteeStart]=useState(new Date().toISOString().slice(0,10)); const [selectedMember,setSelectedMember]=useState(String(memberId ?? members[0]?.id ?? ""));
   const [activeQuiz,setActiveQuiz]=useState<{competitionId:string;entryId:string;questions:PublicQuizQuestion[];durationSeconds:number}|null>(null); const [answers,setAnswers]=useState<Record<string,number>>({});
-  async function load(){ setError(""); try { if(page==="quiz") setCompetitions(await listCompetitions()); if(page==="committees") setCommittees(await listCommittees()); } catch(e){setError(errMessage(e));} }
+  async function load(){ setError(""); try { if(page==="quiz") setCompetitions(await listCompetitions()); if(page==="committees") { const rows=await listCommittees(); setCommittees(Array.isArray(rows)?rows.filter(Boolean).map(row=>({...row,participants:Array.isArray(row.participants)?row.participants:[],cycle:Array.isArray(row.cycle)?row.cycle.map(item=>({...item,contributions:Array.isArray(item.contributions)?item.contributions:[]})):[]})):[]); } } catch(e){setError(errMessage(e));} }
   useEffect(()=>{ void load(); },[page,memberId]);
   async function act(fn:()=>Promise<unknown>, success=""){setBusy(true);setError("");setNotice("");try{await fn();setNotice(success);await load();}catch(e){setError(errMessage(e));}finally{setBusy(false);}}
   const sectionTitle = page==="quiz"?c.quiz:c.committees;
@@ -114,33 +114,35 @@ function CompetitionCard({item,isStaff,canManage,members,activeQuiz,setActiveQui
  </article>
 }
 
-export function MemberGallery({member,language,onSubmitted}:{member:Member;language:"en"|"ur";onSubmitted?:()=>void}){
+export function MemberGallery({member,language,onSubmitted,showInlineUpload=false}:{member:Member;language:"en"|"ur";onSubmitted?:()=>void;showInlineUpload?:boolean}){
  const c=copy[language]; const [photos,setPhotos]=useState<MemberPhotoSubmission[]>([]); const [open,setOpen]=useState(false);
  const [file,setFile]=useState<File|null>(null); const [caption,setCaption]=useState(""); const [message,setMessage]=useState(""); const [error,setError]=useState(""); const [busy,setBusy]=useState(false);
  const [selectedIndex,setSelectedIndex]=useState<number|null>(null); const [zoom,setZoom]=useState(1); const [pan,setPan]=useState({x:0,y:0});
- const panStart=useRef<{x:number;y:number;pointerX:number;pointerY:number}|null>(null); const swipeStart=useRef<number|null>(null);
+ const panStart=useRef<{x:number;y:number;pointerX:number;pointerY:number}|null>(null); const swipeStart=useRef<number|null>(null); const fileInput=useRef<HTMLInputElement>(null);
  async function refresh(){try{setError("");setPhotos(await listMemberPhotos(member.id));}catch(e){setError(errMessage(e));}}
  useEffect(()=>{void refresh();},[member.id]);
  useEffect(()=>{if(!open)return;const onKey=(event:KeyboardEvent)=>{if(event.key==="Escape"){if(selectedIndex!==null)setSelectedIndex(null);else setOpen(false);}if(selectedIndex!==null&&event.key==="ArrowLeft")movePhoto(-1);if(selectedIndex!==null&&event.key==="ArrowRight")movePhoto(1);};window.addEventListener("keydown",onKey);return()=>window.removeEventListener("keydown",onKey);},[open,selectedIndex,photos.length]);
  function choosePhoto(index:number){setSelectedIndex(index);setZoom(1);setPan({x:0,y:0});}
  function movePhoto(direction:number){if(!photos.length)return;setSelectedIndex(index=>index===null?null:(index+direction+photos.length)%photos.length);setZoom(1);setPan({x:0,y:0});}
- function submitPhoto(event:FormEvent<HTMLFormElement>){event.preventDefault();if(!file)return;setBusy(true);setError("");void uploadFamilyFeatureMedia(file,"member_photo",member.id).then(up=>submitMemberPhoto({memberId:member.id,caption,mediaPath:up.path})).then(async()=>{setMessage(c.pending);setFile(null);setCaption("");await refresh();onSubmitted?.();}).catch(e=>setError(errMessage(e))).finally(()=>setBusy(false));}
+ async function submitPhoto(event:FormEvent<HTMLFormElement>){event.preventDefault();if(!file)return;setBusy(true);setError("");try{const up=await uploadFamilyFeatureMedia(file,"member_photo",member.id);await submitMemberPhoto({memberId:member.id,caption,mediaPath:up.path});setMessage(c.pending);setFile(null);setCaption("");if(fileInput.current)fileInput.current.value="";onSubmitted?.();}catch(e){setError(errMessage(e));}finally{setBusy(false);}}
+ const uploadForm=<form className="feature-form member-gallery-upload" onSubmit={submitPhoto}>
+   <label>{c.uploadPhoto}<input ref={fileInput} required type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setFile(e.target.files?.[0]??null)}/></label>
+   <label>{c.caption}<input value={caption} maxLength={300} onChange={e=>setCaption(e.target.value)}/></label>
+   <button className="btn" disabled={busy||!file}>{busy?c.loading:c.submit}</button>
+   {file?<div className="member-gallery-file-picked"><span>{c.selectedPhoto}: {file.name}</span><button type="button" className="btn-ghost" onClick={()=>{setFile(null);if(fileInput.current)fileInput.current.value="";}}>×</button></div>:null}
+ </form>;
  return <>
-   <button type="button" className="icon-btn member-gallery-trigger" aria-label={`${c.gallery} (${photos.length})`} title={c.gallery} onClick={()=>{setOpen(true);setMessage("");void refresh();}}>
+   {!showInlineUpload?<button type="button" className="icon-btn member-gallery-trigger" aria-label={`${c.gallery} (${photos.length})`} title={c.gallery} onClick={()=>{setOpen(true);setMessage("");void refresh();}}>
      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m4 17 5-5 4 4 3-3 4 4"/></svg><span>{photos.length}</span>
-   </button>
+   </button>:null}
+   {showInlineUpload?<section className="member-gallery-inline-upload"><h2>{c.addPhoto}</h2>{error?<p className="notice danger">{error}</p>:null}{message?<p className="notice success">{message}</p>:null}{uploadForm}</section>:null}
    {open?<div className="modal-backdrop member-gallery-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setOpen(false);}}>
      <section className="modal-card member-gallery-modal" role="dialog" aria-modal="true" aria-labelledby="member-gallery-title" dir={language==="ur"?"rtl":"ltr"}>
        <header className="modal-head"><div><h2 id="member-gallery-title">{c.gallery}</h2><p>{c.galleryIntro}</p></div><button type="button" className="icon-btn" aria-label={c.closeGallery} onClick={()=>setOpen(false)}>×</button></header>
        {error?<p className="notice danger">{error}</p>:null}
        {message?<p className="notice success">{message}</p>:null}
-       <form className="feature-form member-gallery-upload" onSubmit={submitPhoto}>
-         <label>{c.uploadPhoto}<input required type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setFile(e.target.files?.[0]??null)}/></label>
-         <label>{c.caption}<input value={caption} maxLength={300} onChange={e=>setCaption(e.target.value)}/></label>
-         <button className="btn" disabled={busy||!file}>{busy?c.loading:c.submit}</button>
-       </form>
        <div className="member-gallery-grid" aria-label={c.gallery}>
-         {photos.map((photo,index)=><button type="button" className="member-gallery-thumb" key={photo.id} onClick={()=>choosePhoto(index)} aria-label={`${c.gallery}: ${photo.caption||member.name}`}>
+       {photos.map((photo,index)=><button type="button" className="member-gallery-thumb" key={photo.id} onClick={()=>choosePhoto(index)} aria-label={`${c.gallery}: ${photo.caption||member.name}`}>
            {photo.mediaUrl?<img src={photo.mediaUrl} alt="" loading="lazy"/>:null}{photo.caption?<span>{photo.caption}</span>:null}
          </button>)}
          {!photos.length?<div className="empty">{c.noMemberPhoto}</div>:null}
@@ -155,7 +157,7 @@ export function MemberGallery({member,language,onSubmitted}:{member:Member;langu
        </div>
        {photos.length>1?<button type="button" className="lightbox-nav lightbox-nav-prev" aria-label={c.previousPhoto} onClick={e=>{e.stopPropagation();movePhoto(-1);}}>‹</button>:null}
        <div className="lightbox-viewport" onClick={e=>e.stopPropagation()} onWheel={e=>{e.preventDefault();setZoom(z=>Math.min(4,Math.max(1,Number((z-e.deltaY*0.001).toFixed(2)))));}} onTouchStart={e=>{swipeStart.current=e.touches[0]?.clientX??null;}} onTouchEnd={e=>{const start=swipeStart.current;swipeStart.current=null;if(start===null||zoom>1||photos.length<2)return;const delta=e.changedTouches[0].clientX-start;if(Math.abs(delta)>55)movePhoto(delta<0?1:-1);}} onPointerDown={e=>{if(zoom<=1)return;panStart.current={x:pan.x,y:pan.y,pointerX:e.clientX,pointerY:e.clientY};e.currentTarget.setPointerCapture(e.pointerId);}} onPointerMove={e=>{const start=panStart.current;if(!start)return;setPan({x:start.x+e.clientX-start.pointerX,y:start.y+e.clientY-start.pointerY});}} onPointerUp={()=>{panStart.current=null;}}>
-         <img src={photos[selectedIndex].mediaUrl!} alt={photos[selectedIndex].caption||member.name} style={{transform:`translate(${pan.x}px, ${pan.y}px) scale(${zoom})`}}/>
+       <img src={photos[selectedIndex].mediaUrl!} alt={photos[selectedIndex].caption||member.name} style={{transform:`translate(${pan.x}px, ${pan.y}px) scale(${zoom})`}}/>
        </div>
        {photos.length>1?<button type="button" className="lightbox-nav lightbox-nav-next" aria-label={c.nextPhoto} onClick={e=>{e.stopPropagation();movePhoto(1);}}>›</button>:null}
        {photos[selectedIndex].caption?<div className="lightbox-caption">{photos[selectedIndex].caption}</div>:null}

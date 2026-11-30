@@ -430,12 +430,16 @@ function PasswordField({
   value,
   onChange,
   autoComplete,
-  language
+  language,
+  placeholder,
+  ariaLabel
 }: {
   value: string;
   onChange: (value: string) => void;
   autoComplete: string;
   language: Language;
+  placeholder?: string;
+  ariaLabel?: string;
 }) {
   const [visible, setVisible] = useState(false);
   const label = t(language, visible ? "passwordHide" : "passwordShow");
@@ -447,6 +451,8 @@ function PasswordField({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         autoComplete={autoComplete}
+        placeholder={placeholder}
+        aria-label={ariaLabel}
       />
       <button type="button" className="password-toggle" onClick={() => setVisible((current) => !current)} aria-label={label} aria-pressed={visible} title={label}>
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -1002,6 +1008,8 @@ export default function App() {
   // mfaPending keeps the admin area locked while a 2-step verification code is still owed,
   // even though signInWithPassword already issued a session (just one not yet at aal2).
   const isLoggedIn = Boolean(supabaseSession) && !mfaPending;
+  const isMemberLoggedIn = Boolean(memberProfileSession && !memberProfileSession.setupRequired);
+  const isHeaderLoggedIn = isLoggedIn || isMemberLoggedIn;
   const userRole = supabaseSession?.user.app_metadata?.role as Role | undefined;
   // Accounts without a role (e.g. created by hand in the Supabase dashboard) count as admins.
   const isAdmin = isLoggedIn && userRole !== "editor" && userRole !== "contributor";
@@ -1747,6 +1755,8 @@ export default function App() {
 
   function logout() {
     void signOutSupabase();
+    try { sessionStorage.removeItem(MEMBER_PROFILE_SESSION_KEY); } catch { /* Clear app state even when storage is unavailable. */ }
+    setMemberProfileSession(null);
     setMfaPending(false);
     setMfaFactorId("");
     setBiometricUnlocked(false);
@@ -3416,21 +3426,20 @@ export default function App() {
                   <button className="btn" type="submit" disabled={loginBusy || memberSetupPassword.length < 10 || !memberSetupConfirmPassword}>{loginBusy ? t(language, "signingIn") : t(language, "loginButton")}</button>
                 </form> : <form className="form-stack" onSubmit={handleLoginSubmit}>
                   <label>
-                    {t(language, "loginIdentifierLabel")}
-                    <input type="text" inputMode="email" className="field" value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)} autoComplete="username" placeholder={t(language, "loginIdentifierPlaceholder")} required />
+                    <strong>Email</strong>
+                    <input type="text" inputMode="email" className="field" value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)} autoComplete="username" placeholder={t(language, "loginIdentifierPlaceholder")} aria-label="Email" required />
                   </label>
-                  <p className="hint">{t(language, "loginIdentifierHint")}</p>
                   <label>
-                    {t(language, "loginPasswordLabel")}
-                    <PasswordField value={loginPassword} onChange={setLoginPassword} autoComplete="current-password" language={language} />
+                    <strong>Password</strong>
+                    <PasswordField value={loginPassword} onChange={setLoginPassword} autoComplete="current-password" language={language} placeholder={t(language, "loginPasswordPlaceholder")} ariaLabel={t(language, "loginPasswordPlaceholder")} />
                   </label>
-                  {loginEmail.includes("@") ? <button
+                  <button
                     className="link-btn"
                     type="button"
-                    onClick={() => { setForgotPasswordOpen(true); setForgotEmail(loginEmail); setForgotError(""); setForgotMessage(""); }}
+                    onClick={() => { setForgotPasswordOpen(true); setForgotEmail(loginEmail.includes("@") ? loginEmail : ""); setForgotError(""); setForgotMessage(""); }}
                   >
                     {t(language, "forgotPasswordLink")}
-                  </button> : null}
+                  </button>
                   {loginError ? <div className="notice danger">{loginError}</div> : null}
                   <button className="btn" type="submit" disabled={loginBusy || !loginEmail.trim() || !loginPassword}>{loginBusy ? t(language, "signingIn") : t(language, "loginButton")}</button>
                   {Capacitor.isNativePlatform() && localStorage.getItem(BIOMETRIC_LOCK_STORAGE_KEY) === "1" ? <div className="login-biometric-hint">Fingerprint unlock will appear after an Admin or Editor signs in.</div> : null}
@@ -3570,10 +3579,10 @@ export default function App() {
                 {suggestionSent ? <p className="hint no-print">{t(language, "suggestionSentMessage")}</p> : null}
                 {shareNotice ? <p className="hint no-print">{shareNotice}</p> : null}
                 {updateLinkNotice ? <p className="hint no-print">{updateLinkNotice}</p> : null}
-                {member.bio ? <p style={{ marginTop: 16, lineHeight: 1.8, textAlign: "justify" }}>{member.bio}</p> : null}
+                {member.bio ? <section className="member-biography"><h2>{t(language, "biographyTitle")}</h2><p>{member.bio}</p></section> : null}
                 {member.contact || member.email ? <div className="member-profile-contact-list">
-                  {member.contact ? <div className="tree-sub member-contact-item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h4l2 5-3 2a15 15 0 0 0 6 6l2-3 5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2Z" /></svg><span>{t(language, "contactLabel")}: {member.contact}</span></div> : null}
-                  {member.email ? <div className="tree-sub member-contact-item"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m4 7 8 6 8-6" /></svg><span>Email: {member.email}</span></div> : null}
+                  {member.contact ? <div className="tree-sub member-contact-item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h4l2 5-3 2a15 15 0 0 0 6 6l2-3 5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2Z" /></svg><span>{member.contact}</span></div> : null}
+                  {member.email ? <div className="tree-sub member-contact-item"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m4 7 8 6 8-6" /></svg><span>{member.email}</span></div> : null}
                 </div> : null}
                 {member.publications?.length ? <section className="member-publications" aria-labelledby="member-publications-title">
                   <h2 id="member-publications-title">{t(language, "publicationsTitle")}</h2>
@@ -5177,7 +5186,7 @@ export default function App() {
             >
               <CalendarIcon />
             </button>
-            {isLoggedIn ? (
+            {isHeaderLoggedIn ? (
               <button type="button" className="toggle" onClick={logout}>{t(language, "logoutButton")}</button>
             ) : (
               <button type="button" className="toggle" onClick={() => navigate({ page: "admin" })}>{t(language, "navLoginLabel")}</button>
@@ -5199,7 +5208,7 @@ export default function App() {
           <button type="button" className="icon-btn" onClick={() => setState((current) => ({ ...current, theme: current.theme === "dark" ? "light" : "dark" }))}>
             {state.theme === "dark" ? "☾" : "☀"}
           </button>
-          {isLoggedIn ? (
+          {isHeaderLoggedIn ? (
             <button type="button" className="toggle" onClick={logout}>{t(language, "logoutButton")}</button>
           ) : (
             <button type="button" className="toggle" onClick={() => navigate({ page: "admin" })}>{t(language, "navLoginLabel")}</button>

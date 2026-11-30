@@ -2,7 +2,7 @@ import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import type { Language, Member, MemberUpdateRequest } from "./types";
 import { setMemberProfilePassword, submitMemberSelfProfile } from "./supabase";
 import { displayName, readFileAsCompressedDataUrl } from "./lib";
-import { MemberGallery } from "./FamilyFeaturePages";
+import { submitMemberPhoto, uploadFamilyFeatureMedia } from "./familyFeatures";
 
 export const MEMBER_PROFILE_SESSION_KEY = "sajra-member-profile-session";
 
@@ -37,12 +37,13 @@ const copy = {
     savePassword: "Save password", back: "Back", resetHelp: "Forgot your password? Ask an admin/editor for a new one-time setup code.",
     name: "Name", urduName: "Name in Urdu", father: "Father name", fatherSearch: "Type a father's name or Sajra ID",
     none: "Not listed / no father change", email: "Email address (shown publicly on your profile)", phone: "Contact number (shown publicly on your profile)",
-    photo: "Profile photo", bio: "About me", submit: "Send for admin review", sent: "Your profile changes were sent to the admin/editor for review.",
+    photo: "Profile photo", familyPhoto: "Add a family gallery photo (optional)", familyPhotoCaption: "Photo caption (optional)", familyPhotoSent: "Your family photo was also sent for review.", bio: "About me", submit: "Submit for admin review", sent: "Your profile changes were sent to the admin/editor for review.",
     logout: "Log out", choosePhoto: "Choose photo", generic: "Could not complete this action.", idPlaceholder: "e.g. S00150",
     credentialPlaceholder: "Enter your password or setup code", namePlaceholder: "Enter your name", urduPlaceholder: "Enter your name in Urdu",
     emailPlaceholder: "name@example.com", phonePlaceholder: "Add a phone number", bioPlaceholder: "Write a short introduction", noFather: "No father listed / no change"
   },
   ur: {
+    familyPhoto: "گیلری کے لیے خاندانی تصویر شامل کریں (اختیاری)", familyPhotoCaption: "تصویر کا کیپشن (اختیاری)", familyPhotoSent: "آپ کی خاندانی تصویر بھی جائزے کے لیے بھیج دی گئی ہے۔",
     title: "میرا پروفائل اپ ڈیٹ کریں", memberLoginTitle: "ممبر لاگ اِن", sharedLoginPrompt: "لاگ اِن کے لیے مشترکہ لاگ اِن صفحے پر ای میل یا سجرہ یونیک آئی ڈی سے داخل ہوں۔",
     intro: "اپنی سجرہ آئی ڈی اور پاس ورڈ یا ایک بار استعمال ہونے والے کوڈ سے لاگ اِن کریں۔ تبدیلیاں منظوری کے لیے ایڈمن/ایڈیٹر کو بھیجی جائیں گی۔",
     id: "سجرہ منفرد آئی ڈی", credential: "پاس ورڈ یا ایک بار استعمال ہونے والا کوڈ", signIn: "لاگ اِن", setPassword: "اپنا پاس ورڈ بنائیں",
@@ -80,6 +81,7 @@ export function MemberSelfService({
   const [fatherQuery, setFatherQuery] = useState("");
   const [email, setEmail] = useState(() => String(auth?.member.email ?? "")); const [contact, setContact] = useState(() => String(auth?.member.contact ?? ""));
   const [photo, setPhoto] = useState(() => String(auth?.member.photo ?? "")); const [bio, setBio] = useState(() => String(auth?.member.bio ?? ""));
+  const [familyPhoto, setFamilyPhoto] = useState<File | null>(null); const [familyPhotoCaption, setFamilyPhotoCaption] = useState(""); const [familyPhotoWasSent, setFamilyPhotoWasSent] = useState(false);
   const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [sent, setSent] = useState(false); const [showPasswordChange, setShowPasswordChange] = useState(false);
   const profile = auth?.member ?? null;
   const session = auth?.token ?? "";
@@ -130,6 +132,14 @@ export function MemberSelfService({
     event.preventDefault(); setBusy(true); setError("");
     try {
       if (!profile || !session) throw new Error("Please sign in again.");
+      if (familyPhoto) {
+        const memberId = Number(profile.id);
+        const upload = await uploadFamilyFeatureMedia(familyPhoto, "member_photo", memberId);
+        await submitMemberPhoto({ memberId, caption: familyPhotoCaption.trim(), mediaPath: upload.path });
+        setFamilyPhoto(null); setFamilyPhotoCaption(""); setFamilyPhotoWasSent(true);
+        const member = members.find((entry) => entry.id === memberId);
+        if (member) onPhotoSubmitted?.(member);
+      }
       const request = await submitMemberSelfProfile({ sessionToken: session, name: name.trim(), nameUr: nameUr.trim(), fatherId: fatherId ? Number(fatherId) : null, email: email.trim(), contact: contact.trim(), photo, bio: bio.trim(), profession: String(profile.profession ?? "") });
       onSubmitted(request); setSent(true);
     } catch (cause) { setError(cause instanceof Error ? cause.message : c.generic); }
@@ -149,7 +159,7 @@ export function MemberSelfService({
       <h2>{setupRequired ? c.setPassword : c.changePassword}</h2><label>{c.newPassword}<input className="field" type="password" autoComplete="new-password" minLength={10} required value={password} onChange={(event) => setPassword(event.target.value)} /></label>
       <label>{c.confirmPassword}<input className="field" type="password" autoComplete="new-password" minLength={10} required value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} /></label>
       <button className="btn" disabled={busy}>{busy ? "…" : c.savePassword}</button>{!setupRequired ? <button type="button" className="btn-ghost" onClick={() => { setShowPasswordChange(false); setPassword(""); setConfirmPassword(""); }}>{c.back}</button> : null}
-    </form> : sent ? <p className="notice success">{c.sent}</p> : profile ? <form className="card member-self-service-form" onSubmit={(event) => void handleSubmit(event)}>
+    </form> : sent ? <p className="notice success">{c.sent}{familyPhotoWasSent ? ` ${c.familyPhotoSent}` : ""}</p> : profile ? <form className="card member-self-service-form" onSubmit={(event) => void handleSubmit(event)}>
       <div className="member-self-photo"><img src={photo || "/logo/logo.jpg"} alt="" /><label className="btn-ghost">{c.choosePhoto}<input type="file" accept="image/*" onChange={(event) => void handlePhoto(event)} /></label></div>
       <label>{c.name}<input className="field" required maxLength={160} value={name} onChange={(event) => setName(event.target.value)} placeholder={c.namePlaceholder} /></label>
       <label>{c.urduName}<input className="field" maxLength={160} value={nameUr} onChange={(event) => setNameUr(event.target.value)} placeholder={c.urduPlaceholder} /></label>
@@ -163,12 +173,15 @@ export function MemberSelfService({
       <label>{c.email}<input className="field" type="email" maxLength={200} value={email} onChange={(event) => setEmail(event.target.value)} placeholder={c.emailPlaceholder} /></label>
       <label>{c.phone}<input className="field" type="tel" maxLength={200} value={contact} onChange={(event) => setContact(event.target.value)} placeholder={c.phonePlaceholder} /></label>
       <label>{c.bio}<textarea className="textarea" maxLength={5000} value={bio} onChange={(event) => setBio(event.target.value)} placeholder={c.bioPlaceholder} /></label>
+      <section className="member-self-gallery-upload">
+        <h2>{c.familyPhoto}</h2>
+        <label>{c.familyPhoto}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setFamilyPhoto(event.target.files?.[0] ?? null)} /></label>
+        <label>{c.familyPhotoCaption}<input className="field" maxLength={300} value={familyPhotoCaption} onChange={(event) => setFamilyPhotoCaption(event.target.value)} /></label>
+        {familyPhoto ? <p className="muted">{familyPhoto.name}</p> : null}
+        {familyPhotoWasSent ? <p className="notice success">{c.familyPhotoSent}</p> : null}
+      </section>
       <button className="btn" disabled={busy}>{busy ? "…" : c.submit}</button>
     </form> : null}
     {session && !setupRequired && !showPasswordChange && !sent ? <button type="button" className="btn-ghost member-password-change-trigger" onClick={() => { setShowPasswordChange(true); setError(""); }}>{c.changePassword}</button> : null}
-    {session && !setupRequired && !showPasswordChange && profile ? (() => {
-      const member = members.find((entry) => entry.id === Number(profile.id));
-      return member ? <div className="member-self-gallery"><MemberGallery member={member} language={language} onSubmitted={() => onPhotoSubmitted?.(member)} /></div> : null;
-    })() : null}
   </section>;
 }
