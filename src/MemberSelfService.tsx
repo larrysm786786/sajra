@@ -1,6 +1,6 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import type { Language, Member, MemberUpdateRequest } from "./types";
-import { memberProfileLogin, setMemberProfilePassword, submitMemberSelfProfile } from "./supabase";
+import { setMemberProfilePassword, submitMemberSelfProfile } from "./supabase";
 import { displayName, readFileAsCompressedDataUrl } from "./lib";
 import { MemberGallery } from "./FamilyFeaturePages";
 
@@ -30,7 +30,7 @@ export function readMemberProfileSession(): MemberProfileSession | null {
 
 const copy = {
   en: {
-    title: "Update my profile", memberLoginTitle: "Member login",
+    title: "Update my profile", memberLoginTitle: "Member login", sharedLoginPrompt: "Please use the shared login page to sign in with your email or Sajra Unique ID.",
     intro: "Sign in with your Sajra Unique ID and password or one-time setup code. Submitted changes go to an admin/editor for review.",
     id: "Sajra Unique ID", credential: "Password or one-time setup code", signIn: "Log in", setPassword: "Create your password",
     changePassword: "Change my password", newPassword: "New password (10 characters minimum)", confirmPassword: "Confirm password",
@@ -43,7 +43,7 @@ const copy = {
     emailPlaceholder: "name@example.com", phonePlaceholder: "Add a phone number", bioPlaceholder: "Write a short introduction", noFather: "No father listed / no change"
   },
   ur: {
-    title: "میرا پروفائل اپ ڈیٹ کریں", memberLoginTitle: "ممبر لاگ اِن",
+    title: "میرا پروفائل اپ ڈیٹ کریں", memberLoginTitle: "ممبر لاگ اِن", sharedLoginPrompt: "لاگ اِن کے لیے مشترکہ لاگ اِن صفحے پر ای میل یا سجرہ یونیک آئی ڈی سے داخل ہوں۔",
     intro: "اپنی سجرہ آئی ڈی اور پاس ورڈ یا ایک بار استعمال ہونے والے کوڈ سے لاگ اِن کریں۔ تبدیلیاں منظوری کے لیے ایڈمن/ایڈیٹر کو بھیجی جائیں گی۔",
     id: "سجرہ منفرد آئی ڈی", credential: "پاس ورڈ یا ایک بار استعمال ہونے والا کوڈ", signIn: "لاگ اِن", setPassword: "اپنا پاس ورڈ بنائیں",
     changePassword: "پاس ورڈ تبدیل کریں", newPassword: "نیا پاس ورڈ (کم از کم 10 حروف)", confirmPassword: "پاس ورڈ کی تصدیق کریں",
@@ -65,15 +65,14 @@ async function compressPhoto(file: File): Promise<string> {
 }
 
 export function MemberSelfService({
-  members, language, onSubmitted, onPhotoSubmitted, onAuthenticated, onSessionChange, loginOnly = false
+  members, language, onSubmitted, onPhotoSubmitted, onAuthenticated, onSessionChange, onRequestLogin
 }: {
   members: Member[]; language: Language; onSubmitted: (request: MemberUpdateRequest) => void;
   onPhotoSubmitted?: (member: Member) => void; onAuthenticated?: (memberId: number) => void;
-  onSessionChange?: (session: MemberProfileSession | null) => void; loginOnly?: boolean;
+  onSessionChange?: (session: MemberProfileSession | null) => void; onRequestLogin?: () => void;
 }) {
   const c = copy[language];
   const [auth, setAuth] = useState<MemberProfileSession | null>(() => readMemberProfileSession());
-  const [uniqueId, setUniqueId] = useState(""); const [credential, setCredential] = useState("");
   const [setupRequired, setSetupRequired] = useState(() => auth?.setupRequired ?? false);
   const [password, setPassword] = useState(""); const [confirmPassword, setConfirmPassword] = useState("");
   const [name, setName] = useState(() => String(auth?.member.name ?? "")); const [nameUr, setNameUr] = useState(() => String(auth?.member.nameUr ?? ""));
@@ -108,21 +107,6 @@ export function MemberSelfService({
     if (Number.isSafeInteger(id) && id > 0) onAuthenticated?.(id);
   }
 
-  async function handleLogin(event: FormEvent) {
-    event.preventDefault(); setBusy(true); setError("");
-    try {
-      const result = await memberProfileLogin(uniqueId.trim(), credential);
-      const member = result.member;
-      const next: MemberProfileSession = { token: result.sessionToken, expiresAt: Date.now() + 29 * 60 * 1000, setupRequired: result.setupRequired, member };
-      persistSession(next); setSetupRequired(result.setupRequired);
-      setName(String(member.name ?? "")); setNameUr(String(member.nameUr ?? "")); setFatherId(member.fatherId == null ? "" : String(member.fatherId));
-      setEmail(String(member.email ?? "")); setContact(String(member.contact ?? "")); setPhoto(String(member.photo ?? "")); setBio(String(member.bio ?? ""));
-      setCredential("");
-      if (!result.setupRequired) continueToOwnProfile(member);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : c.generic); }
-    finally { setBusy(false); }
-  }
-
   async function handlePassword(event: FormEvent) {
     event.preventDefault(); setBusy(true); setError("");
     try {
@@ -153,30 +137,15 @@ export function MemberSelfService({
   }
 
   function logout() {
-    persistSession(null); setUniqueId(""); setCredential(""); setPassword(""); setConfirmPassword(""); setSent(false);
+    persistSession(null); setPassword(""); setConfirmPassword(""); setSent(false);
     setShowPasswordChange(false); setSetupRequired(false); setError("");
   }
-
-  const signInForm = <form className="member-self-service-form" onSubmit={(event) => void handleLogin(event)}>
-    <label>{c.id}<input className="field" autoComplete="username" required value={uniqueId} onChange={(event) => setUniqueId(event.target.value.toUpperCase())} placeholder={c.idPlaceholder} /></label>
-    <label>{c.credential}<input className="field" type="password" autoComplete="current-password" required minLength={8} value={credential} onChange={(event) => setCredential(event.target.value)} placeholder={c.credentialPlaceholder} /></label>
-    <p className="hint">{c.resetHelp}</p><button className="btn" disabled={busy}>{busy ? "…" : c.signIn}</button>
-  </form>;
-
-  if (loginOnly) return <section className="member-self-login" dir={language === "ur" ? "rtl" : "ltr"}>
-    <h2>{c.memberLoginTitle}</h2><p className="section-subtitle">{c.intro}</p>{error ? <p className="notice danger" role="alert">{error}</p> : null}
-    {setupRequired ? <form className="member-self-service-form" onSubmit={(event) => void handlePassword(event)}>
-      <h3>{c.setPassword}</h3><label>{c.newPassword}<input className="field" type="password" autoComplete="new-password" minLength={10} required value={password} onChange={(event) => setPassword(event.target.value)} /></label>
-      <label>{c.confirmPassword}<input className="field" type="password" autoComplete="new-password" minLength={10} required value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} /></label>
-      <button className="btn" disabled={busy}>{busy ? "…" : c.savePassword}</button>
-    </form> : signInForm}
-  </section>;
 
   return <section className="section profile-update-section member-self-service" dir={language === "ur" ? "rtl" : "ltr"}>
     <div className="section-head"><div><span className="eyebrow">Apna Sajra</span><h1 className="section-title">{c.title}</h1></div>{session ? <button className="btn-ghost" type="button" onClick={logout}>{c.logout}</button> : null}</div>
     <p className="section-subtitle">{c.intro}</p>
     {error ? <p className="notice danger" role="alert">{error}</p> : null}
-    {!session ? <div className="card member-self-login-card"><h2>{c.memberLoginTitle}</h2>{signInForm}</div> : setupRequired || showPasswordChange ? <form className="card member-self-service-form" onSubmit={(event) => void handlePassword(event)}>
+    {!session ? <div><p className="notice">{c.sharedLoginPrompt}</p><button type="button" className="btn" onClick={onRequestLogin}>{c.signIn}</button></div> : setupRequired || showPasswordChange ? <form className="card member-self-service-form" onSubmit={(event) => void handlePassword(event)}>
       <h2>{setupRequired ? c.setPassword : c.changePassword}</h2><label>{c.newPassword}<input className="field" type="password" autoComplete="new-password" minLength={10} required value={password} onChange={(event) => setPassword(event.target.value)} /></label>
       <label>{c.confirmPassword}<input className="field" type="password" autoComplete="new-password" minLength={10} required value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} /></label>
       <button className="btn" disabled={busy}>{busy ? "…" : c.savePassword}</button>{!setupRequired ? <button type="button" className="btn-ghost" onClick={() => { setShowPasswordChange(false); setPassword(""); setConfirmPassword(""); }}>{c.back}</button> : null}

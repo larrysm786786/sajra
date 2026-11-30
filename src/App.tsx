@@ -79,6 +79,8 @@ import {
   uploadLiveVideo,
   sendPasswordResetEmail,
   signInWithPassword,
+  memberProfileLogin,
+  setMemberProfilePassword,
   signOutSupabase,
   StaleWriteError,
   uploadPublicationAsset,
@@ -842,6 +844,9 @@ export default function App() {
   const [motherSearchQuery, setMotherSearchQuery] = useState("");
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
+  const [memberSetupRequired, setMemberSetupRequired] = useState(() => Boolean(readMemberProfileSession()?.setupRequired));
+  const [memberSetupPassword, setMemberSetupPassword] = useState("");
+  const [memberSetupConfirmPassword, setMemberSetupConfirmPassword] = useState("");
   const [loginError, setLoginError] = useState("");
   const [loginBusy, setLoginBusy] = useState(false);
   const [mfaPending, setMfaPending] = useState(false);
@@ -1650,7 +1655,30 @@ export default function App() {
     setLoginBusy(true);
     setLoginError("");
     try {
-      await signInWithPassword(loginEmail.trim(), loginPassword);
+      const identifier = loginEmail.trim();
+      if (!identifier.includes("@")) {
+        const result = await memberProfileLogin(identifier, loginPassword);
+        const session: MemberProfileSession = {
+          token: result.sessionToken,
+          expiresAt: Date.now() + 29 * 60 * 1000,
+          setupRequired: result.setupRequired,
+          member: result.member
+        };
+        try { sessionStorage.setItem(MEMBER_PROFILE_SESSION_KEY, JSON.stringify(session)); } catch { /* Keep the current login flow usable if storage is blocked. */ }
+        setMemberProfileSession(session);
+        if (result.setupRequired) {
+          setMemberSetupRequired(true);
+          setLoginPassword("");
+        } else {
+          setLoginEmail("");
+          setLoginPassword("");
+          setMobileNavOpen(false);
+          navigate({ page: "member", memberId: Number(result.member.id) });
+        }
+        return;
+      }
+      setMemberSetupRequired(false);
+      await signInWithPassword(identifier, loginPassword);
       if (await mfaStepUpRequired()) {
         const factors = await listMfaFactors();
         const factor = factors.find((f) => f.status === "verified");
@@ -1671,6 +1699,30 @@ export default function App() {
       const message = error instanceof Error ? error.message.trim() : "";
       const unusableMessage = !message || ["{}", "[]", "[object object]"].includes(message.toLowerCase());
       setLoginError(unusableMessage ? t(language, "loginErrorGeneric") : message);
+    } finally {
+      setLoginBusy(false);
+    }
+  }
+
+  async function handleMemberSetupPassword(event: FormEvent) {
+    event.preventDefault();
+    if (!memberProfileSession?.token) return;
+    setLoginBusy(true);
+    setLoginError("");
+    try {
+      if (memberSetupPassword !== memberSetupConfirmPassword) throw new Error("Passwords do not match.");
+      await setMemberProfilePassword(memberProfileSession.token, memberSetupPassword);
+      const session = { ...memberProfileSession, setupRequired: false };
+      try { sessionStorage.setItem(MEMBER_PROFILE_SESSION_KEY, JSON.stringify(session)); } catch { /* The active session can still continue. */ }
+      setMemberProfileSession(session);
+      setMemberSetupRequired(false);
+      setMemberSetupPassword("");
+      setMemberSetupConfirmPassword("");
+      setLoginEmail("");
+      setLoginPassword("");
+      navigate({ page: "member", memberId: Number(session.member.id) });
+    } catch (error) {
+      setLoginError(error instanceof Error ? error.message : t(language, "loginErrorGeneric"));
     } finally {
       setLoginBusy(false);
     }
@@ -3356,40 +3408,35 @@ export default function App() {
               </Card>
             ) : (
               <Card title={t(language, "loginCardTitle")} subtitle={t(language, "loginCardSubtitle")}>
-                <form className="form-stack" onSubmit={handleLoginSubmit}>
+                {memberSetupRequired ? <form className="form-stack" onSubmit={(event) => void handleMemberSetupPassword(event)}>
+                  <h3>{t(language, "memberSetupPasswordTitle")}</h3>
+                  <label>{t(language, "memberNewPasswordLabel")}<PasswordField value={memberSetupPassword} onChange={setMemberSetupPassword} autoComplete="new-password" language={language} /></label>
+                  <label>{t(language, "memberConfirmPasswordLabel")}<PasswordField value={memberSetupConfirmPassword} onChange={setMemberSetupConfirmPassword} autoComplete="new-password" language={language} /></label>
+                  {loginError ? <div className="notice danger">{loginError}</div> : null}
+                  <button className="btn" type="submit" disabled={loginBusy || memberSetupPassword.length < 10 || !memberSetupConfirmPassword}>{loginBusy ? t(language, "signingIn") : t(language, "loginButton")}</button>
+                </form> : <form className="form-stack" onSubmit={handleLoginSubmit}>
                   <label>
-                    {t(language, "emailLabel")}
-                    <input type="email" className="field" value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)} autoComplete="username" />
+                    {t(language, "loginIdentifierLabel")}
+                    <input type="text" inputMode="email" className="field" value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)} autoComplete="username" placeholder={t(language, "loginIdentifierPlaceholder")} required />
                   </label>
+                  <p className="hint">{t(language, "loginIdentifierHint")}</p>
                   <label>
-                    {t(language, "passwordLabel")}
+                    {t(language, "loginPasswordLabel")}
                     <PasswordField value={loginPassword} onChange={setLoginPassword} autoComplete="current-password" language={language} />
                   </label>
-                  <button
+                  {loginEmail.includes("@") ? <button
                     className="link-btn"
                     type="button"
                     onClick={() => { setForgotPasswordOpen(true); setForgotEmail(loginEmail); setForgotError(""); setForgotMessage(""); }}
                   >
                     {t(language, "forgotPasswordLink")}
-                  </button>
+                  </button> : null}
                   {loginError ? <div className="notice danger">{loginError}</div> : null}
-                  <button className="btn" type="submit" disabled={loginBusy}>{loginBusy ? t(language, "signingIn") : t(language, "loginButton")}</button>
+                  <button className="btn" type="submit" disabled={loginBusy || !loginEmail.trim() || !loginPassword}>{loginBusy ? t(language, "signingIn") : t(language, "loginButton")}</button>
                   {Capacitor.isNativePlatform() && localStorage.getItem(BIOMETRIC_LOCK_STORAGE_KEY) === "1" ? <div className="login-biometric-hint">Fingerprint unlock will appear after an Admin or Editor signs in.</div> : null}
-                </form>
+                </form>}
               </Card>
             )}
-            {!mfaPending && !forgotPasswordOpen ? <MemberSelfService
-              loginOnly
-              members={state.members}
-              language={language}
-              onSubmitted={() => undefined}
-              onSessionChange={setMemberProfileSession}
-              onAuthenticated={(memberId) => {
-                setMemberProfileSession(readMemberProfileSession());
-                setMobileNavOpen(false);
-                navigate({ page: "member", memberId });
-              }}
-            /> : null}
           </div>
         </section>
       );
@@ -3398,7 +3445,7 @@ export default function App() {
     if (route.page === "memberProfile") return <MemberSelfService members={state.members} language={language} onSubmitted={(request) => {
       setState((current) => ({ ...current, memberUpdateRequests: [request, ...current.memberUpdateRequests.filter((item) => item.id !== request.id)].slice(0, 200) }));
       if (supabaseConfigured) void sendAdminAlertNotification("profile_update", `${request.memberName} submitted a profile update for review`, request.memberName);
-    }} onSessionChange={setMemberProfileSession} onAuthenticated={(memberId) => { setMemberProfileSession(readMemberProfileSession()); navigate({ page: "member", memberId }); }} onPhotoSubmitted={(member) => { if (supabaseConfigured) void sendAdminAlertNotification("member_gallery", `A photo was submitted for ${displayName(member, language)} (Sajra ID ${member.uniqueId ?? member.id}).`, null); }} />;
+    }} onSessionChange={setMemberProfileSession} onAuthenticated={(memberId) => { setMemberProfileSession(readMemberProfileSession()); navigate({ page: "member", memberId }); }} onRequestLogin={() => navigate({ page: "admin" })} onPhotoSubmitted={(member) => { if (supabaseConfigured) void sendAdminAlertNotification("member_gallery", `A photo was submitted for ${displayName(member, language)} (Sajra ID ${member.uniqueId ?? member.id}).`, null); }} />;
     if (route.page === "branch" && selectedMember) return <BranchPage member={selectedMember} members={state.members} language={language} onOpen={(id) => navigate({ page: "member", memberId: id })} />;
     if (route.page === "calendar") {
       return (
