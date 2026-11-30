@@ -646,7 +646,7 @@ const STRINGS = {
     navDonationsLabel: "Donations",
     permManageDonationsLabel: "Manage donations",
     permManageAnalyticsLabel: "Manage analytics",
-    permManageFamilyFeaturesLabel: "Manage memory capsules, quizzes and committees",
+    permManageFamilyFeaturesLabel: "Manage quizzes and committees",
     permReviewMemberGalleryLabel: "Review member gallery photos"
   },
   ur: {

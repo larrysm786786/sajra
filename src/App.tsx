@@ -257,7 +257,7 @@ function parseRoute(): RouteState {
   if (!raw || raw === "/") return { page: "home" };
   const [page, id] = raw.split("/").filter(Boolean);
   if ((page === "member" || page === "branch" || page === "update") && id) return { page, memberId: Number(id) || undefined, ...(page === "update" ? { updateToken: new URLSearchParams(query).get("token") ?? undefined } : {}) };
-  if (page === "home" || page === "tree" || page === "gallery" || page === "admin" || page === "about" || page === "guide" || page === "roots" || page === "calendar" || page === "settings" || page === "live" || page === "memory" || page === "dua" || page === "familyBook" || page === "donations" || page === "capsules" || page === "quiz" || page === "committees") {
+  if (page === "home" || page === "tree" || page === "gallery" || page === "admin" || page === "about" || page === "guide" || page === "roots" || page === "calendar" || page === "settings" || page === "live" || page === "memory" || page === "dua" || page === "familyBook" || page === "donations" || page === "quiz" || page === "committees") {
     return { page };
   }
   return { page: "home" };
@@ -4219,8 +4219,8 @@ export default function App() {
       );
     }
 
-    if (route.page === "capsules" || route.page === "quiz" || route.page === "committees") {
-      return <FamilyFeaturePages page={route.page} members={state.members} isStaff={canManageFamilyFeatures} canManage={canManageFamilyFeatures} canReviewGallery={canReviewMemberGallery} language={language} onBroadcast={broadcastFamilyFeature} onAdminAlert={(message) => void sendAdminAlertNotification("committee_join", message, null)} />;
+    if (route.page === "quiz" || route.page === "committees") {
+      return <FamilyFeaturePages page={route.page} members={state.members} isStaff={canManageFamilyFeatures} canManage={canManageFamilyFeatures} language={language} onBroadcast={broadcastFamilyFeature} onAdminAlert={(message) => void sendAdminAlertNotification("committee_join", message, null)} />;
     }
 
     if (route.page === "memory") {
@@ -4702,7 +4702,7 @@ export default function App() {
     ...(canManageDonations ? [{ key: "donations", label: t(language, "adminNavDonations"), badge: pendingDonationCount, onClick: () => { navigate({ page: "admin" }); setAdminSection("donations"); } }] : []),
     { key: "quality", label: t(language, "adminNavQuality"), onClick: () => { navigate({ page: "admin" }); setAdminSection("quality"); } },
     ...(canManageAnalytics ? [{ key: "analytics", label: t(language, "adminNavAnalytics"), onClick: () => { navigate({ page: "admin" }); setAdminSection("analytics"); } }] : []),
-    ...(canManageFamilyFeatures ? [{ key: "family-quiz", label: language === "ur" ? "انعامی کوئز" : "Prize quiz", onClick: () => navigate({ page: "quiz" }) }, { key: "family-committee", label: language === "ur" ? "خاندانی کمیٹی" : "Family committee", onClick: () => navigate({ page: "committees" }) }, { key: "family-capsule", label: language === "ur" ? "یادوں کے کیپسول" : "Memory capsules", onClick: () => navigate({ page: "capsules" }) }] : []),
+    ...(canManageFamilyFeatures ? [{ key: "family-quiz", label: "Prize quiz", onClick: () => navigate({ page: "quiz" }) }, { key: "family-committee", label: "Family committee", onClick: () => navigate({ page: "committees" }) }] : []),
     ...(canAddAnnouncement ? [{ key: "announcement", label: t(language, "postAnnouncementButton"), badge: notificationBadgeCount, onClick: () => navigate({ page: "calendar" }) }] : []),
     { key: "live", label: t(language, "navLiveLabel"), badge: unseenLiveStreamCount, onClick: () => navigate({ page: "live" }) },
     { key: "settings", label: t(language, "navSettingsLabel"), badge: isNativeApp && appUpdateAvailable ? 1 : 0, onClick: () => navigate({ page: "settings" }) }
@@ -4721,7 +4721,6 @@ export default function App() {
     { key: "analytics", label: t(language, "adminNavAnalytics"), onClick: () => { navigate({ page: "admin" }); setAdminSection("analytics"); } },
     { key: "family-quiz", label: language === "ur" ? "انعامی کوئز" : "Prize quiz", onClick: () => navigate({ page: "quiz" }) },
     { key: "family-committee", label: language === "ur" ? "خاندانی کمیٹی" : "Family committee", onClick: () => navigate({ page: "committees" }) },
-    { key: "family-capsule", label: language === "ur" ? "یادوں کے کیپسول" : "Memory capsules", onClick: () => navigate({ page: "capsules" }) },
     { key: "announcement", label: t(language, "postAnnouncementButton"), badge: notificationBadgeCount, onClick: () => navigate({ page: "calendar" }) },
     { key: "live", label: t(language, "addLiveStreamingLabel"), badge: unseenLiveStreamCount, onClick: () => navigate({ page: "live" }) },
     { key: "settings", label: t(language, "navSettingsLabel"), badge: isNativeApp && appUpdateAvailable ? 1 : 0, onClick: () => navigate({ page: "settings" }) }
@@ -4737,7 +4736,6 @@ export default function App() {
         ...(canManageFamilyFeatures ? [
           { key: "family-quiz", label: language === "ur" ? "انعامی کوئز" : "Prize Quiz", onClick: () => navigate({ page: "quiz" }) },
           { key: "family-committee", label: language === "ur" ? "خاندانی کمیٹی" : "Family Committee", onClick: () => navigate({ page: "committees" }) },
-          { key: "family-capsule", label: language === "ur" ? "یادوں کے کیپسول" : "Memory Capsules", onClick: () => navigate({ page: "capsules" }) }
         ] : []),
         { key: "notifications", label: t(language, "postAnnouncementButton"), badge: notificationBadgeCount, onClick: () => navigate({ page: "calendar" }) },
         { key: "live", label: canAddLiveStreaming ? t(language, "addLiveStreamingLabel") : t(language, "navLiveLabel"), badge: unseenLiveStreamCount, onClick: () => navigate({ page: "live" }) },
@@ -4973,7 +4971,6 @@ export default function App() {
             <NavLink active={route.page === "member" && route.memberId === myMemberId} onClick={() => { goToMyFamily(); setMobileNavOpen(false); }}>{t(language, "myFamilyNavLabel")}</NavLink>
             <NavLink active={route.page === "roots"} onClick={() => navigate({ page: "roots" })}>{NAV_LABELS[language].roots}</NavLink>
             <NavLink active={route.page === "gallery"} onClick={() => navigate({ page: "gallery" })}>{NAV_LABELS[language].gallery}</NavLink>
-            <NavLink active={route.page === "capsules"} onClick={() => navigate({ page: "capsules" })}>{language === "ur" ? "Memory Capsules" : "Memory capsules"}</NavLink>
             <NavLink active={route.page === "quiz"} onClick={() => navigate({ page: "quiz" })}>{language === "ur" ? "Prize Quiz" : "Prize quiz"}</NavLink>
             <NavLink active={route.page === "committees"} onClick={() => navigate({ page: "committees" })}>{language === "ur" ? "Committee" : "Committee"}</NavLink>
             <NavLink active={route.page === "calendar"} badge={notificationBadgeCount} language={language} onClick={() => navigate({ page: "calendar" })}>{t(language, "navNotificationsLabel")}</NavLink>

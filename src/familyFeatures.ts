@@ -1,6 +1,5 @@
 import { getSupabaseClient } from "./supabase";
 
-export type MemoryCapsule = { id: string; title: string; message: string | null; mediaPath: string | null; mediaType: string | null; revealAt: string; mediaUrl?: string | null };
 export type MemberPhotoSubmission = { id: string; memberId: number; caption: string | null; mediaPath: string; status: "pending" | "approved" | "rejected"; submittedAt: string; mediaUrl?: string | null };
 export type Competition = { id: string; title: string; description: string | null; prize: string; startsAt: string; endsAt: string; durationSeconds: number; status: "draft" | "open" | "closed" | "completed" | "cancelled"; winnerEntryId?: string | null; entries?: number };
 export type QuizQuestion = { id?: string; prompt: string; choices: string[]; correctIndex: number };
@@ -22,13 +21,11 @@ async function invoke(action: string, payload: Record<string, unknown> = {}) {
   return data as Record<string, unknown>;
 }
 
-export async function uploadFamilyFeatureMedia(file: File, purpose: "capsule" | "member_photo", memberId?: number): Promise<{ path: string; type: string }> {
+export async function uploadFamilyFeatureMedia(file: File, purpose: "member_photo", memberId?: number): Promise<{ path: string; type: string }> {
   const mediaType = file.type.toLowerCase();
-  const allowed = purpose === "capsule"
-    ? ["image/jpeg", "image/png", "image/webp", "audio/mpeg", "audio/mp4", "audio/aac", "audio/ogg", "audio/wav"]
-    : ["image/jpeg", "image/png", "image/webp"];
+  const allowed = ["image/jpeg", "image/png", "image/webp"];
   const maxBytes = mediaType.startsWith("audio/") ? 10 * 1024 * 1024 : 8 * 1024 * 1024;
-  if (!allowed.includes(mediaType)) throw new Error(purpose === "capsule" ? "Choose a JPG, PNG, WebP photo or supported audio file." : "Choose a JPG, PNG or WebP photo.");
+  if (!allowed.includes(mediaType)) throw new Error("Choose a JPG, PNG or WebP photo.");
   if (file.size > maxBytes) throw new Error(`File is too large. Maximum size is ${Math.round(maxBytes / 1024 / 1024)} MB.`);
   const upload = await invoke("create_upload", { purpose, memberId, mediaType, fileName: file.name });
   const path = String(upload.path ?? "");
@@ -41,17 +38,12 @@ export async function uploadFamilyFeatureMedia(file: File, purpose: "capsule" | 
   return { path, type: mediaType };
 }
 
-export async function listCapsules() { return (await invoke("list_capsules")).capsules as MemoryCapsule[]; }
-export async function saveCapsule(input: { title: string; message: string; revealAt: string; mediaPath?: string | null; mediaType?: string | null }) {
-  return (await invoke("create_capsule", input)).capsule as MemoryCapsule;
-}
-export async function cancelCapsule(id: string) { await invoke("cancel_capsule", { id }); }
-
 export async function listMemberPhotos(memberId: number) { return (await invoke("list_member_photos", { memberId })).photos as MemberPhotoSubmission[]; }
 export async function submitMemberPhoto(input: { memberId: number; caption: string; mediaPath: string }) { return (await invoke("submit_member_photo", input)).submission as MemberPhotoSubmission; }
 export async function listPendingMemberPhotos() { return (await invoke("list_pending_member_photos")).photos as MemberPhotoSubmission[]; }
 export async function countPendingMemberPhotos() { return Number((await invoke("count_pending_member_photos")).count ?? 0); }
 export async function reviewMemberPhoto(id: string, decision: "approved" | "rejected") { await invoke("review_member_photo", { id, decision }); }
+export async function deleteMemberGallery(memberId: number) { await invoke("delete_member_gallery", { memberId }); }
 
 export async function listCompetitions() { return (await invoke("list_competitions")).competitions as Competition[]; }
 export async function deleteCompetition(competitionId: string) { await invoke("delete_competition", { competitionId }); }

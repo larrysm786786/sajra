@@ -2,23 +2,20 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { Member } from "./types";
 import {
-  cancelCapsule, chooseQuizWinner, createCommittee, createCompetition, deleteCompetition, enterQuiz, joinCommittee,
-  listCapsules, listCommittees, listCompetitions, listMemberPhotos, listPendingMemberPhotos, listQuizEntries,
+  chooseQuizWinner, createCommittee, createCompetition, deleteCompetition, enterQuiz, joinCommittee,
+  listCommittees, listCompetitions, listMemberPhotos, listPendingMemberPhotos, listQuizEntries,
   lockCommittee, markCommitteeContribution, markCommitteePayout, reviewCommitteeMember,
-  reviewMemberPhoto, saveCapsule, setCommitteeStatus, setCompetitionStatus, startQuiz,
+  reviewMemberPhoto, setCommitteeStatus, setCompetitionStatus, startQuiz,
   submitMemberPhoto, submitQuiz, uploadFamilyFeatureMedia
 } from "./familyFeatures";
-import type { Competition, MemberPhotoSubmission, MemoryCapsule, PublicQuizQuestion, SavingsCommittee } from "./familyFeatures";
+import type { Competition, MemberPhotoSubmission, PublicQuizQuestion, SavingsCommittee } from "./familyFeatures";
 
-type Props = { page: "capsules" | "quiz" | "committees"; members: Member[]; isStaff: boolean; canManage: boolean; canReviewGallery: boolean; memberId?: number; language: "en" | "ur" };
+type Props = { page: "quiz" | "committees"; members: Member[]; isStaff: boolean; canManage: boolean; memberId?: number; language: "en" | "ur" };
 const copy = {
   en: {
-    capsules:"Family Memory Capsules", quiz:"Family Prize Quiz", committees:"Family Committee",
-    capsuleIntro:"Save a family message, photo or audio and choose when everyone can see it.",
+    quiz:"Family Prize Quiz", committees:"Family Committee",
     quizIntro:"Take part in a short quiz about Sajra and family history. Sajra members and guests can both join.",
     committeeIntro:"Track monthly contributions and the agreed payout order. Payments are arranged separately by participants.",
-    future:"Save a memory for a future family moment", title:"Title", message:"Message", reveal:"Reveal date and time", media:"Add a photo or audio (optional)", save:"Save memory",
-    locked:"This memory will be revealed on", noCapsules:"No family memories have been scheduled yet.", cancel:"Cancel scheduled memory",
     gallery:"Family photo gallery", galleryIntro:"Browse approved family photos or send a photo to the admin/editor for review.", closeGallery:"Close gallery", zoomIn:"Zoom in", zoomOut:"Zoom out", zoomReset:"Reset zoom", previousPhoto:"Previous photo", nextPhoto:"Next photo", noMemberPhoto:"No approved photos yet. You can submit one for review.",
     uploadPhoto:"Choose a family photo", caption:"Photo caption (optional)", submit:"Send photo for review", pending:"Photo sent to the admin/editor for review.", emptyGallery:"No approved photos in this member’s gallery yet.",
     competition:"Create a prize quiz", prize:"Prize", start:"Quiz opens", end:"Quiz closes", duration:"Time allowed (minutes)",
@@ -28,12 +25,8 @@ const copy = {
     committee:"Create a family savings committee", amount:"Monthly contribution per person (₹)", starts:"First monthly cycle", description:"How this committee will work", createCommittee:"Open committee for requests", join:"Request to join", lock:"Approve participants and draw the payout order", approve:"Approve", reject:"Reject", cycle:"Monthly payout schedule", contributions:"Mark contribution received", payout:"Mark payout paid", pause:"Pause committee", emptyCommittee:"No family committees are open right now.", members:"Participant", state:"Status", score:"Score", draw:"Payout order", refresh:"Refresh", loading:"Loading…", error:"Action could not be completed."
   },
   ur: {
-    capsules:"خاندانی یادوں کے کیپسول", quiz:"خاندانی انعامی کوئز", committees:"خاندانی کمیٹی",
-    capsuleIntro:"خاندانی پیغام، تصویر یا آڈیو محفوظ کریں اور اسے دکھانے کی تاریخ مقرر کریں۔",
     quizIntro:"سجرا اور خاندانی تاریخ کے بارے میں کوئز میں حصہ لیں۔ خاندان کے افراد اور دوسرے مہمان بھی شامل ہو سکتے ہیں۔",
     committeeIntro:"ماہانہ قسطوں اور طے شدہ ادائیگی کی ترتیب کا ریکارڈ رکھیں۔ رقم کی ادائیگی شرکاء الگ سے کریں گے۔",
-    future:"مستقبل کے خاندانی موقع کے لیے یاد محفوظ کریں", title:"عنوان", message:"پیغام", reveal:"دکھانے کی تاریخ اور وقت", media:"تصویر یا آڈیو شامل کریں (اختیاری)", save:"یاد محفوظ کریں",
-    locked:"یہ یاد اس تاریخ کو دکھائی جائے گی", noCapsules:"ابھی کوئی خاندانی یاد مقرر نہیں کی گئی۔", cancel:"مقررہ یاد منسوخ کریں",
     gallery:"خاندانی تصاویر کی گیلری", galleryIntro:"منظور شدہ خاندانی تصاویر دیکھیں یا جائزے کے لیے تصویر بھیجیں۔", closeGallery:"گیلری بند کریں", zoomIn:"تصویر بڑی کریں", zoomOut:"تصویر چھوٹی کریں", zoomReset:"اصل سائز دکھائیں", previousPhoto:"پچھلی تصویر", nextPhoto:"اگلی تصویر", noMemberPhoto:"ابھی منظور شدہ تصاویر نہیں ہیں۔ آپ جائزے کے لیے تصویر بھیج سکتے ہیں۔",
     uploadPhoto:"خاندانی تصویر منتخب کریں", caption:"تصویر کا کیپشن (اختیاری)", submit:"جائزے کے لیے تصویر بھیجیں", pending:"تصویر ایڈمن/ایڈیٹر کے جائزے کے لیے بھیج دی گئی ہے۔", emptyGallery:"اس رکن کی گیلری میں ابھی منظور شدہ تصاویر نہیں ہیں۔",
     competition:"انعامی کوئز بنائیں", prize:"انعام", start:"کوئز شروع ہونے کا وقت", end:"کوئز بند ہونے کا وقت", duration:"کوئز کے لیے وقت (منٹ)",
@@ -47,24 +40,20 @@ const copy = {
 function toLocalInput(date: Date) { const d = new Date(date.getTime() - date.getTimezoneOffset() * 60000); return d.toISOString().slice(0,16); }
 function errMessage(e: unknown) { return e instanceof Error ? e.message : "Action could not be completed."; }
 
-export function FamilyFeaturePages({ page, members, isStaff, canManage, canReviewGallery, memberId, language, onBroadcast, onAdminAlert }: Props & {onBroadcast?:(message:string)=>void;onAdminAlert?:(message:string)=>void}) {
+export function FamilyFeaturePages({ page, members, isStaff, canManage, memberId, language, onBroadcast, onAdminAlert }: Props & {onBroadcast?:(message:string)=>void;onAdminAlert?:(message:string)=>void}) {
   const c = copy[language]; const [busy,setBusy]=useState(false); const [error,setError]=useState(""); const [notice,setNotice]=useState("");
-  const [capsules,setCapsules]=useState<MemoryCapsule[]>([]); const [competitions,setCompetitions]=useState<Competition[]>([]); const [committees,setCommittees]=useState<SavingsCommittee[]>([]);
-  const [title,setTitle]=useState(""); const [message,setMessage]=useState(""); const [reveal,setReveal]=useState(toLocalInput(new Date(Date.now()+86400000))); const [file,setFile]=useState<File|null>(null); const [caption,setCaption]=useState("");
+  const [competitions,setCompetitions]=useState<Competition[]>([]); const [committees,setCommittees]=useState<SavingsCommittee[]>([]);
+  const [title,setTitle]=useState("");
   const [prize,setPrize]=useState(""); const [description,setDescription]=useState(""); const [starts,setStarts]=useState(toLocalInput(new Date(Date.now()+3600000))); const [ends,setEnds]=useState(toLocalInput(new Date(Date.now()+86400000))); const [minutes,setMinutes]=useState("5"); const [questionText,setQuestionText]=useState("");
   const [amount,setAmount]=useState("1000"); const [committeeStart,setCommitteeStart]=useState(new Date().toISOString().slice(0,10)); const [selectedMember,setSelectedMember]=useState(String(memberId ?? members[0]?.id ?? ""));
   const [activeQuiz,setActiveQuiz]=useState<{competitionId:string;entryId:string;questions:PublicQuizQuestion[];durationSeconds:number}|null>(null); const [answers,setAnswers]=useState<Record<string,number>>({});
-  async function load(){ setError(""); try { if(page==="capsules") setCapsules(await listCapsules()); if(page==="quiz") setCompetitions(await listCompetitions()); if(page==="committees") setCommittees(await listCommittees()); } catch(e){setError(errMessage(e));} }
+  async function load(){ setError(""); try { if(page==="quiz") setCompetitions(await listCompetitions()); if(page==="committees") setCommittees(await listCommittees()); } catch(e){setError(errMessage(e));} }
   useEffect(()=>{ void load(); },[page,memberId]);
   async function act(fn:()=>Promise<unknown>, success=""){setBusy(true);setError("");setNotice("");try{await fn();setNotice(success);await load();}catch(e){setError(errMessage(e));}finally{setBusy(false);}}
-  const sectionTitle = page==="capsules"?c.capsules:page==="quiz"?c.quiz:c.committees;
-  const sectionIntro = page==="capsules"?c.capsuleIntro:page==="quiz"?c.quizIntro:c.committeeIntro;
+  const sectionTitle = page==="quiz"?c.quiz:c.committees;
+  const sectionIntro = page==="quiz"?c.quizIntro:c.committeeIntro;
   return <section className="section family-feature-page" dir={language==="ur"?"rtl":"ltr"}><div className="section-head"><div><span className="eyebrow">Apna Sajra</span><h1 className="section-title">{sectionTitle}</h1></div><button className="btn-ghost" onClick={()=>void load()}>{c.refresh}</button></div><p className="feature-intro">{sectionIntro}</p>
     {error?<p className="notice danger">{error}</p>:null}{notice?<p className="notice success">{notice}</p>:null}{busy?<p className="hint">{c.loading}</p>:null}
-    {page==="capsules"?<>
-      {canManage?<form className="card feature-form" onSubmit={e=>{e.preventDefault();void act(async()=>{let mediaPath:string|undefined,mediaType:string|undefined;if(file){const up=await uploadFamilyFeatureMedia(file,"capsule");mediaPath=up.path;mediaType=up.type;}await saveCapsule({title,message,revealAt:new Date(reveal).toISOString(),mediaPath,mediaType});setTitle("");setMessage("");setFile(null);},"Memory capsule scheduled.");}}><h2>{c.future}</h2><label>{c.title}<input required value={title} onChange={e=>setTitle(e.target.value)} maxLength={120}/></label><label>{c.message}<textarea value={message} onChange={e=>setMessage(e.target.value)} maxLength={5000}/></label><label>{c.reveal}<input required type="datetime-local" min={toLocalInput(new Date(Date.now()+60000))} value={reveal} onChange={e=>setReveal(e.target.value)}/></label><label>{c.media}<input type="file" accept="image/jpeg,image/png,image/webp,audio/*" onChange={e=>setFile(e.target.files?.[0]??null)}/></label><button className="btn" disabled={busy}>{c.save}</button></form>:null}
-      {capsules.length? <div className="list">{capsules.map(x=><article className="card" key={x.id}><h3>{x.title}</h3><p>{x.message}</p>{x.mediaUrl?(x.mediaType?.startsWith("audio/")?<audio controls src={x.mediaUrl}/>:<img className="feature-photo" src={x.mediaUrl} alt={x.title}/>):null}<p className="tree-sub">{new Date(x.revealAt).getTime()>Date.now()?`${c.locked} ${new Date(x.revealAt).toLocaleString()}`:new Date(x.revealAt).toLocaleString()}</p>{canManage&&new Date(x.revealAt)>new Date()?<button className="btn-ghost danger" onClick={()=>void act(()=>cancelCapsule(x.id))}>{c.cancel}</button>:null}</article>)}</div>:<div className="empty">{c.noCapsules}</div>}
-    </>:null}
     {page==="quiz"?<>
       {canManage?<form className="card feature-form" onSubmit={e=>{
         e.preventDefault();
