@@ -108,7 +108,8 @@ import SajraChat from "./SajraChat";
 import AppUpdaterCard, { appBiometric, appNotifications, appPrint, BIOMETRIC_LOCK_STORAGE_KEY, checkForAppUpdate } from "./AppUpdater";
 import { BranchPage } from "./FamilyTools";
 import { FamilyFeaturePages, MemberGallery, MemberGalleryReview } from "./FamilyFeaturePages";
-import { MemberSelfService } from "./MemberSelfService";
+import { MemberSelfService, MEMBER_PROFILE_SESSION_KEY, readMemberProfileSession } from "./MemberSelfService";
+import type { MemberProfileSession } from "./MemberSelfService";
 import { countPendingMemberPhotos, deleteMemberGallery } from "./familyFeatures";
 import type { StringKey } from "./i18n";
 
@@ -819,6 +820,7 @@ export default function App() {
   const stateRef = useRef(state);
   stateRef.current = state;
   const [supabaseSession, setSupabaseSession] = useState<Session | null>(null);
+  const [memberProfileSession, setMemberProfileSession] = useState<MemberProfileSession | null>(() => readMemberProfileSession());
   const [route, setRoute] = useState<RouteState>(() => parseRoute());
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [hijriCalendarOpen, setHijriCalendarOpen] = useState(false);
@@ -1035,6 +1037,15 @@ export default function App() {
     const timer = window.setInterval(refresh, 60_000);
     return () => { live = false; window.clearInterval(timer); };
   }, [canReviewMemberGallery, isLoggedIn]);
+  useEffect(() => {
+    if (!memberProfileSession) return;
+    const delay = Math.max(0, memberProfileSession.expiresAt - Date.now());
+    const timer = window.setTimeout(() => {
+      sessionStorage.removeItem(MEMBER_PROFILE_SESSION_KEY);
+      setMemberProfileSession(null);
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [memberProfileSession]);
   // A locally-set preference (see Settings), not synced to other devices - gates the Admin
   // Dashboard behind the device's own fingerprint/face/PIN prompt, on top of the normal login.
   const biometricLockRequired = Capacitor.isNativePlatform() && canUseBiometric && localStorage.getItem(BIOMETRIC_LOCK_STORAGE_KEY) === "1";
@@ -3299,7 +3310,7 @@ export default function App() {
             <div>
               <span className="eyebrow">{t(language, "signInEyebrow")}</span>
               <h2 className="section-title" style={{ marginTop: 12 }}>{mfaPending ? t(language, "mfaChallengeTitle") : forgotPasswordOpen ? t(language, "forgotPasswordTitle") : t(language, "signInTitle")}</h2>
-              <p className="section-subtitle">{mfaPending ? t(language, "mfaChallengeSubtitle") : forgotPasswordOpen ? t(language, "forgotPasswordSubtitle") : t(language, "signInSubtitle")}</p>
+              {(mfaPending ? t(language, "mfaChallengeSubtitle") : forgotPasswordOpen ? t(language, "forgotPasswordSubtitle") : t(language, "signInSubtitle")) ? <p className="section-subtitle">{mfaPending ? t(language, "mfaChallengeSubtitle") : forgotPasswordOpen ? t(language, "forgotPasswordSubtitle") : t(language, "signInSubtitle")}</p> : null}
             </div>
           </div>
           <div className="login-panel-single">
@@ -3367,6 +3378,18 @@ export default function App() {
                 </form>
               </Card>
             )}
+            {!mfaPending && !forgotPasswordOpen ? <MemberSelfService
+              loginOnly
+              members={state.members}
+              language={language}
+              onSubmitted={() => undefined}
+              onSessionChange={setMemberProfileSession}
+              onAuthenticated={(memberId) => {
+                setMemberProfileSession(readMemberProfileSession());
+                setMobileNavOpen(false);
+                navigate({ page: "member", memberId });
+              }}
+            /> : null}
           </div>
         </section>
       );
@@ -3375,7 +3398,7 @@ export default function App() {
     if (route.page === "memberProfile") return <MemberSelfService members={state.members} language={language} onSubmitted={(request) => {
       setState((current) => ({ ...current, memberUpdateRequests: [request, ...current.memberUpdateRequests.filter((item) => item.id !== request.id)].slice(0, 200) }));
       if (supabaseConfigured) void sendAdminAlertNotification("profile_update", `${request.memberName} submitted a profile update for review`, request.memberName);
-    }} onPhotoSubmitted={(member) => { if (supabaseConfigured) void sendAdminAlertNotification("member_gallery", `A photo was submitted for ${displayName(member, language)} (Sajra ID ${member.uniqueId ?? member.id}).`, null); }} />;
+    }} onSessionChange={setMemberProfileSession} onAuthenticated={(memberId) => { setMemberProfileSession(readMemberProfileSession()); navigate({ page: "member", memberId }); }} onPhotoSubmitted={(member) => { if (supabaseConfigured) void sendAdminAlertNotification("member_gallery", `A photo was submitted for ${displayName(member, language)} (Sajra ID ${member.uniqueId ?? member.id}).`, null); }} />;
     if (route.page === "branch" && selectedMember) return <BranchPage member={selectedMember} members={state.members} language={language} onOpen={(id) => navigate({ page: "member", memberId: id })} />;
     if (route.page === "calendar") {
       return (
@@ -3438,7 +3461,13 @@ export default function App() {
               <div className="profile-layout member-profile-layout">
                 <img className={`member-photo hero-photo member-profile-photo${member.dod ? " avatar-in-memory" : ""}`} src={photoSrc(member.photo)} alt={displayName(member, language)} />
                 <div>
-                  <span className="eyebrow">{tGender(language, member.gender)}</span>
+                  <div className="member-profile-identity-row">
+                    <span className="eyebrow">{tGender(language, member.gender)}</span>
+                    {memberProfileSession && !memberProfileSession.setupRequired && Number(memberProfileSession.member.id) === member.id ? <div className="member-profile-auth-actions">
+                      <IconActionButton icon="edit" label={language === "ur" ? "پروفائل میں ترمیم" : "Edit my profile"} onClick={() => navigate({ page: "memberProfile" })} />
+                      <IconActionButton icon="logout" label={language === "ur" ? "لاگ آؤٹ" : "Log out"} className="btn-ghost" onClick={() => { sessionStorage.removeItem(MEMBER_PROFILE_SESSION_KEY); setMemberProfileSession(null); }} />
+                    </div> : null}
+                  </div>
                   {member.dod ? <span className="in-memory-badge">{t(language, "inLovingMemoryLabel")}</span> : null}
                   <h1 className="section-title" style={{ marginTop: 12 }}>
                     {member.profession?.trim() ? `${professionShortLabel(language, member.profession.trim())} ` : ""}
@@ -3495,8 +3524,10 @@ export default function App() {
                 {shareNotice ? <p className="hint no-print">{shareNotice}</p> : null}
                 {updateLinkNotice ? <p className="hint no-print">{updateLinkNotice}</p> : null}
                 {member.bio ? <p style={{ marginTop: 16, lineHeight: 1.8, textAlign: "justify" }}>{member.bio}</p> : null}
-                {member.contact ? <p className="tree-sub" style={{ marginTop: 8 }}>{t(language, "contactLabel")}: {member.contact}</p> : null}
-                {member.email ? <p className="tree-sub" style={{ marginTop: 6 }}>Email: <a href={`mailto:${encodeURIComponent(member.email)}`}>{member.email}</a></p> : null}
+                {member.contact || member.email ? <div className="member-profile-contact-list">
+                  {member.contact ? <div className="tree-sub member-contact-item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h4l2 5-3 2a15 15 0 0 0 6 6l2-3 5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2Z" /></svg><span>{t(language, "contactLabel")}: {member.contact}</span></div> : null}
+                  {member.email ? <div className="tree-sub member-contact-item"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m4 7 8 6 8-6" /></svg><span>Email: {member.email}</span></div> : null}
+                </div> : null}
                 {member.publications?.length ? <section className="member-publications" aria-labelledby="member-publications-title">
                   <h2 id="member-publications-title">{t(language, "publicationsTitle")}</h2>
                   <div className="member-publications-list">{member.publications.filter((item) => item.title?.trim()).map((item, index) => <article className="member-publication-card" key={item.title + "-" + index}>
@@ -5066,7 +5097,6 @@ export default function App() {
           <div className={`topnav-public-links${isDesktopStaffUser ? " topnav-staff-public-links" : ""}`}>
             <NavLink active={route.page === "home"} onClick={() => navigate({ page: "home" })}>{NAV_LABELS[language].home}</NavLink>
             {!isLoggedIn ? <NavLink active={route.page === "dua"} onClick={() => { navigate({ page: "dua" }); setMobileNavOpen(false); }}>{t(language, "postDuaButton")}</NavLink> : null}
-            <NavLink active={route.page === "memberProfile"} onClick={() => { navigate({ page: "memberProfile" }); setMobileNavOpen(false); }}>{language === "ur" ? "میرا پروفائل اپ ڈیٹ کریں" : "Update my profile"}</NavLink>
             <NavLink active={route.page === "tree"} onClick={() => navigate({ page: "tree" })}>{NAV_LABELS[language].tree}</NavLink>
             <NavLink active={route.page === "member" && route.memberId === myMemberId} onClick={() => { goToMyFamily(); setMobileNavOpen(false); }}>{t(language, "myFamilyNavLabel")}</NavLink>
             <NavLink active={route.page === "roots"} onClick={() => navigate({ page: "roots" })}>{NAV_LABELS[language].roots}</NavLink>
@@ -5333,7 +5363,7 @@ export default function App() {
                       .filter((member) =>
                         member.gender === "male" &&
                         member.id !== memberDraft.id &&
-                        fullLabel(member, language).toLowerCase().includes(fatherSearchQuery.trim().toLowerCase())
+                        `${fullLabel(member, language)} ${member.uniqueId ?? ""}`.toLowerCase().includes(fatherSearchQuery.trim().toLowerCase())
                       )
                       .slice(0, 8)
                       .map((member) => (

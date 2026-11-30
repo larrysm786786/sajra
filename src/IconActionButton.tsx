@@ -15,7 +15,8 @@ export type ActionIconName =
   | "leftRight"
   | "topBottom"
   | "boxes"
-  | "download";
+  | "download"
+  | "logout";
 
 const ICON_PATHS: Record<ActionIconName, ReactNode> = {
   tree: <><path d="M12 21V5m0 4H6m6 4h6M6 9v7m12-3v3" /><circle cx="12" cy="4" r="2" /><circle cx="6" cy="18" r="2" /><circle cx="18" cy="18" r="2" /><circle cx="12" cy="13" r="2" /></>,
@@ -32,7 +33,8 @@ const ICON_PATHS: Record<ActionIconName, ReactNode> = {
   leftRight: <><path d="M4 8h16m0 0-4-4m4 4-4 4M20 16H4m0 0 4-4m-4 4 4 4" /></>,
   topBottom: <><path d="M8 4v16m0-16L4 8m4-4 4 4m4 8v4m0 0 4-4m-4 4-4-4" /></>,
   boxes: <><rect x="3" y="3" width="8" height="8" rx="1" /><rect x="13" y="3" width="8" height="8" rx="1" /><rect x="3" y="13" width="8" height="8" rx="1" /><rect x="13" y="13" width="8" height="8" rx="1" /></>,
-  download: <><path d="M12 3v12m0 0 5-5m-5 5-5-5M4 18v3h16v-3" /></>
+  download: <><path d="M12 3v12m0 0 5-5m-5 5-5-5M4 18v3h16v-3" /></>,
+  logout: <><path d="M10 17l5-5-5-5M15 12H3" /><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6" /></>
 };
 
 export function IconActionButton({

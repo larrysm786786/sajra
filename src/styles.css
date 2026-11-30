@@ -2952,6 +2952,21 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .member-self-service-form { display: grid; gap: 16px; padding: clamp(16px, 3vw, 28px); }
 .member-self-service-form > label { display: grid; gap: 7px; font-weight: 650; }
 .member-self-service-form .field, .member-self-service-form .select, .member-self-service-form .textarea { width: 100%; }
+.member-self-login { margin-top: 18px; padding: clamp(16px, 2.5vw, 24px); border: 1px solid var(--border); border-top: 3px solid var(--accent); border-radius: 16px; background: var(--surface-strong); }
+.member-self-login h2, .member-self-login h3 { margin: 0; }
+.member-self-login > .section-subtitle { margin: 8px 0 16px; }
+.member-self-login .member-self-service-form { padding: 0; }
+.member-self-login-card { padding: 20px; }
+.member-self-login-card h2 { margin: 0 0 14px; }
+.member-self-father-search { position: relative; }
+.autocomplete-empty { display: block; padding: 10px 12px; color: var(--muted); font-size: 0.9rem; }
+.member-profile-identity-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; }
+.member-profile-auth-actions { display: flex; align-items: center; gap: 6px; }
+.member-profile-auth-actions .responsive-action-button { flex: 0 0 40px; width: 40px; min-width: 40px; height: 40px; padding: 0; justify-content: center; }
+.member-profile-auth-actions .responsive-action-label { display: none; }
+.member-profile-contact-list { display: grid; gap: 8px; margin-top: 12px; }
+.member-profile-contact-list .member-contact-item { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.member-contact-item svg { flex: 0 0 18px; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .member-self-photo { display: flex; align-items: center; gap: 16px; }
 .member-self-photo img { width: 92px; height: 92px; border: 1px solid var(--border); border-radius: 16px; object-fit: cover; }
 .member-self-photo label { position: relative; overflow: hidden; cursor: pointer; }

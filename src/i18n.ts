@@ -2,9 +2,9 @@ import type { Gender, Language } from "./types";
 
 const STRINGS = {
   en: {
-    signInEyebrow: "Admin access",
-    signInTitle: "Log in to manage Apna Sajra",
-    signInSubtitle: "Log in with your admin account to add relatives, upload photos and keep the family record up to date.",
+    signInEyebrow: "Apna Sajra",
+    signInTitle: "Log in to Apna Sajra",
+    signInSubtitle: "",
     mfaChallengeTitle: "Enter your verification code",
     mfaChallengeSubtitle: "Open your authenticator app and enter the 6-digit code to finish signing in.",
     mfaCodeLabel: "6-digit code",
@@ -20,7 +20,7 @@ const STRINGS = {
     mfaConfirmButton: "Confirm",
     mfaCancelButton: "Cancel",
     loginCardTitle: "Login",
-    loginCardSubtitle: "For family admins only.",
+    loginCardSubtitle: "",
     emailLabel: "Email",
     passwordLabel: "Password",
     signingIn: "Signing in...",
@@ -650,9 +650,9 @@ const STRINGS = {
     permReviewMemberGalleryLabel: "Review member gallery photos"
   },
   ur: {
-    signInEyebrow: "ایڈمن رسائی",
-    signInTitle: "اپنا شجرہ کا انتظام کرنے کے لیے سائن ان کریں",
-    signInSubtitle: "رشتہ دار شامل کرنے، گیلری ترتیب دینے اور آرکائیو کو تازہ رکھنے کے لیے اپنے فیملی ایڈمنسٹریٹر اکاؤنٹ سے سائن ان کریں۔",
+    signInEyebrow: "اپنا سجرہ",
+    signInTitle: "Apna Sajra میں لاگ اِن کریں",
+    signInSubtitle: "",
     mfaChallengeTitle: "اپنا تصدیقی کوڈ درج کریں",
     mfaChallengeSubtitle: "سائن ان مکمل کرنے کے لیے اپنی authenticator ایپ کھولیں اور 6 ہندسوں کا کوڈ درج کریں۔",
     mfaCodeLabel: "6 ہندسوں کا کوڈ",
@@ -668,7 +668,7 @@ const STRINGS = {
     mfaConfirmButton: "تصدیق کریں",
     mfaCancelButton: "منسوخ کریں",
     loginCardTitle: "لاگ ان",
-    loginCardSubtitle: "فیملی ایڈمنسٹریٹرز کے لیے محفوظ سائن ان۔",
+    loginCardSubtitle: "",
     emailLabel: "ای میل",
     passwordLabel: "پاسورڈ",
     signingIn: "سائن ان ہو رہا ہے...",
