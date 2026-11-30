@@ -2948,6 +2948,28 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .feature-card-heading h2 { margin: 0; }
 .feature-card-heading p { margin: 6px 0 0; color: var(--muted); }
 .quiz-delete-button { flex: 0 0 auto; color: #b42318; border-color: color-mix(in oklab, #b42318 28%, var(--border)); }
+.member-self-service { max-width: 900px; }
+.member-self-service-form { display: grid; gap: 16px; padding: clamp(16px, 3vw, 28px); }
+.member-self-service-form > label { display: grid; gap: 7px; font-weight: 650; }
+.member-self-service-form .field, .member-self-service-form .select, .member-self-service-form .textarea { width: 100%; }
+.member-self-photo { display: flex; align-items: center; gap: 16px; }
+.member-self-photo img { width: 92px; height: 92px; border: 1px solid var(--border); border-radius: 16px; object-fit: cover; }
+.member-self-photo label { position: relative; overflow: hidden; cursor: pointer; }
+.member-self-photo input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.member-access-tools { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; padding: 16px; }
+.member-access-tools .hint { margin: 4px 0 0; }
+.member-access-batch-result { width: 100%; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--border); }
+.member-setup-code-notice { display: grid; gap: 8px; margin-bottom: 12px; }
+.member-setup-code-notice p { margin: 0; }
+.member-setup-code-notice code { width: fit-content; max-width: 100%; overflow-wrap: anywhere; padding: 8px 10px; border-radius: 8px; background: var(--surface-strong); }
+.member-setup-code-button { min-height: 40px; }
+.member-password-change-trigger { margin-top: 12px; }
+.member-self-gallery { margin-top: 24px; }
+@media (max-width: 720px) {
+  .member-access-tools { align-items: stretch; }
+  .member-access-tools > .btn-ghost { width: 100%; }
+  .member-access-batch-result > span { flex-basis: 100%; }
+}
 .quiz-participant-picker { display: grid; gap: 12px; padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: color-mix(in oklab, var(--accent-light) 10%, var(--surface-strong)); }
 .quiz-participant-picker label { display: grid; gap: 6px; font-weight: 600; }
 .quiz-participant-picker input { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; }

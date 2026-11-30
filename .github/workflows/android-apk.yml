@@ -1,6 +1,10 @@
 name: Build Sajra Android APK
 
 on:
+  # Temporary trigger for the user-requested build; removed immediately after this release.
+  push:
+    branches:
+      - main
   # Manual only: website changes land on every push (see deploy.yml), but the Android app
   # (new APK, GitHub release, and an update notification to every user) should only go out
   # when asked for, not on every small web change. Run this from the Actions tab when ready.

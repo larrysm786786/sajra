@@ -23,6 +23,24 @@ function cleanText(value: unknown, max: number): string | null {
   return value.trim().slice(0, max) || null;
 }
 
+function randomToken(bytes = 32): string {
+  const values = crypto.getRandomValues(new Uint8Array(bytes));
+  return btoa(String.fromCharCode(...values)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+}
+
+async function deriveSecret(secret: string, salt: string): Promise<string> {
+  const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: new TextEncoder().encode(salt), iterations: 210000 }, material, 256);
+  return Array.from(new Uint8Array(bits), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function safeEqual(left: string, right: string): boolean {
+  if (left.length !== right.length) return false;
+  let difference = 0;
+  for (let i = 0; i < left.length; i += 1) difference |= left.charCodeAt(i) ^ right.charCodeAt(i);
+  return difference === 0;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return fail("Method not allowed.", 405);
@@ -36,6 +54,138 @@ Deno.serve(async (req) => {
   try { body = await req.json(); } catch { return fail("Invalid request."); }
   const action = String(body.action ?? "");
   const admin = createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
+
+  if (action === "issue_member_access_batch") {
+    const authorization = req.headers.get("Authorization") ?? "";
+    const caller = createClient(url, anonKey, { global: { headers: { Authorization: authorization } }, auth: { autoRefreshToken: false, persistSession: false } });
+    const { data: { user }, error } = await caller.auth.getUser();
+    if (error || !user) return fail("Sign in to issue member access.", 401);
+    const role = String(user.app_metadata?.role ?? "").toLowerCase(), email = user.email?.trim().toLowerCase();
+    const { data: archive, error: archiveError } = await admin.from("sajra_state").select("state").eq("id", "main").maybeSingle();
+    if (archiveError || !archive) return fail("Could not load the Sajra archive.", 500);
+    const directoryUser = (archive.state?.users ?? []).find((entry: { email?: string }) => entry.email?.trim().toLowerCase() === email);
+    const directoryRole = String(directoryUser?.role ?? "").toLowerCase();
+    const isEditor = role === "editor" || role === "contributor" || (!role && (directoryRole === "editor" || directoryRole === "contributor"));
+    const canEdit = !isEditor || directoryUser?.permissions?.editMember === true || (directoryRole === "contributor" && directoryUser?.permissions?.editMember === undefined);
+    if (!canEdit) return fail("Your account does not have permission to issue member access.", 403);
+    const { data: existing, error: existingError } = await admin.from("member_profile_access").select("member_id");
+    if (existingError) return fail("Could not check existing member access.", 500);
+    const existingIds = new Set((existing ?? []).map((row) => Number(row.member_id)));
+    const missing = (archive.state?.members ?? []).filter((member: { id?: number; uniqueId?: string }) => Number.isSafeInteger(member.id) && member.uniqueId && !existingIds.has(member.id));
+    const codes = missing.map((member: { id: number; uniqueId: string; name: string }) => ({ memberId: member.id, uniqueId: member.uniqueId, name: member.name, setupCode: randomToken(18) }));
+    if (codes.length) {
+      const now = new Date().toISOString();
+      const rows = await Promise.all(codes.map(async (entry) => ({ member_id: entry.memberId, password_salt: null, password_hash: null, setup_salt: null, setup_hash: await hashToken(entry.setupCode), setup_expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(), session_hash: null, session_expires_at: null, failed_attempts: 0, locked_until: null, updated_at: now })));
+      const { error: insertError } = await admin.from("member_profile_access").upsert(rows);
+      if (insertError) return fail("Could not create member setup codes.", 500);
+    }
+    return respond({ codes, alreadyIssued: existingIds.size });
+  }
+
+  if (action === "issue_member_access") {
+    const authorization = req.headers.get("Authorization") ?? "";
+    const caller = createClient(url, anonKey, { global: { headers: { Authorization: authorization } }, auth: { autoRefreshToken: false, persistSession: false } });
+    const { data: { user }, error } = await caller.auth.getUser();
+    if (error || !user) return fail("Sign in to issue member access.", 401);
+    const role = String(user.app_metadata?.role ?? "").toLowerCase();
+    const email = user.email?.trim().toLowerCase();
+    const { data: archive, error: archiveError } = await admin.from("sajra_state").select("state").eq("id", "main").maybeSingle();
+    if (archiveError || !archive) return fail("Could not load the Sajra archive.", 500);
+    const directoryUser = (archive.state?.users ?? []).find((entry: { email?: string }) => entry.email?.trim().toLowerCase() === email);
+    const directoryRole = String(directoryUser?.role ?? "").toLowerCase();
+    const isEditor = role === "editor" || role === "contributor" || (!role && (directoryRole === "editor" || directoryRole === "contributor"));
+    const canEdit = !isEditor || directoryUser?.permissions?.editMember === true || (directoryRole === "contributor" && directoryUser?.permissions?.editMember === undefined);
+    if (!canEdit) return fail("Your account does not have permission to issue member access.", 403);
+    const memberId = Number(body.memberId);
+    const member = archive.state?.members?.find((entry: { id?: number }) => entry.id === memberId);
+    if (!Number.isSafeInteger(memberId) || !member?.uniqueId) return fail("This member does not have a unique ID.", 404);
+    const setupCode = randomToken(18);
+    const setupHash = await hashToken(setupCode);
+    const { error: saveError } = await admin.from("member_profile_access").upsert({
+      member_id: memberId, password_salt: null, password_hash: null,
+      setup_salt: null, setup_hash: setupHash, setup_expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(), session_hash: null,
+      session_expires_at: null, failed_attempts: 0, locked_until: null, updated_at: new Date().toISOString()
+    });
+    if (saveError) return fail("Could not create a one-time member setup code.", 500);
+    return respond({ memberId, uniqueId: member.uniqueId, setupCode });
+  }
+
+  if (action === "member_login") {
+    const uniqueId = typeof body.uniqueId === "string" ? body.uniqueId.trim().toUpperCase() : "";
+    const credential = typeof body.credential === "string" ? body.credential : "";
+    if (!/^S[0-9]{4,12}$/.test(uniqueId) || credential.length < 8 || credential.length > 128) return fail("Unique ID or password is incorrect.", 401);
+    const { data: archive, error: archiveError } = await admin.from("sajra_state").select("state").eq("id", "main").maybeSingle();
+    if (archiveError || !archive) return fail("Could not verify member access.", 500);
+    const member = archive.state?.members?.find((entry: { uniqueId?: string }) => entry.uniqueId?.toUpperCase() === uniqueId);
+    if (!member) return fail("Unique ID or password is incorrect.", 401);
+    const { data: access, error: accessError } = await admin.from("member_profile_access").select("*").eq("member_id", member.id).maybeSingle();
+    if (accessError || !access) return fail("Member access has not been issued yet. Please contact the admin/editor.", 403);
+    if (access.locked_until && new Date(access.locked_until).getTime() > Date.now()) return fail("Too many attempts. Please try again later or contact the admin/editor.", 429);
+    const isPassword = Boolean(access.password_hash && access.password_salt && safeEqual(await deriveSecret(credential, access.password_salt), access.password_hash));
+    const setupIsCurrent = access.setup_expires_at && new Date(access.setup_expires_at).getTime() > Date.now();
+    const isSetupCode = Boolean(access.setup_hash && setupIsCurrent && safeEqual(await hashToken(credential), access.setup_hash));
+    if (!isPassword && !isSetupCode) {
+      const failedAttempts = Number(access.failed_attempts ?? 0) + 1;
+      await admin.from("member_profile_access").update({ failed_attempts: failedAttempts, locked_until: failedAttempts >= 6 ? new Date(Date.now() + 15 * 60 * 1000).toISOString() : null, updated_at: new Date().toISOString() }).eq("member_id", member.id);
+      return fail("Unique ID or password is incorrect.", 401);
+    }
+    const sessionToken = randomToken();
+    const { error: sessionError } = await admin.from("member_profile_access").update({
+      failed_attempts: 0, locked_until: null, session_hash: await hashToken(sessionToken),
+      session_expires_at: new Date(Date.now() + 30 * 60 * 1000).toISOString(), updated_at: new Date().toISOString()
+    }).eq("member_id", member.id);
+    if (sessionError) return fail("Could not start your member session.", 500);
+    return respond({ sessionToken, setupRequired: isSetupCode, member: { id: member.id, uniqueId: member.uniqueId, name: member.name, nameUr: member.nameUr ?? "", fatherId: member.fatherId ?? null, photo: member.photo ?? "", bio: member.bio ?? "", contact: member.contact ?? "", email: member.email ?? "", profession: member.profession ?? "" } });
+  }
+
+  if (action === "member_set_password") {
+    const sessionToken = typeof body.sessionToken === "string" ? body.sessionToken : "";
+    const password = typeof body.password === "string" ? body.password : "";
+    if (password.length < 10 || password.length > 128) return fail("Choose a password with at least 10 characters.");
+    const sessionHash = await hashToken(sessionToken);
+    const { data: access } = await admin.from("member_profile_access").select("member_id").eq("session_hash", sessionHash).gt("session_expires_at", new Date().toISOString()).maybeSingle();
+    if (!access) return fail("Your setup session expired. Sign in again with your setup code.", 401);
+    const salt = randomToken(16);
+    const { error } = await admin.from("member_profile_access").update({ password_salt: salt, password_hash: await deriveSecret(password, salt), setup_salt: null, setup_hash: null, setup_expires_at: null, updated_at: new Date().toISOString() }).eq("member_id", access.member_id);
+    if (error) return fail("Could not save your password.", 500);
+    return respond({ ok: true });
+  }
+
+  if (action === "member_submit_update") {
+    const sessionToken = typeof body.sessionToken === "string" ? body.sessionToken : "";
+    const sessionHash = await hashToken(sessionToken);
+    const { data: access, error: accessError } = await admin.from("member_profile_access").select("member_id,password_hash").eq("session_hash", sessionHash).gt("session_expires_at", new Date().toISOString()).maybeSingle();
+    if (accessError || !access) return fail("Your member session expired. Sign in again.", 401);
+    if (!access.password_hash) return fail("Create your personal password before submitting profile changes.", 403);
+    const photo = cleanText(body.photo, 1_500_000);
+    if (photo && !(photo.startsWith("data:image/") || /^https:\/\//i.test(photo))) return fail("The profile photo must be an image.");
+    const fatherId = body.fatherId == null || body.fatherId === "" ? null : Number(body.fatherId);
+    if (fatherId !== null && (!Number.isSafeInteger(fatherId) || fatherId <= 0 || fatherId === access.member_id)) return fail("Choose a valid father from the family tree.");
+    if (fatherId !== null) {
+      const { data: archive } = await admin.from("sajra_state").select("state").eq("id", "main").maybeSingle();
+      const father = archive?.state?.members?.find((member: { id?: number; gender?: string }) => member.id === fatherId);
+      if (!father || father.gender !== "male") return fail("Choose a valid father from the family tree.");
+    }
+    const email = cleanText(body.email, 200);
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail("Enter a valid email address.");
+    const payload = {
+      name: cleanText(body.name, 160), nameUr: cleanText(body.nameUr, 160), fatherId: fatherId == null ? "" : String(fatherId),
+      email, photo, bio: cleanText(body.bio, 5000), contact: cleanText(body.contact, 200),
+      profession: cleanText(body.profession, 100)
+    };
+    if (!payload.name) return fail("Enter your name.");
+    const bytes = crypto.getRandomValues(new Uint8Array(32));
+    const token = btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+    const tokenHash = await hashToken(token);
+    const { error: linkError } = await admin.from("profile_update_links").insert({ token_hash: tokenHash, member_id: access.member_id, created_by: null, expires_at: new Date(Date.now() + 60 * 1000).toISOString() });
+    if (linkError) return fail("Could not submit the profile for review.", 500);
+    const { data, error } = await admin.rpc("append_public_sajra_action", { p_action: "profile_update", p_payload: { memberId: access.member_id, ...payload }, p_token_hash: tokenHash });
+    if (error) {
+      await admin.from("profile_update_links").delete().eq("token_hash", tokenHash);
+      return fail("Could not submit the profile for review.", 500);
+    }
+    return respond({ request: data });
+  }
 
   if (action === "create_link") {
     const authorization = req.headers.get("Authorization") ?? "";

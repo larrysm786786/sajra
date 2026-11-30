@@ -57,6 +57,8 @@ import {
   fetchLiveVisitorCities,
   getSupabaseSession,
   isSupabaseConfigured,
+  issueMemberProfileAccess,
+  issueMemberProfileAccessBatch,
   listMfaFactors,
   loadSupabaseState,
   loadSupabaseStateUpdatedAt,
@@ -106,6 +108,7 @@ import SajraChat from "./SajraChat";
 import AppUpdaterCard, { appBiometric, appNotifications, appPrint, BIOMETRIC_LOCK_STORAGE_KEY, checkForAppUpdate } from "./AppUpdater";
 import { BranchPage } from "./FamilyTools";
 import { FamilyFeaturePages, MemberGallery, MemberGalleryReview } from "./FamilyFeaturePages";
+import { MemberSelfService } from "./MemberSelfService";
 import { countPendingMemberPhotos, deleteMemberGallery } from "./familyFeatures";
 import type { StringKey } from "./i18n";
 
@@ -258,7 +261,7 @@ function parseRoute(): RouteState {
   if (!raw || raw === "/") return { page: "home" };
   const [page, id] = raw.split("/").filter(Boolean);
   if ((page === "member" || page === "branch" || page === "update") && id) return { page, memberId: Number(id) || undefined, ...(page === "update" ? { updateToken: new URLSearchParams(query).get("token") ?? undefined } : {}) };
-  if (page === "home" || page === "tree" || page === "gallery" || page === "admin" || page === "about" || page === "guide" || page === "roots" || page === "calendar" || page === "settings" || page === "live" || page === "memory" || page === "dua" || page === "familyBook" || page === "donations" || page === "quiz" || page === "committees") {
+  if (page === "home" || page === "tree" || page === "gallery" || page === "admin" || page === "about" || page === "guide" || page === "roots" || page === "calendar" || page === "settings" || page === "live" || page === "memory" || page === "dua" || page === "update" || page === "memberProfile" || page === "familyBook" || page === "donations" || page === "quiz" || page === "committees") {
     return { page };
   }
   return { page: "home" };
@@ -822,6 +825,10 @@ export default function App() {
   const [hijriCalendarDate, setHijriCalendarDate] = useState(() => new Date());
   const supabaseConfigured = useMemo(() => isSupabaseConfigured(), []);
   const [memberQuery, setMemberQuery] = useState("");
+  const [memberAccessCodeBusyId, setMemberAccessCodeBusyId] = useState<number | null>(null);
+  const [memberAccessCode, setMemberAccessCode] = useState<{ uniqueId: string; setupCode: string; name: string } | null>(null);
+  const [memberAccessBatchBusy, setMemberAccessBatchBusy] = useState(false);
+  const [memberAccessBatch, setMemberAccessBatch] = useState<{ uniqueId: string; setupCode: string; name: string }[] | null>(null);
   const [homeSearchQuery, setHomeSearchQuery] = useState("");
   const [homeSearchOpen, setHomeSearchOpen] = useState(false);
   const [relativeAId, setRelativeAId] = useState("");
@@ -2283,6 +2290,37 @@ export default function App() {
     }
   }
 
+  async function createMemberSetupCode(member: Member) {
+    if (!canEditMembers || memberAccessCodeBusyId) return;
+    setMemberAccessCodeBusyId(member.id);
+    try {
+      const issued = await issueMemberProfileAccess(member.id);
+      setMemberAccessCode({ uniqueId: issued.uniqueId, setupCode: issued.setupCode, name: member.name });
+    } catch (error) {
+      setUpdateLinkNotice(error instanceof Error ? error.message : "Could not create a member setup code.");
+    } finally { setMemberAccessCodeBusyId(null); }
+  }
+
+  async function createMissingMemberSetupCodes() {
+    if (!canEditMembers || memberAccessBatchBusy) return;
+    if (!window.confirm("Generate one-time setup codes for every member who does not have member access yet? Download the CSV and share each code privately. Codes expire after 30 days.")) return;
+    setMemberAccessBatchBusy(true); setUpdateLinkNotice("");
+    try {
+      const result = await issueMemberProfileAccessBatch();
+      setMemberAccessBatch(result.codes.map(({ uniqueId, setupCode, name }) => ({ uniqueId, setupCode, name })));
+      if (!result.codes.length) setUpdateLinkNotice("All members with a Unique ID already have access codes issued.");
+    } catch (error) { setUpdateLinkNotice(error instanceof Error ? error.message : "Could not issue member setup codes."); }
+    finally { setMemberAccessBatchBusy(false); }
+  }
+
+  function downloadMemberSetupCodes() {
+    if (!memberAccessBatch?.length) return;
+    const escapeCsv = (value: string) => `"${value.replace(/"/g, '""')}"`;
+    const csv = ["Name,Unique ID,One-time setup code", ...memberAccessBatch.map((entry) => [entry.name, entry.uniqueId, entry.setupCode].map(escapeCsv).join(","))].join("\r\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const anchor = document.createElement("a"); anchor.href = url; anchor.download = "sajra-member-setup-codes.csv"; anchor.click(); URL.revokeObjectURL(url);
+  }
+
   async function submitMemberUpdateRequest() {
     if (!updateRequestDraft || updateRequestBusy || !route.memberId || !route.updateToken || !updateLinkValid) return;
     const member = state.members.find((candidate) => candidate.id === updateRequestDraft.memberId);
@@ -2322,6 +2360,10 @@ export default function App() {
       }
       const updatedMember: Member = {
         ...existingMember,
+        ...(request.name ? { name: request.name } : {}),
+        ...(request.nameUr !== undefined ? { nameUr: request.nameUr } : {}),
+        ...(request.fatherId !== undefined ? { fatherId: request.fatherId } : {}),
+        ...(request.email !== undefined ? { email: request.email } : {}),
         photo: request.photo !== undefined ? request.photo : existingMember.photo,
         bio: request.bio !== undefined ? request.bio : existingMember.bio,
         contact: request.contact !== undefined ? request.contact : existingMember.contact,
@@ -2725,6 +2767,7 @@ export default function App() {
       photo: memberDraft.photo.trim() || null,
       bio: memberDraft.bio.trim() || null,
       contact: memberDraft.contact.trim() || null,
+      email: existingMember?.email ?? null,
       publications: memberDraft.publications.filter((item) => item.title.trim()).map((item) => ({ ...item, title: item.title.trim().slice(0, 180), publisher: item.publisher?.trim().slice(0, 120) || null, year: item.year?.trim().slice(0, 12) || null, url: item.url?.trim().slice(0, 500) || null })),
       fatherId: memberDraft.fatherId ? Number(memberDraft.fatherId) : null,
       motherId: memberDraft.motherId ? Number(memberDraft.motherId) : null,
@@ -3329,6 +3372,10 @@ export default function App() {
       );
     }
 
+    if (route.page === "memberProfile") return <MemberSelfService members={state.members} language={language} onSubmitted={(request) => {
+      setState((current) => ({ ...current, memberUpdateRequests: [request, ...current.memberUpdateRequests.filter((item) => item.id !== request.id)].slice(0, 200) }));
+      if (supabaseConfigured) void sendAdminAlertNotification("profile_update", `${request.memberName} submitted a profile update for review`, request.memberName);
+    }} onPhotoSubmitted={(member) => { if (supabaseConfigured) void sendAdminAlertNotification("member_gallery", `A photo was submitted for ${displayName(member, language)} (Sajra ID ${member.uniqueId ?? member.id}).`, null); }} />;
     if (route.page === "branch" && selectedMember) return <BranchPage member={selectedMember} members={state.members} language={language} onOpen={(id) => navigate({ page: "member", memberId: id })} />;
     if (route.page === "calendar") {
       return (
@@ -3449,6 +3496,7 @@ export default function App() {
                 {updateLinkNotice ? <p className="hint no-print">{updateLinkNotice}</p> : null}
                 {member.bio ? <p style={{ marginTop: 16, lineHeight: 1.8, textAlign: "justify" }}>{member.bio}</p> : null}
                 {member.contact ? <p className="tree-sub" style={{ marginTop: 8 }}>{t(language, "contactLabel")}: {member.contact}</p> : null}
+                {member.email ? <p className="tree-sub" style={{ marginTop: 6 }}>Email: <a href={`mailto:${encodeURIComponent(member.email)}`}>{member.email}</a></p> : null}
                 {member.publications?.length ? <section className="member-publications" aria-labelledby="member-publications-title">
                   <h2 id="member-publications-title">{t(language, "publicationsTitle")}</h2>
                   <div className="member-publications-list">{member.publications.filter((item) => item.title?.trim()).map((item, index) => <article className="member-publication-card" key={item.title + "-" + index}>
@@ -3720,7 +3768,10 @@ export default function App() {
                 ) : null}
               </div>
             ) : null}
+            {canEditMembers ? <div className="card member-access-tools"><div><strong>Member profile access</strong><p className="hint">Generate expiring one-time setup codes for members who have not received access yet.</p></div><button className="btn-ghost" type="button" disabled={memberAccessBatchBusy} onClick={() => void createMissingMemberSetupCodes()}>{memberAccessBatchBusy ? "Generating…" : "Generate codes for members without access"}</button>{memberAccessBatch?.length ? <div className="member-access-batch-result"><span>{memberAccessBatch.length} setup codes created. Download and share each privately; this list disappears if you refresh.</span><button className="btn" type="button" onClick={downloadMemberSetupCodes}>Download CSV</button><button className="btn-ghost" type="button" onClick={() => setMemberAccessBatch(null)}>Clear</button></div> : null}</div> : null}
             <input className="field admin-search" placeholder={t(language, "searchMembersPlaceholder")} value={memberQuery} onChange={(e) => setMemberQuery(e.target.value)} />
+            {memberAccessCode ? <div className="notice member-setup-code-notice"><strong>{memberAccessCode.name} · {memberAccessCode.uniqueId}</strong><p>One-time setup code (share privately; it will not be shown again):</p><code>{memberAccessCode.setupCode}</code><div className="actions-row"><button className="btn-ghost" type="button" onClick={() => void navigator.clipboard.writeText(`${memberAccessCode.uniqueId}\n${memberAccessCode.setupCode}`)}>Copy ID and code</button><button className="btn-ghost" type="button" onClick={() => setMemberAccessCode(null)}>Close</button></div></div> : null}
+            {updateLinkNotice ? <p className="notice danger">{updateLinkNotice}</p> : null}
             <div className="list">
               {memberSearchResults.map((member) => (
                 <div key={member.id} className="card" style={{ padding: 14 }}>
@@ -3739,6 +3790,7 @@ export default function App() {
                       <IconActionButton icon="open" label={t(language, "openButton")} onClick={() => navigate({ page: "member", memberId: member.id })} />
                       {canEditMembers ? <IconActionButton icon="edit" label={t(language, "editButton")} onClick={() => openMemberEditor(member)} /> : null}
                       {canEditMembers ? <IconActionButton icon="copy" label={t(language, "copyUpdateLinkButton")} onClick={() => void copyUpdateLink(member)} /> : null}
+                      {canEditMembers ? <button className="btn-ghost member-setup-code-button" type="button" disabled={memberAccessCodeBusyId === member.id} onClick={() => void createMemberSetupCode(member)}>{memberAccessCodeBusyId === member.id ? "Creating…" : "Issue setup code"}</button> : null}
                       {isAdmin ? <IconActionButton icon="delete" className="btn-ghost danger" label={t(language, "deleteButton")} onClick={() => deleteMember(member.id)} /> : null}
                     </div>
                   </div>
@@ -3848,10 +3900,13 @@ export default function App() {
             {state.memberUpdateRequests.map((request) => (
               <div key={request.id} className="card admin-suggestion-card admin-profile-update-card" style={{ opacity: request.status === "pending" ? 1 : 0.6 }}>
                 <div className="admin-suggestion-content">
-                  <div className="tree-name">{request.memberName}</div>
+                  <div className="tree-name">{request.memberName}{request.name && request.name !== request.memberName ? ` → ${request.name}` : ""}</div>
                   <div className={`admin-profile-update-body${request.photo ? "" : " no-photo"}`}>
                     {request.photo ? <img className="avatar admin-profile-update-avatar" src={photoSrc(request.photo)} alt={request.memberName} /> : null}
                     <div className="admin-profile-update-details">
+                      {request.nameUr ? <p className="tree-sub">Urdu name: {request.nameUr}</p> : null}
+                      {request.fatherId !== undefined ? <p className="tree-sub">Father: {request.fatherId == null ? "Not listed" : state.members.find((member) => member.id === request.fatherId)?.name ?? `Member #${request.fatherId}`}</p> : null}
+                      {request.email ? <p className="tree-sub">Email (public profile): {request.email}</p> : null}
                       {request.bio ? <p className="admin-suggestion-message">{request.bio}</p> : null}
                       {request.contact ? <p className="tree-sub">{t(language, "contactLabel")}: {request.contact}</p> : null}
                       {request.profession ? <p className="tree-sub">{t(language, "professionLabel")}: {professionLabel(language, request.profession)}</p> : null}
@@ -5011,6 +5066,7 @@ export default function App() {
           <div className={`topnav-public-links${isDesktopStaffUser ? " topnav-staff-public-links" : ""}`}>
             <NavLink active={route.page === "home"} onClick={() => navigate({ page: "home" })}>{NAV_LABELS[language].home}</NavLink>
             {!isLoggedIn ? <NavLink active={route.page === "dua"} onClick={() => { navigate({ page: "dua" }); setMobileNavOpen(false); }}>{t(language, "postDuaButton")}</NavLink> : null}
+            <NavLink active={route.page === "memberProfile"} onClick={() => { navigate({ page: "memberProfile" }); setMobileNavOpen(false); }}>{language === "ur" ? "میرا پروفائل اپ ڈیٹ کریں" : "Update my profile"}</NavLink>
             <NavLink active={route.page === "tree"} onClick={() => navigate({ page: "tree" })}>{NAV_LABELS[language].tree}</NavLink>
             <NavLink active={route.page === "member" && route.memberId === myMemberId} onClick={() => { goToMyFamily(); setMobileNavOpen(false); }}>{t(language, "myFamilyNavLabel")}</NavLink>
             <NavLink active={route.page === "roots"} onClick={() => navigate({ page: "roots" })}>{NAV_LABELS[language].roots}</NavLink>

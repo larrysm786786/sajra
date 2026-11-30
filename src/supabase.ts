@@ -1,7 +1,7 @@
 import { createClient, type AuthChangeEvent, type Session, type SupabaseClient } from "@supabase/supabase-js";
 import { Capacitor } from "@capacitor/core";
 import { createEmptyState, importJson } from "./lib";
-import type { AppState, Role } from "./types";
+import type { AppState, MemberUpdateRequest, Role } from "./types";
 
 const TABLE = "sajra_state";
 const ROW_ID = "main";
@@ -151,6 +151,41 @@ export async function submitProfileUpdateLink(payload: {
   const result = await invokeProfileUpdates({ action: "submit_update", ...payload });
   if (!result.request || typeof result.request !== "object") throw new Error("Could not save the profile request.");
   return result.request as AppState["memberUpdateRequests"][number];
+}
+
+export async function issueMemberProfileAccess(memberId: number): Promise<{ memberId: number; uniqueId: string; setupCode: string }> {
+  const result = await invokeProfileUpdates({ action: "issue_member_access", memberId });
+  if (typeof result.setupCode !== "string" || typeof result.uniqueId !== "string") throw new Error("Could not create the member setup code.");
+  return result as { memberId: number; uniqueId: string; setupCode: string };
+}
+
+export async function issueMemberProfileAccessBatch(): Promise<{ codes: { memberId: number; uniqueId: string; name: string; setupCode: string }[]; alreadyIssued: number }> {
+  const result = await invokeProfileUpdates({ action: "issue_member_access_batch" });
+  if (!Array.isArray(result.codes)) throw new Error("Could not generate member setup codes.");
+  return result as { codes: { memberId: number; uniqueId: string; name: string; setupCode: string }[]; alreadyIssued: number };
+}
+
+async function invokeMemberProfile(body: Record<string, unknown>): Promise<Record<string, unknown>> {
+  return invokeProfileUpdates(body);
+}
+
+export async function memberProfileLogin(uniqueId: string, credential: string): Promise<{ sessionToken: string; setupRequired: boolean; member: Record<string, unknown> }> {
+  const result = await invokeMemberProfile({ action: "member_login", uniqueId, credential });
+  if (typeof result.sessionToken !== "string" || !result.member || typeof result.member !== "object") throw new Error("Member login returned an invalid response.");
+  return result as { sessionToken: string; setupRequired: boolean; member: Record<string, unknown> };
+}
+
+export async function setMemberProfilePassword(sessionToken: string, password: string): Promise<void> {
+  await invokeMemberProfile({ action: "member_set_password", sessionToken, password });
+}
+
+export async function submitMemberSelfProfile(payload: {
+  sessionToken: string; name: string; nameUr: string; fatherId: number | null; email: string;
+  photo: string; bio: string; contact: string; profession: string;
+}): Promise<MemberUpdateRequest> {
+  const result = await invokeMemberProfile({ action: "member_submit_update", ...payload });
+  if (!result.request || typeof result.request !== "object") throw new Error("Could not submit the profile for review.");
+  return result.request as MemberUpdateRequest;
 }
 
 export async function submitPublicSajraAction(action: "suggestion" | "feedback" | "dua" | "guestbook", payload: Record<string, unknown>): Promise<Record<string, unknown>> {

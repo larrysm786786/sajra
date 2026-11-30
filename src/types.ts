@@ -2,7 +2,7 @@ export type Language = "en" | "ur";
 export type Theme = "light" | "dark";
 export type Gender = "male" | "female";
 export type Role = "admin" | "editor" | "contributor";
-export type ViewKey = "home" | "tree" | "gallery" | "admin" | "member" | "branch" | "calendar" | "about" | "guide" | "roots" | "settings" | "live" | "memory" | "dua" | "update" | "familyBook" | "donations" | "quiz" | "committees";
+export type ViewKey = "home" | "tree" | "gallery" | "admin" | "member" | "branch" | "calendar" | "about" | "guide" | "roots" | "settings" | "live" | "memory" | "dua" | "update" | "memberProfile" | "familyBook" | "donations" | "quiz" | "committees";
 
 export interface BookPublication {
   title: string;
@@ -34,6 +34,7 @@ export interface Member {
   bio?: string | null;
   /** Free-form phone/WhatsApp/email, shown on the profile; set by the member themselves via the "update your own profile" link, or by an admin/editor. */
   contact?: string | null;
+  email?: string | null;
   /** Optional books and other works displayed publicly on this member's profile. */
   publications?: BookPublication[];
   fatherId?: number | null;
@@ -152,6 +153,10 @@ export interface MemberUpdateRequest {
   memberId: number;
   /** Snapshot of the member's name at submission time, kept even if the member is later renamed. */
   memberName: string;
+  name?: string | null;
+  nameUr?: string | null;
+  fatherId?: number | null;
+  email?: string | null;
   photo?: string | null;
   bio?: string | null;
   contact?: string | null;
