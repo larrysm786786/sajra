@@ -13,7 +13,7 @@ import type { Competition, MemberPhotoSubmission, PublicQuizQuestion, SavingsCom
 type Props = { page: "quiz" | "committees"; members: Member[]; isStaff: boolean; canManage: boolean; memberId?: number; language: "en" | "ur" };
 const copy = {
   en: {
-    quiz:"Family Prize Quiz", committees:"Family Committee",
+    quiz:"Family Prize Quiz", committees:"Family Committee", title:"Title",
     quizIntro:"Take part in a short quiz about Sajra and family history. Sajra members and guests can both join.",
     committeeIntro:"Track monthly contributions and the agreed payout order. Payments are arranged separately by participants.",
     gallery:"Family photo gallery", galleryIntro:"Browse approved family photos or send a photo to the admin/editor for review.", closeGallery:"Close gallery", zoomIn:"Zoom in", zoomOut:"Zoom out", zoomReset:"Reset zoom", previousPhoto:"Previous photo", nextPhoto:"Next photo", noMemberPhoto:"No approved photos yet. You can submit one for review.",
@@ -25,6 +25,7 @@ const copy = {
     committee:"Create a family savings committee", amount:"Monthly contribution per person (₹)", starts:"First monthly cycle", description:"How this committee will work", createCommittee:"Open committee for requests", join:"Request to join", lock:"Approve participants and draw the payout order", approve:"Approve", reject:"Reject", cycle:"Monthly payout schedule", contributions:"Mark contribution received", payout:"Mark payout paid", pause:"Pause committee", emptyCommittee:"No family committees are open right now.", members:"Participant", state:"Status", score:"Score", draw:"Payout order", refresh:"Refresh", loading:"Loading…", error:"Action could not be completed."
   },
   ur: {
+    quiz:"خاندانی انعامی کوئز", committees:"خاندانی کمیٹی", title:"عنوان",
     quizIntro:"سجرا اور خاندانی تاریخ کے بارے میں کوئز میں حصہ لیں۔ خاندان کے افراد اور دوسرے مہمان بھی شامل ہو سکتے ہیں۔",
     committeeIntro:"ماہانہ قسطوں اور طے شدہ ادائیگی کی ترتیب کا ریکارڈ رکھیں۔ رقم کی ادائیگی شرکاء الگ سے کریں گے۔",
     gallery:"خاندانی تصاویر کی گیلری", galleryIntro:"منظور شدہ خاندانی تصاویر دیکھیں یا جائزے کے لیے تصویر بھیجیں۔", closeGallery:"گیلری بند کریں", zoomIn:"تصویر بڑی کریں", zoomOut:"تصویر چھوٹی کریں", zoomReset:"اصل سائز دکھائیں", previousPhoto:"پچھلی تصویر", nextPhoto:"اگلی تصویر", noMemberPhoto:"ابھی منظور شدہ تصاویر نہیں ہیں۔ آپ جائزے کے لیے تصویر بھیج سکتے ہیں۔",
