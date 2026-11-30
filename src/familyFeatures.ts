@@ -1,10 +1,10 @@
 import { getSupabaseClient } from "./supabase";
 
 export type MemberPhotoSubmission = { id: string; memberId: number; caption: string | null; mediaPath: string; status: "pending" | "approved" | "rejected"; submittedAt: string; mediaUrl?: string | null };
-export type Competition = { id: string; title: string; description: string | null; prize: string; startsAt: string; endsAt: string; durationSeconds: number; status: "draft" | "open" | "closed" | "completed" | "cancelled"; winnerEntryId?: string | null; entries?: number };
+export type Competition = { id: string; title: string; description: string | null; prize: string; startsAt: string; endsAt: string; durationSeconds: number; status: "draft" | "open" | "closed" | "completed" | "cancelled"; winnerEntryId?: string | null; winnerName?: string | null; winnerScore?: number | null; isWinner?: boolean; prizeHandoverStatus?: "pending" | "contacted" | "handed_over"; prizeHandoverNote?: string | null; entries?: number };
 export type QuizQuestion = { id?: string; prompt: string; choices: string[]; correctIndex: number };
 export type PublicQuizQuestion = { id: string; prompt: string; choices: string[] };
-export type QuizEntry = { id: string; memberId: number | null; memberName: string; score: number | null; submittedAt: string | null };
+export type QuizEntry = { id: string; memberId: number | null; memberName: string; score: number | null; submittedAt: string | null; participantContact?: string | null };
 export type SavingsCommittee = { id: string; title: string; description: string | null; installmentAmount: number; startsOn: string; status: "enrolling" | "active" | "completed" | "paused" | "cancelled"; participants: Array<{ memberId: number; memberName: string; status: string; drawNumber: number | null }>; cycle: Array<{ cycleNumber: number; memberId: number; memberName: string; amount: number; paid: boolean; payoutPaid: boolean; contributions: Array<{memberId:number;amount:number;received:boolean}> }> };
 
 async function invoke(action: string, payload: Record<string, unknown> = {}) {
@@ -45,20 +45,34 @@ export async function countPendingMemberPhotos() { return Number((await invoke("
 export async function reviewMemberPhoto(id: string, decision: "approved" | "rejected") { await invoke("review_member_photo", { id, decision }); }
 export async function deleteMemberGallery(memberId: number) { await invoke("delete_member_gallery", { memberId }); }
 
-export async function listCompetitions() { return (await invoke("list_competitions")).competitions as Competition[]; }
+export async function listCompetitions(input: { memberId?: number; memberToken?: string } = {}) { return (await invoke("list_competitions", input)).competitions as Competition[]; }
 export async function deleteCompetition(competitionId: string) { await invoke("delete_competition", { competitionId }); }
 export async function createCompetition(input: { title: string; description: string; prize: string; startsAt: string; endsAt: string; durationSeconds: number; questions: QuizQuestion[] }) {
   return (await invoke("create_competition", input)).competition as Competition;
 }
 export async function setCompetitionStatus(id: string, status: "open" | "closed" | "completed" | "cancelled") { await invoke("set_competition_status", { id, status }); }
-export async function enterQuiz(input: { competitionId: string; memberId?: number | null; participantName?: string }) { return (await invoke("enter_quiz", input)).entry as QuizEntry; }
-export async function startQuiz(input: { competitionId: string; entryId: string }) { return (await invoke("start_quiz", input)) as { entryId: string; startedAt: string; questions: PublicQuizQuestion[]; durationSeconds: number };
+export async function enterQuiz(input: { competitionId: string; memberId?: number | null; memberToken?: string; participantName?: string }) { return (await invoke("enter_quiz", input)).entry as QuizEntry; }
+export async function requestQuizGuestOtp(phone: string) {
+  const supabase = getSupabaseClient();
+  if (!supabase) throw new Error("Sajra needs an online Supabase connection for this feature.");
+  const { error } = await supabase.auth.signInWithOtp({ phone, options: { shouldCreateUser: true } });
+  if (error) throw new Error(error.message);
 }
-export async function submitQuiz(input: { competitionId: string; entryId: string; answers: Array<{ questionId: string; choiceIndex: number }> }) {
+export async function verifyQuizGuestOtp(phone: string, token: string) {
+  const supabase = getSupabaseClient();
+  if (!supabase) throw new Error("Sajra needs an online Supabase connection for this feature.");
+  const { data, error } = await supabase.auth.verifyOtp({ phone, token, type: "sms" });
+  if (error) throw new Error(error.message);
+  if (!data.user?.phone_confirmed_at) throw new Error("Verify the phone number before continuing.");
+}
+export async function startQuiz(input: { competitionId: string; entryId: string; memberToken?: string }) { return (await invoke("start_quiz", input)) as { entryId: string; startedAt: string; questions: PublicQuizQuestion[]; durationSeconds: number };
+}
+export async function submitQuiz(input: { competitionId: string; entryId: string; memberToken?: string; answers: Array<{ questionId: string; choiceIndex: number }> }) {
   return (await invoke("submit_quiz", input)).entry as QuizEntry;
 }
 export async function listQuizEntries(competitionId: string) { return (await invoke("list_quiz_entries", { competitionId })).entries as QuizEntry[]; }
 export async function chooseQuizWinner(competitionId: string) { return (await invoke("choose_quiz_winner", { competitionId })).winner as QuizEntry; }
+export async function setQuizPrizeHandover(input: { competitionId: string; status: "pending" | "contacted" | "handed_over"; note: string }) { await invoke("set_quiz_prize_handover", input); }
 
 export async function listCommittees() { return (await invoke("list_committees")).committees as SavingsCommittee[]; }
 export async function createCommittee(input: { title: string; description: string; installmentAmount: number; startsOn: string }) {

@@ -4406,7 +4406,7 @@ export default function App() {
     }
 
     if (route.page === "quiz" || route.page === "committees") {
-      return <FamilyFeaturePages page={route.page} members={state.members} isStaff={canManageFamilyFeatures} canManage={canManageFamilyFeatures} language={language} onBroadcast={broadcastFamilyFeature} onAdminAlert={(message) => void sendAdminAlertNotification("committee_join", message, null)} />;
+      return <FamilyFeaturePages page={route.page} members={state.members} isStaff={canManageFamilyFeatures} canManage={canManageFamilyFeatures} memberId={isMemberLoggedIn && !memberProfileSession?.setupRequired ? Number(memberProfileSession?.member.id) : undefined} memberToken={isMemberLoggedIn && !memberProfileSession?.setupRequired ? memberProfileSession?.token : undefined} language={language} onBroadcast={broadcastFamilyFeature} onAdminAlert={(message) => void sendAdminAlertNotification("committee_join", message, null)} />;
     }
 
     if (route.page === "memory") {
@@ -4888,7 +4888,7 @@ export default function App() {
     ...(canManageDonations ? [{ key: "donations", label: t(language, "adminNavDonations"), badge: pendingDonationCount, onClick: () => { navigate({ page: "admin" }); setAdminSection("donations"); } }] : []),
     { key: "quality", label: t(language, "adminNavQuality"), onClick: () => { navigate({ page: "admin" }); setAdminSection("quality"); } },
     ...(canManageAnalytics ? [{ key: "analytics", label: t(language, "adminNavAnalytics"), onClick: () => { navigate({ page: "admin" }); setAdminSection("analytics"); } }] : []),
-    ...(canManageFamilyFeatures ? [{ key: "family-quiz", label: "Prize quiz", onClick: () => navigate({ page: "quiz" }) }, { key: "family-committee", label: "Family committee", onClick: () => navigate({ page: "committees" }) }] : []),
+    ...(canManageFamilyFeatures ? [{ key: "family-quiz", label: "Add Inami muqabla", onClick: () => navigate({ page: "quiz" }) }, { key: "family-committee", label: "Family committee", onClick: () => navigate({ page: "committees" }) }] : []),
     ...(canAddAnnouncement ? [{ key: "announcement", label: t(language, "postAnnouncementButton"), badge: notificationBadgeCount, onClick: () => navigate({ page: "calendar" }) }] : []),
     { key: "live", label: t(language, "navLiveLabel"), badge: unseenLiveStreamCount, onClick: () => navigate({ page: "live" }) },
     { key: "settings", label: t(language, "navSettingsLabel"), badge: isNativeApp && appUpdateAvailable ? 1 : 0, onClick: () => navigate({ page: "settings" }) }
@@ -4905,7 +4905,7 @@ export default function App() {
     { key: "quality", label: t(language, "adminNavQuality"), onClick: () => { navigate({ page: "admin" }); setAdminSection("quality"); } },
     { key: "backup", label: t(language, "backupCardTitle"), onClick: () => { navigate({ page: "admin" }); setAdminSection("backup"); } },
     { key: "analytics", label: t(language, "adminNavAnalytics"), onClick: () => { navigate({ page: "admin" }); setAdminSection("analytics"); } },
-    { key: "family-quiz", label: language === "ur" ? "انعامی کوئز" : "Prize quiz", onClick: () => navigate({ page: "quiz" }) },
+    { key: "family-quiz", label: "Add Inami muqabla", onClick: () => navigate({ page: "quiz" }) },
     { key: "family-committee", label: language === "ur" ? "خاندانی کمیٹی" : "Family committee", onClick: () => navigate({ page: "committees" }) },
     { key: "announcement", label: t(language, "postAnnouncementButton"), badge: notificationBadgeCount, onClick: () => navigate({ page: "calendar" }) },
     { key: "live", label: t(language, "addLiveStreamingLabel"), badge: unseenLiveStreamCount, onClick: () => navigate({ page: "live" }) },
@@ -4920,7 +4920,7 @@ export default function App() {
           onClick: () => { navigate({ page: "admin" }); setAdminSection(item.key); setPasswordChangeError(""); setPasswordChangeSuccess(false); }
         })),
         ...(canManageFamilyFeatures ? [
-          { key: "family-quiz", label: language === "ur" ? "انعامی کوئز" : "Prize Quiz", onClick: () => navigate({ page: "quiz" }) },
+    { key: "family-quiz", label: "Add Inami muqabla", onClick: () => navigate({ page: "quiz" }) },
           { key: "family-committee", label: language === "ur" ? "خاندانی کمیٹی" : "Family Committee", onClick: () => navigate({ page: "committees" }) },
         ] : []),
         { key: "notifications", label: t(language, "postAnnouncementButton"), badge: notificationBadgeCount, onClick: () => navigate({ page: "calendar" }) },
@@ -5157,7 +5157,7 @@ export default function App() {
             <NavLink active={route.page === "member" && route.memberId === myMemberId} onClick={() => { goToMyFamily(); setMobileNavOpen(false); }}>{t(language, "myFamilyNavLabel")}</NavLink>
             <NavLink active={route.page === "roots"} onClick={() => navigate({ page: "roots" })}>{NAV_LABELS[language].roots}</NavLink>
             <NavLink active={route.page === "gallery"} onClick={() => navigate({ page: "gallery" })}>{NAV_LABELS[language].gallery}</NavLink>
-            <NavLink active={route.page === "quiz"} onClick={() => navigate({ page: "quiz" })}>{language === "ur" ? "Prize Quiz" : "Prize quiz"}</NavLink>
+            <NavLink active={route.page === "quiz"} onClick={() => navigate({ page: "quiz" })}>{canManageFamilyFeatures ? "Add Inami muqabla" : "Inami muqabla"}</NavLink>
             <NavLink active={route.page === "committees"} onClick={() => navigate({ page: "committees" })}>{language === "ur" ? "Committee" : "Committee"}</NavLink>
             <NavLink active={route.page === "calendar"} badge={notificationBadgeCount} language={language} onClick={() => navigate({ page: "calendar" })}>{t(language, "navNotificationsLabel")}</NavLink>
             {state.donationSettings.activeCauses.length ? <NavLink active={route.page === "donations"} onClick={() => navigate({ page: "donations" })}>{t(language, "navDonationsLabel")}</NavLink> : null}

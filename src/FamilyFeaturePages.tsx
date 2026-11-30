@@ -6,37 +6,43 @@ import {
   listCommittees, listCompetitions, listMemberPhotos, listPendingMemberPhotos, listQuizEntries,
   lockCommittee, markCommitteeContribution, markCommitteePayout, reviewCommitteeMember,
   reviewMemberPhoto, setCommitteeStatus, setCompetitionStatus, startQuiz,
-  submitMemberPhoto, submitQuiz, uploadFamilyFeatureMedia
+  submitMemberPhoto, submitQuiz, uploadFamilyFeatureMedia, requestQuizGuestOtp, verifyQuizGuestOtp, setQuizPrizeHandover
 } from "./familyFeatures";
 import type { Competition, MemberPhotoSubmission, PublicQuizQuestion, SavingsCommittee } from "./familyFeatures";
 
-type Props = { page: "quiz" | "committees"; members: Member[]; isStaff: boolean; canManage: boolean; memberId?: number; language: "en" | "ur" };
+type Props = { page: "quiz" | "committees"; members: Member[]; isStaff: boolean; canManage: boolean; memberId?: number; memberToken?: string; language: "en" | "ur" };
 const copy = {
   en: {
-    quiz:"Family Prize Quiz", committees:"Family Committee", title:"Title",
+    quiz:"Inami muqabla", committees:"Family Committee", title:"Title",
     quizIntro:"Take part in a short quiz about Sajra and family history. Sajra members and guests can both join.",
     committeeIntro:"Track monthly contributions and the agreed payout order. Payments are arranged separately by participants.",
     gallery:"Family photo gallery", galleryIntro:"Browse approved family photos.", closeGallery:"Close gallery", zoomIn:"Zoom in", zoomOut:"Zoom out", zoomReset:"Reset zoom", previousPhoto:"Previous photo", nextPhoto:"Next photo", noMemberPhoto:"No approved photos yet.",
     uploadPhoto:"Choose a family photo", addPhoto:"Add a family photo", selectedPhoto:"Selected photo", caption:"Photo caption (optional)", submit:"Send photo for review", pending:"Photo sent to the admin/editor for review.", emptyGallery:"No approved photos in this member’s gallery yet.",
-    competition:"Create a prize quiz", prize:"Prize", start:"Quiz opens", end:"Quiz closes", duration:"Time allowed (minutes)",
+    competition:"Add Inami muqabla", prize:"Prize", start:"Quiz opens", end:"Quiz closes", duration:"Time allowed (minutes)",
     questions:"Quiz questions (one per line: question | option 1 | option 2 | correct option number)",
     questionsHelp:"Add at least 3 questions. Use 1 for the first correct option, 2 for the second, and so on.", minimumQuestions:"Please add at least 3 complete questions before publishing.", create:"Publish quiz", enter:"Join quiz", play:"Start quiz", send:"Submit answers", winner:"Select winner", deleteQuiz:"Delete quiz", deleteQuizConfirm:"Delete this quiz and all its entries? This cannot be undone.",
     searchMembers:"Search Sajra members by name or ID", chooseMember:"Select a member from the results", otherToggle:"I’m not in the Sajra family tree", otherName:"Participant name", otherPlaceholder:"Enter your full name", noMemberMatches:"No matching Sajra members. You can join as a guest.", selectedMember:"Selected Sajra member", guestLabel:"Guest participant", changeParticipant:"Choose a Sajra member instead", quizOpensAt:"Entries open", quizClosed:"The entry period for this quiz has ended.", noQuiz:"No prize quizzes are available right now.",
     committee:"Create a family savings committee", amount:"Monthly contribution per person (₹)", starts:"First monthly cycle", description:"How this committee will work", createCommittee:"Open committee for requests", join:"Request to join", lock:"Approve participants and draw the payout order", approve:"Approve", reject:"Reject", cycle:"Monthly payout schedule", contributions:"Mark contribution received", payout:"Mark payout paid", pause:"Pause committee", emptyCommittee:"No family committees are open right now.", members:"Participant", state:"Status", score:"Score", draw:"Payout order", refresh:"Refresh", loading:"Loading…", error:"Action could not be completed."
   },
   ur: {
-    quiz:"خاندانی انعامی کوئز", committees:"خاندانی کمیٹی", title:"عنوان",
+    quiz:"Inami muqabla", committees:"خاندانی کمیٹی", title:"عنوان",
     quizIntro:"سجرا اور خاندانی تاریخ کے بارے میں کوئز میں حصہ لیں۔ خاندان کے افراد اور دوسرے مہمان بھی شامل ہو سکتے ہیں۔",
     committeeIntro:"ماہانہ قسطوں اور طے شدہ ادائیگی کی ترتیب کا ریکارڈ رکھیں۔ رقم کی ادائیگی شرکاء الگ سے کریں گے۔",
     gallery:"خاندانی تصاویر کی گیلری", galleryIntro:"منظور شدہ خاندانی تصاویر دیکھیں۔", closeGallery:"گیلری بند کریں", zoomIn:"تصویر بڑی کریں", zoomOut:"تصویر چھوٹی کریں", zoomReset:"اصل سائز دکھائیں", previousPhoto:"پچھلی تصویر", nextPhoto:"اگلی تصویر", noMemberPhoto:"ابھی کوئی منظور شدہ تصویر نہیں ہے۔",
     uploadPhoto:"خاندانی تصویر منتخب کریں", addPhoto:"خاندانی تصویر شامل کریں", selectedPhoto:"منتخب تصویر", caption:"تصویر کا کیپشن (اختیاری)", submit:"جائزے کے لیے تصویر بھیجیں", pending:"تصویر ایڈمن/ایڈیٹر کے جائزے کے لیے بھیج دی گئی ہے۔", emptyGallery:"اس رکن کی گیلری میں ابھی منظور شدہ تصاویر نہیں ہیں۔",
-    competition:"انعامی کوئز بنائیں", prize:"انعام", start:"کوئز شروع ہونے کا وقت", end:"کوئز بند ہونے کا وقت", duration:"کوئز کے لیے وقت (منٹ)",
+    competition:"Add Inami muqabla", prize:"انعام", start:"کوئز شروع ہونے کا وقت", end:"کوئز بند ہونے کا وقت", duration:"کوئز کے لیے وقت (منٹ)",
     questions:"سوالات (ہر سطر: سوال | جواب 1 | جواب 2 | درست جواب کا نمبر)", questionsHelp:"کم از کم 3 مکمل سوالات شامل کریں۔ پہلے درست جواب کے لیے 1، دوسرے کے لیے 2 لکھیں۔", minimumQuestions:"کوئز شائع کرنے سے پہلے کم از کم 3 مکمل سوالات شامل کریں۔", create:"کوئز شائع کریں",
     enter:"کوئز میں شامل ہوں", play:"کوئز شروع کریں", send:"جوابات جمع کریں", winner:"فاتح منتخب کریں", deleteQuiz:"کوئز حذف کریں", deleteQuizConfirm:"کیا یہ کوئز اور اس کے تمام اندراجات حذف کر دیں؟ یہ عمل واپس نہیں ہو سکتا۔",
     searchMembers:"سجرا کے ارکان کو نام یا آئی ڈی سے تلاش کریں", chooseMember:"نتائج میں سے رکن منتخب کریں", otherToggle:"میں سجرا فیملی ٹری میں شامل نہیں ہوں", otherName:"شرکاء کا نام", otherPlaceholder:"اپنا پورا نام لکھیں", noMemberMatches:"سجرا کا رکن نہیں ملا۔ مہمان کے طور پر شامل ہو سکتے ہیں۔", selectedMember:"منتخب رکن", guestLabel:"مہمان شریک", changeParticipant:"سجرا کا رکن منتخب کریں", quizOpensAt:"شرکت شروع ہوگی", quizClosed:"اس کوئز میں شرکت کا وقت ختم ہو چکا ہے۔", noQuiz:"اس وقت کوئی انعامی کوئز دستیاب نہیں۔",
     committee:"خاندانی بچت کمیٹی بنائیں", amount:"ہر شریک کی ماہانہ قسط (₹)", starts:"پہلے ماہانہ دور کی تاریخ", description:"کمیٹی کے طریقۂ کار کی تفصیل", createCommittee:"شرکت کی درخواستیں کھولیں", join:"شامل ہونے کی درخواست", lock:"شرکاء منظور کرکے ادائیگی کی ترتیب نکالیں", approve:"منظور کریں", reject:"مسترد کریں", cycle:"ماہانہ ادائیگی کا شیڈول", contributions:"قسط وصول ہونے کی تصدیق کریں", payout:"ادائیگی کی تصدیق کریں", pause:"کمیٹی روکیں", emptyCommittee:"ابھی کوئی خاندانی کمیٹی کھلی نہیں ہے۔", members:"شریک", state:"حالت", score:"اسکور", draw:"ادائیگی کی ترتیب", refresh:"تازہ کریں", loading:"لوڈ ہو رہا ہے…", error:"یہ عمل مکمل نہیں ہو سکا۔"
   }
 };
+
+const quizFlowCopy = {
+  en: { guestPhone:"Phone number with country code (for example +919876543210)", sendCode:"Send SMS code", smsCode:"SMS verification code", verifyCode:"Verify phone", verified:"Phone verified", memberIdentity:"Logged-in Sajra member", winnerCongrats:"Congratulations! You won this Inami muqabla. Sign in with the same account or phone to see this notice.", winnerLabel:"Winner", winnerContact:"Verified/contact number", handoverStatus:"Prize handover", handoverNote:"Handover note", saveHandover:"Save handover update", pending:"Pending", contacted:"Winner contacted", handedOver:"Prize handed over", memberLoginRequired:"Log in with your Sajra Unique ID to participate as a family member." },
+  ur: { guestPhone:"فون نمبر + کنٹری کوڈ کے ساتھ (مثال: +919876543210)", sendCode:"SMS کوڈ بھیجیں", smsCode:"SMS تصدیقی کوڈ", verifyCode:"فون کی تصدیق کریں", verified:"فون کی تصدیق ہوگئی", memberIdentity:"لاگ اِن شدہ سجرا رکن", winnerCongrats:"مبارک ہو! آپ نے یہ انعامی مقابلہ جیت لیا۔ نتیجہ دیکھنے کے لیے اسی اکاؤنٹ یا فون سے لاگ اِن کریں۔", winnerLabel:"فاتح", winnerContact:"تصدیق شدہ/رابطہ نمبر", handoverStatus:"انعام کی حوالگی", handoverNote:"حوالگی کا نوٹ", saveHandover:"حوالگی کی تفصیل محفوظ کریں", pending:"زیرِ التوا", contacted:"فاتح سے رابطہ ہوگیا", handedOver:"انعام دے دیا گیا", memberLoginRequired:"خاندانی رکن کے طور پر حصہ لینے کے لیے اپنے سجرہ Unique ID سے لاگ اِن کریں۔" }
+} as const;
+type QuizFlowCopy = { [K in keyof typeof quizFlowCopy.en]: string };
 
 function toLocalInput(date: Date) { const d = new Date(date.getTime() - date.getTimezoneOffset() * 60000); return d.toISOString().slice(0,16); }
 function errMessage(e: unknown) { return e instanceof Error ? e.message : "Action could not be completed."; }
@@ -46,17 +52,17 @@ function formatMoney(value: unknown) {
   return Number.isFinite(amount) ? amount.toLocaleString() : "—";
 }
 
-export function FamilyFeaturePages({ page, members, isStaff, canManage, memberId, language, onBroadcast, onAdminAlert }: Props & {onBroadcast?:(message:string)=>void;onAdminAlert?:(message:string)=>void}) {
+export function FamilyFeaturePages({ page, members, isStaff, canManage, memberId, memberToken, language, onBroadcast, onAdminAlert }: Props & {onBroadcast?:(message:string)=>void;onAdminAlert?:(message:string)=>void}) {
   const c = copy[language]; const [busy,setBusy]=useState(false); const [error,setError]=useState(""); const [notice,setNotice]=useState("");
   const [competitions,setCompetitions]=useState<Competition[]>([]); const [committees,setCommittees]=useState<SavingsCommittee[]>([]);
   const [title,setTitle]=useState("");
   const [prize,setPrize]=useState(""); const [description,setDescription]=useState(""); const [starts,setStarts]=useState(toLocalInput(new Date(Date.now()+3600000))); const [ends,setEnds]=useState(toLocalInput(new Date(Date.now()+86400000))); const [minutes,setMinutes]=useState("5"); const [questionText,setQuestionText]=useState("");
   const [amount,setAmount]=useState("1000"); const [committeeStart,setCommitteeStart]=useState(new Date().toISOString().slice(0,10)); const [selectedMember,setSelectedMember]=useState(String(memberId ?? members[0]?.id ?? ""));
   const [activeQuiz,setActiveQuiz]=useState<{competitionId:string;entryId:string;questions:PublicQuizQuestion[];durationSeconds:number}|null>(null); const [answers,setAnswers]=useState<Record<string,number>>({});
-  async function load(){ setError(""); try { if(page==="quiz") setCompetitions(await listCompetitions()); if(page==="committees") { const rows=await listCommittees(); setCommittees(Array.isArray(rows)?rows.filter(Boolean).map(row=>({...row,participants:Array.isArray(row.participants)?row.participants:[],cycle:Array.isArray(row.cycle)?row.cycle.map(item=>({...item,contributions:Array.isArray(item.contributions)?item.contributions:[]})):[]})):[]); } } catch(e){setError(errMessage(e));} }
-  useEffect(()=>{ void load(); },[page,memberId]);
+  async function load(){ setError(""); try { if(page==="quiz") setCompetitions(await listCompetitions({memberId,memberToken})); if(page==="committees") { const rows=await listCommittees(); setCommittees(Array.isArray(rows)?rows.filter(Boolean).map(row=>({...row,participants:Array.isArray(row.participants)?row.participants:[],cycle:Array.isArray(row.cycle)?row.cycle.map(item=>({...item,contributions:Array.isArray(item.contributions)?item.contributions:[]})):[]})):[]); } } catch(e){setError(errMessage(e));} }
+  useEffect(()=>{ void load(); if(page!=="quiz")return; const refreshId=window.setInterval(()=>void load(),30000); return()=>window.clearInterval(refreshId); },[page,memberId,memberToken]);
   async function act(fn:()=>Promise<unknown>, success=""){setBusy(true);setError("");setNotice("");try{await fn();setNotice(success);await load();}catch(e){setError(errMessage(e));}finally{setBusy(false);}}
-  const sectionTitle = page==="quiz"?c.quiz:c.committees;
+  const sectionTitle = page==="quiz"?(isStaff?"Add Inami muqabla":c.quiz):c.committees;
   const sectionIntro = page==="quiz"?c.quizIntro:c.committeeIntro;
   return <section className="section family-feature-page" dir={language==="ur"?"rtl":"ltr"}><div className="section-head"><div><span className="eyebrow">Apna Sajra</span><h1 className="section-title">{sectionTitle}</h1></div><button className="btn-ghost" onClick={()=>void load()}>{c.refresh}</button></div><p className="feature-intro">{sectionIntro}</p>
     {error?<p className="notice danger">{error}</p>:null}{notice?<p className="notice success">{notice}</p>:null}{busy?<p className="hint">{c.loading}</p>:null}
@@ -67,7 +73,7 @@ export function FamilyFeaturePages({ page, members, isStaff, canManage, memberId
         if(questions.length<3){setError(c.minimumQuestions);return;}
         void act(async()=>{const created=await createCompetition({title,description,prize,startsAt:new Date(starts).toISOString(),endsAt:new Date(ends).toISOString(),durationSeconds:Number(minutes)*60,questions});await setCompetitionStatus(created.id,"open");onBroadcast?.(`Prize quiz is open: ${title}. Prize: ${prize}`);setTitle("");setQuestionText("");},"Prize quiz published. Visitors can join during the quiz window.");
       }}><h2>{c.competition}</h2><label>{c.title}<input required value={title} onChange={e=>setTitle(e.target.value)}/></label><label>{c.description}<textarea value={description} onChange={e=>setDescription(e.target.value)}/></label><label>{c.prize}<input required value={prize} onChange={e=>setPrize(e.target.value)}/></label><label>{c.start}<input required type="datetime-local" value={starts} onChange={e=>setStarts(e.target.value)}/></label><label>{c.end}<input required type="datetime-local" value={ends} onChange={e=>setEnds(e.target.value)}/></label><label>{c.duration}<input type="number" min="1" max="60" value={minutes} onChange={e=>setMinutes(e.target.value)}/></label><label>{c.questions}<textarea required rows={5} value={questionText} onChange={e=>setQuestionText(e.target.value)} placeholder="Question | Option 1 | Option 2 | Correct answer number"/></label><p className="hint">{c.questionsHelp}</p><button className="btn">{c.create}</button></form>:null}
-      {competitions.length?competitions.map(q=><CompetitionCard key={q.id} item={q} isStaff={isStaff} canManage={canManage} members={members} activeQuiz={activeQuiz} setActiveQuiz={setActiveQuiz} answers={answers} setAnswers={setAnswers} run={act} refresh={load} c={c}/>):<div className="empty">{c.noQuiz}</div>}
+      {competitions.length?competitions.map(q=><CompetitionCard key={q.id} item={q} isStaff={isStaff} canManage={canManage} members={members} memberId={memberId} memberToken={memberToken} activeQuiz={activeQuiz} setActiveQuiz={setActiveQuiz} answers={answers} setAnswers={setAnswers} run={act} refresh={load} c={c} flow={quizFlowCopy[language]}/>):<div className="empty">{c.noQuiz}</div>}
     </>:null}
     {page==="committees"?<>
       {canManage?<form className="card feature-form" onSubmit={e=>{e.preventDefault();void act(async()=>{await createCommittee({title,description,installmentAmount:Number(amount),startsOn:committeeStart});onBroadcast?.(`A family savings committee is open for enrollment: ${title}.`);setTitle("");},"Committee created. Members can request to join.");}}><h2>{c.committee}</h2><label>{c.title}<input required value={title} onChange={e=>setTitle(e.target.value)}/></label><label>{c.description}<textarea value={description} onChange={e=>setDescription(e.target.value)}/></label><label>{c.amount}<input required type="number" min="1" step="1" value={amount} onChange={e=>setAmount(e.target.value)}/></label><label>{c.starts}<input required type="date" value={committeeStart} onChange={e=>setCommitteeStart(e.target.value)}/></label><button className="btn">{c.createCommittee}</button></form>:null}
@@ -86,39 +92,47 @@ export function MemberGalleryReview({language}:{language:"en"|"ur"}){
 }
 function membersLabel(id:number){return `Member #${id}`;}
 
-function CompetitionCard({item,isStaff,canManage,members,activeQuiz,setActiveQuiz,answers,setAnswers,run,refresh,c}:{item:Competition;isStaff:boolean;canManage:boolean;members:Member[];activeQuiz:{competitionId:string;entryId:string;questions:PublicQuizQuestion[];durationSeconds:number}|null;setActiveQuiz:(v:{competitionId:string;entryId:string;questions:PublicQuizQuestion[];durationSeconds:number}|null)=>void;answers:Record<string,number>;setAnswers:(v:Record<string,number>)=>void;run:(fn:()=>Promise<unknown>,success?:string)=>Promise<void>;refresh:()=>Promise<void>;c:typeof copy.en}){
- const [entries,setEntries]=useState<{id:string;memberName:string;score:number|null}[]>([]);
- const [search,setSearch]=useState(""); const [selectedMember,setSelectedMember]=useState<Member|null>(null);
- const [guestMode,setGuestMode]=useState(false); const [guestName,setGuestName]=useState("");
- const [clock,setClock]=useState(Date.now());
- useEffect(()=>{if(item.status!=="open")return;const timer=window.setInterval(()=>setClock(Date.now()),15000);return()=>window.clearInterval(timer);},[item.status]);
- const matches=search.trim()?members.filter(m=>`${m.name} ${m.uniqueId??""}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())).slice(0,8):[];
- useEffect(()=>{if(isStaff) void listQuizEntries(item.id).then(setEntries).catch(()=>{});},[isStaff,item.id]);
- const startsAt=Date.parse(item.startsAt), endsAt=Date.parse(item.endsAt);
- const entryOpen=item.status==="open"&&clock>=startsAt&&clock<=endsAt;
- const memberCanStart=Boolean(selectedMember); const guestCanStart=Boolean(guestName.trim());
- return <article className="card feature-card">
-   <div className="feature-card-heading"><div><h2>{item.title}</h2>{item.description?<p>{item.description}</p>:null}</div>{canManage?<button type="button" className="icon-btn quiz-delete-button" aria-label={c.deleteQuiz} title={c.deleteQuiz} onClick={()=>{if(window.confirm(c.deleteQuizConfirm))void run(()=>deleteCompetition(item.id),"Quiz deleted.");}}>×</button>:null}</div>
-   <p><strong>{item.prize}</strong> · {item.status} · {item.entries??0} {isStaff?"entries":"participants"}</p>
-   <p className="tree-sub">{c.start}: {new Date(item.startsAt).toLocaleString()} · {c.end}: {new Date(item.endsAt).toLocaleString()}</p>
-   {!isStaff&&item.status==="open"&&!entryOpen?<p className="hint">{clock<startsAt?`${c.quizOpensAt}: ${new Date(item.startsAt).toLocaleString()}`:c.quizClosed}</p>:null}
-   {!isStaff&&entryOpen? <div className="quiz-participant-picker">
-     {!guestMode?<>
-       <label>{c.searchMembers}<input type="search" value={search} onChange={e=>{setSearch(e.target.value);setSelectedMember(null);}} placeholder={c.searchMembers}/></label>
-       {search.trim()?<div className="quiz-member-results" role="listbox" aria-label={c.searchMembers}>{matches.length?matches.map(m=><button type="button" key={m.id} className={`btn-ghost${selectedMember?.id===m.id?" active":""}`} onClick={()=>{setSelectedMember(m);setSearch(`${m.name} · ${m.uniqueId||m.id}`);}}>{m.name} · {m.uniqueId||m.id}</button>):<p className="hint">{c.noMemberMatches}</p>}</div>:null}
-       {selectedMember?<p className="hint">{c.selectedMember}: <strong>{selectedMember.name}</strong></p>:null}
-       <button type="button" className="btn-ghost" onClick={()=>{setGuestMode(true);setSelectedMember(null);setSearch("");}}>{c.otherToggle}</button>
-     </>:<>
-       <label>{c.otherName}<input value={guestName} maxLength={120} onChange={e=>setGuestName(e.target.value)} placeholder={c.otherPlaceholder}/></label>
-       <button type="button" className="btn-ghost" onClick={()=>{setGuestMode(false);setGuestName("");}}>{c.changeParticipant}</button>
-     </>}
-     <button className="btn" disabled={guestMode?!guestCanStart:!memberCanStart} onClick={()=>void run(async()=>{const entry=await enterQuiz({competitionId:item.id,memberId:guestMode?null:selectedMember?.id,participantName:guestMode?guestName.trim():undefined});const quiz=await startQuiz({competitionId:item.id,entryId:entry.id});setActiveQuiz({competitionId:item.id,...quiz});setAnswers({});})}>{c.play}</button>
-   </div>:null}
-   {activeQuiz?.competitionId===item.id?<div className="quiz-questions">{activeQuiz.questions.map((q,i)=><fieldset key={q.id}><legend>{i+1}. {q.prompt}</legend>{q.choices.map((choice,j)=><label key={j}><input type="radio" name={q.id} checked={answers[q.id]===j} onChange={()=>setAnswers({...answers,[q.id]:j})}/>{choice}</label>)}</fieldset>)}<button className="btn" onClick={()=>void run(async()=>{await submitQuiz({competitionId:item.id,entryId:activeQuiz.entryId,answers:Object.entries(answers).map(([questionId,choiceIndex])=>({questionId,choiceIndex}))});setActiveQuiz(null);},"Answers submitted.")}>{c.send}</button></div>:null}
-   {canManage?<div className="actions-row"><button className="btn-ghost" disabled={item.status!=="open"||Date.now()<Date.parse(item.endsAt)} title={Date.now()<Date.parse(item.endsAt)?"Available after the quiz closes":""} onClick={()=>void run(async()=>{const winner=await chooseQuizWinner(item.id);alert(`${winner.memberName} · ${winner.score}`);await refresh();})}>{c.winner}</button>{entries.map(entry=><span className="tree-sub" key={entry.id}>{entry.memberName}: {entry.score??"—"}</span>)}</div>:null}
- </article>
+function CompetitionCard({item,isStaff,canManage,members,memberId,memberToken,activeQuiz,setActiveQuiz,answers,setAnswers,run,refresh,c,flow}:{item:Competition;isStaff:boolean;canManage:boolean;members:Member[];memberId?:number;memberToken?:string;activeQuiz:{competitionId:string;entryId:string;questions:PublicQuizQuestion[];durationSeconds:number}|null;setActiveQuiz:(v:{competitionId:string;entryId:string;questions:PublicQuizQuestion[];durationSeconds:number}|null)=>void;answers:Record<string,number>;setAnswers:(v:Record<string,number>)=>void;run:(fn:()=>Promise<unknown>,success?:string)=>Promise<void>;refresh:()=>Promise<void>;c:typeof copy.en;flow:QuizFlowCopy}) {
+  const [entries,setEntries]=useState<{id:string;memberName:string;score:number|null;participantContact?:string|null}[]>([]);
+  const [guestName,setGuestName]=useState("");
+  const [guestPhone,setGuestPhone]=useState("");
+  const [otp,setOtp]=useState("");
+  const [otpSent,setOtpSent]=useState(false);
+  const [phoneVerified,setPhoneVerified]=useState(false);
+  const [handoverStatus,setHandoverStatus]=useState<"pending"|"contacted"|"handed_over">(item.prizeHandoverStatus??"pending");
+  const [handoverNote,setHandoverNote]=useState(item.prizeHandoverNote??"");
+  const [clock,setClock]=useState(Date.now());
+  const authenticatedMember=members.find((member)=>member.id===memberId);
+  useEffect(()=>{if(item.status!=="open")return;const timer=window.setInterval(()=>setClock(Date.now()),15000);return()=>window.clearInterval(timer);},[item.status]);
+  useEffect(()=>{if(isStaff) void listQuizEntries(item.id).then(setEntries).catch(()=>{});},[isStaff,item.id,item.winnerEntryId]);
+  useEffect(()=>{setHandoverStatus(item.prizeHandoverStatus??"pending");setHandoverNote(item.prizeHandoverNote??"");},[item.prizeHandoverStatus,item.prizeHandoverNote]);
+  const startsAt=Date.parse(item.startsAt), endsAt=Date.parse(item.endsAt);
+  const entryOpen=item.status==="open"&&clock>=startsAt&&clock<=endsAt;
+  const guestCanStart=Boolean(guestName.trim()&&phoneVerified);
+  const handoverLabels={pending:flow.pending,contacted:flow.contacted,handed_over:flow.handedOver};
+  const memberAuthenticated=Boolean(memberId&&memberToken&&authenticatedMember);
+  return <article className="card feature-card">
+    <div className="feature-card-heading"><div><h2>{item.title}</h2>{item.description?<p>{item.description}</p>:null}</div>{canManage?<button type="button" className="icon-btn quiz-delete-button" aria-label={c.deleteQuiz} title={c.deleteQuiz} onClick={()=>{if(window.confirm(c.deleteQuizConfirm))void run(()=>deleteCompetition(item.id),"Quiz deleted.");}}>×</button>:null}</div>
+    <p><strong>{item.prize}</strong> · {item.status} · {item.entries??0} {isStaff?"entries":"participants"}</p>
+    <p className="tree-sub">{c.start}: {new Date(item.startsAt).toLocaleString()} · {c.end}: {new Date(item.endsAt).toLocaleString()}</p>
+    {!isStaff&&item.isWinner?<p className="notice success">{flow.winnerCongrats} <strong>{item.prize}</strong></p>:null}
+    {!isStaff&&item.status==="open"&&!entryOpen?<p className="hint">{clock<startsAt?`${c.quizOpensAt}: ${new Date(item.startsAt).toLocaleString()}`:c.quizClosed}</p>:null}
+    {!isStaff&&entryOpen?<div className="quiz-participant-picker">
+      {memberAuthenticated?<p className="notice">{flow.memberIdentity}: <strong>{authenticatedMember?.name} · {authenticatedMember?.uniqueId}</strong></p>:<>
+        <p className="hint">{flow.memberLoginRequired}</p>
+        <label>{c.otherName}<input value={guestName} maxLength={120} onChange={e=>setGuestName(e.target.value)} placeholder={c.otherPlaceholder}/></label>
+        <label>{flow.guestPhone}<input type="tel" inputMode="tel" autoComplete="tel" value={guestPhone} disabled={phoneVerified} onChange={e=>setGuestPhone(e.target.value)} placeholder="+919876543210"/></label>
+        {!otpSent?<button type="button" className="btn-ghost" disabled={!/^\+[1-9]\d{7,14}$/.test(guestPhone.trim())} onClick={()=>void run(async()=>{await requestQuizGuestOtp(guestPhone.trim());setOtpSent(true);})}>{flow.sendCode}</button>:!phoneVerified?<div className="actions-row"><label>{flow.smsCode}<input inputMode="numeric" autoComplete="one-time-code" maxLength={8} value={otp} onChange={e=>setOtp(e.target.value.replace(/\D/g,""))}/></label><button type="button" className="btn-ghost" disabled={otp.length<4} onClick={()=>void run(async()=>{await verifyQuizGuestOtp(guestPhone.trim(),otp);setPhoneVerified(true);})}>{flow.verifyCode}</button></div>:<p className="notice success">{flow.verified}</p>}
+      </>}
+      <button className="btn" disabled={memberAuthenticated?!memberToken:!guestCanStart} onClick={()=>void run(async()=>{const entry=await enterQuiz({competitionId:item.id,memberId:memberAuthenticated?memberId:null,memberToken:memberAuthenticated?memberToken:undefined,participantName:memberAuthenticated?undefined:guestName.trim()});const quiz=await startQuiz({competitionId:item.id,entryId:entry.id,memberToken:memberAuthenticated?memberToken:undefined});setActiveQuiz({competitionId:item.id,...quiz});setAnswers({});})}>{c.play}</button>
+    </div>:null}
+    {activeQuiz?.competitionId===item.id?<div className="quiz-questions">{activeQuiz.questions.map((q,i)=><fieldset key={q.id}><legend>{i+1}. {q.prompt}</legend>{q.choices.map((choice,j)=><label key={j}><input type="radio" name={q.id} checked={answers[q.id]===j} onChange={()=>setAnswers({...answers,[q.id]:j})}/>{choice}</label>)}</fieldset>)}<button className="btn" onClick={()=>void run(async()=>{await submitQuiz({competitionId:item.id,entryId:activeQuiz.entryId,memberToken:memberId?memberToken:undefined,answers:Object.entries(answers).map(([questionId,choiceIndex])=>({questionId,choiceIndex}))});setActiveQuiz(null);},"Answers submitted.")}>{c.send}</button></div>:null}
+    {canManage?<>
+      <div className="actions-row"><button className="btn-ghost" disabled={item.status!=="open"||Date.now()<Date.parse(item.endsAt)} title={Date.now()<Date.parse(item.endsAt)?"Available after the quiz closes":""} onClick={()=>void run(async()=>{await chooseQuizWinner(item.id);await refresh();},"Winner selected. Contact them using the verified/contact number below.")}>{c.winner}</button>{entries.map(entry=><span className="tree-sub" key={entry.id}>{entry.memberName}: {entry.score??"—"}{entry.id===item.winnerEntryId&&entry.participantContact?` · ${flow.winnerContact}: ${entry.participantContact}`:""}</span>)}</div>
+      {item.winnerEntryId?<div className="card"><h3>{flow.winnerLabel}: {item.winnerName??entries.find(entry=>entry.id===item.winnerEntryId)?.memberName??"—"} · {item.winnerScore??entries.find(entry=>entry.id===item.winnerEntryId)?.score??"—"}</h3><p>{flow.handoverStatus}: {handoverLabels[handoverStatus]}</p><label>{flow.handoverNote}<textarea value={handoverNote} maxLength={1000} onChange={e=>setHandoverNote(e.target.value)}/></label><div className="actions-row"><select value={handoverStatus} onChange={e=>setHandoverStatus(e.target.value as typeof handoverStatus)}><option value="pending">{flow.pending}</option><option value="contacted">{flow.contacted}</option><option value="handed_over">{flow.handedOver}</option></select><button className="btn-ghost" onClick={()=>void run(()=>setQuizPrizeHandover({competitionId:item.id,status:handoverStatus,note:handoverNote}),"Prize handover status saved.")}>{flow.saveHandover}</button></div></div>:null}
+    </>:null}
+  </article>;
 }
-
 export function MemberGallery({member,language,onSubmitted,showInlineUpload=false}:{member:Member;language:"en"|"ur";onSubmitted?:()=>void;showInlineUpload?:boolean}){
  const c=copy[language]; const [photos,setPhotos]=useState<MemberPhotoSubmission[]>([]); const [open,setOpen]=useState(false);
  const [file,setFile]=useState<File|null>(null); const [caption,setCaption]=useState(""); const [message,setMessage]=useState(""); const [error,setError]=useState(""); const [busy,setBusy]=useState(false);
