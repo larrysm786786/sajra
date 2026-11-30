@@ -85,6 +85,7 @@ import {
   updateAccountProfile,
   uploadAccountAvatar,
   uploadDonationQr,
+  deleteUploadedMedia,
   validateProfileUpdateLink,
   verifyMfaChallenge
 } from "./supabase";
@@ -105,7 +106,7 @@ import SajraChat from "./SajraChat";
 import AppUpdaterCard, { appBiometric, appNotifications, appPrint, BIOMETRIC_LOCK_STORAGE_KEY, checkForAppUpdate } from "./AppUpdater";
 import { BranchPage } from "./FamilyTools";
 import { FamilyFeaturePages, MemberGallery, MemberGalleryReview } from "./FamilyFeaturePages";
-import { countPendingMemberPhotos } from "./familyFeatures";
+import { countPendingMemberPhotos, deleteMemberGallery } from "./familyFeatures";
 import type { StringKey } from "./i18n";
 
 const NAV_LABELS: Record<Language, { home: string; tree: string; gallery: string; about: string; guide: string; roots: string }> = {
@@ -795,6 +796,16 @@ function ProfessionPhotoSlider({ members, language, onOpen }: { members: Member[
     </div>
   </div>;
 }
+function collectStorageMediaUrls(value: unknown, output = new Set<string>(), skipActivityLog = false): Set<string> {
+  if (!value || typeof value !== "object") return output;
+  if (Array.isArray(value)) { value.forEach((item) => collectStorageMediaUrls(item, output)); return output; }
+  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+    if (skipActivityLog && key === "activityLog") continue;
+    if (typeof item === "string" && item.includes("/storage/v1/object/public/sajra-videos/")) output.add(item);
+    else collectStorageMediaUrls(item, output);
+  }
+  return output;
+}
 export default function App() {
   const initialStateRef = useRef<AppState | null>(null);
   const [state, setState] = useState<AppState>(() => {
@@ -1460,7 +1471,23 @@ export default function App() {
         const latest = stateRef.current;
         const serialized = JSON.stringify(latest);
         if (serialized === syncedRef.current?.json) return;
-        await persistToSupabase(latest, serialized);
+        const previous = syncedRef.current?.state ?? null;
+        const saved = await persistToSupabase(latest, serialized);
+        if (saved && previous) {
+          const stillUsed = collectStorageMediaUrls(latest, new Set<string>(), true);
+          const removed = [...collectStorageMediaUrls(previous, new Set<string>(), true)].filter((url) => !stillUsed.has(url));
+          for (const url of removed) {
+            try { await deleteUploadedMedia(url); }
+            catch (error) { console.warn("Sajra could not permanently delete an unreferenced media file.", error); }
+          }
+          const currentMemberIds = new Set(latest.members.map((member) => member.id));
+          for (const member of previous.members) {
+            if (!currentMemberIds.has(member.id)) {
+              try { await deleteMemberGallery(member.id); }
+              catch (error) { console.warn("Sajra could not permanently delete this member's private gallery files.", error); }
+            }
+          }
+        }
       });
     }, 300);
 
@@ -1713,6 +1740,7 @@ export default function App() {
     setAccountProfileError("");
     setAccountProfileSuccess(false);
     try {
+      const previousAvatarUrl = authProfilePhoto || null;
       let avatarUrl = authProfilePhoto || null;
       if (accountPhotoFile) {
         const compressedDataUrl = await readFileAsCompressedDataUrl(accountPhotoFile, 600, 0.8);
@@ -1721,6 +1749,10 @@ export default function App() {
         avatarUrl = await uploadAccountAvatar(compressedFile);
       }
       await updateAccountProfile(name, avatarUrl);
+      if (previousAvatarUrl && previousAvatarUrl !== avatarUrl) {
+        try { await deleteUploadedMedia(previousAvatarUrl); }
+        catch (error) { console.warn("Sajra could not permanently delete the replaced profile photo.", error); }
+      }
       const email = supabaseSession?.user.email?.trim().toLowerCase();
       if (email) updateState((current) => ({
         ...current,
@@ -2139,12 +2171,17 @@ export default function App() {
   }
 
   async function persistDonationPaymentSettings(qrCodeImage: string | null, upiId: string | null) {
+    const previousQrUrl = stateRef.current.donationSettings.qrCodeImage;
     const next = {
       ...stateRef.current,
       donationSettings: { ...stateRef.current.donationSettings, qrCodeImage, upiId }
     };
     updateState(() => next);
     if (supabaseConfigured && !(await persistToSupabase(next))) throw new Error(t(language, "donationPaymentSaveFailed"));
+    if (previousQrUrl && previousQrUrl !== qrCodeImage) {
+      try { await deleteUploadedMedia(previousQrUrl); }
+      catch (error) { console.warn("Sajra could not permanently delete the replaced donation QR.", error); }
+    }
     setDonationDetailsMessage(t(language, "donationPaymentSaved"));
     setDonationDetailsError(false);
   }
@@ -2375,13 +2412,20 @@ export default function App() {
     setLiveBusy(true);
     setLiveNotice("");
     try {
+      const previousStream = stateRef.current.liveStream;
       let publishedState: AppState | null = null;
       updateState((current) => {
         const next = { ...current, liveStream: { url, kind, title: title || null, updatedAt: new Date().toISOString() } };
         publishedState = next;
         return next;
       });
-      if (supabaseConfigured && publishedState) await persistToSupabase(publishedState);
+      if (supabaseConfigured && publishedState) {
+        const saved = await persistToSupabase(publishedState);
+        if (saved && previousStream?.kind === "upload" && previousStream.url && previousStream.url !== url) {
+          try { await deleteUploadedMedia(previousStream.url); }
+          catch (error) { console.warn("Sajra could not permanently delete the replaced live video.", error); }
+        }
+      }
       if (supabaseConfigured) {
         try {
           await sendLiveNotification(title || null);

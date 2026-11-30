@@ -217,8 +217,21 @@ export function pushActivityLog(
   state: AppState,
   entry: { type: ActivityType; action: ActivityAction; label: string; actorEmail?: string | null; memberBefore?: Member | null; memberAfter?: Member | null; memberRelatedBefore?: Member[] }
 ): AppState {
+  // Activity history should describe edits, not keep a second copy of media files or
+  // preserve storage links after an admin permanently removes those files.
+  const withoutMedia = (member: Member | null | undefined): Member | null | undefined => member ? {
+    ...member,
+    photo: null,
+    publications: (member.publications ?? []).map((publication) => ({ ...publication, fileUrl: null, coverUrl: null }))
+  } : member;
+  const cleanEntry = (item: AppState["activityLog"][number]) => ({
+    ...item,
+    memberBefore: withoutMedia(item.memberBefore),
+    memberAfter: withoutMedia(item.memberAfter),
+    memberRelatedBefore: item.memberRelatedBefore?.map((member) => withoutMedia(member) as Member)
+  });
   const id = nextId(state.activityLog);
-  const activityLog = [{ id, createdAt: new Date().toISOString(), ...entry }, ...state.activityLog].slice(0, 200);
+  const activityLog = [cleanEntry({ id, createdAt: new Date().toISOString(), ...entry }), ...state.activityLog.map(cleanEntry)].slice(0, 200);
   return { ...state, activityLog };
 }
 

@@ -31,7 +31,7 @@ Deno.serve(async (req) => {
   const admin = createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
   const authHeader = req.headers.get("Authorization") ?? "";
 
-  async function staff(required: "manageFamilyFeatures" | "reviewMemberGallery" = "manageFamilyFeatures"): Promise<{ user: User; email: string } | Response> {
+  async function staff(required: "manageFamilyFeatures" | "reviewMemberGallery" | "editMember" | "manageDonations" | "addLiveStreaming" | null = "manageFamilyFeatures"): Promise<{ user: User; email: string } | Response> {
     if (!authHeader.startsWith("Bearer ")) return fail("Sign in to manage this feature.", 401);
     const caller = createClient(url, anonKey!, { global: { headers: { Authorization: authHeader } }, auth: { autoRefreshToken: false, persistSession: false } });
     const { data: { user }, error } = await caller.auth.getUser();
@@ -46,7 +46,7 @@ Deno.serve(async (req) => {
     // feature permissions; accounts without a role (legacy super admins) are admins.
     const isAdmin = !isEditor;
     if (isAdmin) return { user, email };
-    const permission = directoryUser?.permissions?.[required] === true;
+    const permission = required === null || directoryUser?.permissions?.[required] === true;
     if (isEditor && permission) return { user, email };
     return fail("Your account does not have permission for this action.", 403);
   }
@@ -72,6 +72,86 @@ Deno.serve(async (req) => {
     const slash = path.lastIndexOf("/");
     const { data } = await admin.storage.from(bucket).list(path.slice(0, slash), { search: path.slice(slash + 1), limit: 2 });
     return Boolean(data?.some((file) => file.name === path.slice(slash + 1)));
+  }
+
+  if (action === "delete_media") {
+    const requestedBucket = text(body.bucket, 80), path = text(body.path, 500);
+    const isPrivate = requestedBucket === bucket;
+    const permission = isPrivate
+      ? path.startsWith("member-gallery/") ? "reviewMemberGallery" : "manageFamilyFeatures"
+      : path.startsWith("books/") ? "editMember"
+      : path.startsWith("donations/qr/") ? "manageDonations"
+      : /^profile-avatars\//.test(path) ? null
+      : "addLiveStreaming";
+    const actor = await staff(permission); if (actor instanceof Response) return actor;
+    if (path.includes("..") || path.startsWith("/") || path.includes("\\")) return fail("Invalid media path.");
+    const extension = "(?:jpg|jpeg|png|webp|pdf|mp4|mov|webm|mpeg|mp3|ogg|wav|aac|m4a|quicktime|x-m4a)";
+    const allowedPublic = requestedBucket === "sajra-videos" && (
+      new RegExp(`^books/(?:book|cover)/[0-9a-f-]{36}\\.${extension}$`, "i").test(path)
+      || new RegExp(`^donations/qr/[0-9a-f-]{36}\\.${extension}$`, "i").test(path)
+      || new RegExp(`^profile-avatars/${actor.user.id}/[0-9a-f-]{36}\\.${extension}$`, "i").test(path)
+      || new RegExp(`^[0-9]{10,}-[a-z0-9]{6}\\.[a-z0-9]{1,12}$`, "i").test(path)
+    );
+    const allowedPrivate = isPrivate && (
+      /^capsules\/[0-9a-f-]{36}\.[a-z0-9]{1,12}$/i.test(path)
+      || /^member-gallery\/[1-9][0-9]*\/[0-9a-f-]{36}\.[a-z0-9]{1,12}$/i.test(path)
+    );
+    if (!allowedPublic && !allowedPrivate) return fail("This media path cannot be deleted from Sajra.", 403);
+
+    // Never remove an object while the current family archive still points to it. Activity
+    // snapshots are deliberately ignored: they are audit metadata and must not pin old files.
+    if (requestedBucket === "sajra-videos") {
+      const { data: archive, error: archiveError } = await admin.from("sajra_state").select("state").eq("id", "main").maybeSingle();
+      if (archiveError || !archive?.state) return fail("Could not confirm the current Sajra archive; the media file was kept.", 500);
+      const activeState = { ...archive.state, activityLog: [] };
+      const publicUrl = `${url}/storage/v1/object/public/sajra-videos/${path}`;
+      if (JSON.stringify(activeState).includes(publicUrl)) return fail("This media is still used in the current Sajra archive.", 409);
+    } else {
+      const [{ data: capsuleRows, error: capsuleError }, { data: galleryRows, error: galleryError }] = await Promise.all([
+        admin.from("family_memory_capsules").select("id").eq("media_path", path).limit(1),
+        admin.from("member_gallery_submissions").select("id").eq("media_path", path).limit(1)
+      ]);
+      if (capsuleError || galleryError) return fail("Could not confirm whether this media is still in use; the file was kept.", 500);
+      if (capsuleRows?.length || galleryRows?.length) return fail("This media is still attached to a family record.", 409);
+    }
+    const { error } = await admin.storage.from(requestedBucket).remove([path]);
+    if (error) return fail("Could not permanently delete this media file.", 500);
+    await audit(actor, "media", path, "permanently_deleted", { bucket: requestedBucket });
+    return respond({ deleted: true });
+  }
+
+  if (action === "delete_member_gallery") {
+    const actor = await staff("editMember"); if (actor instanceof Response) return actor;
+    const memberId = Number(body.memberId);
+    if (!Number.isSafeInteger(memberId) || memberId <= 0) return fail("Invalid member.");
+    const { data: archive } = await admin.from("sajra_state").select("state").eq("id", "main").maybeSingle();
+    if ((archive?.state?.members ?? []).some((member: { id?: number }) => member.id === memberId)) {
+      return fail("The member is still in the family archive.", 409);
+    }
+    const { error: listError } = await admin.from("member_gallery_submissions").select("id").eq("member_id", memberId);
+    if (listError) return fail("Could not load the member's gallery files.", 500);
+    const folder = `member-gallery/${memberId}`;
+    let offset = 0, fileCount = 0;
+    const allPaths: string[] = [];
+    while (true) {
+      const { data: files, error: storageListError } = await admin.storage.from(bucket).list(folder, { limit: 100, offset, sortBy: { column: "name", order: "asc" } });
+      if (storageListError) return fail("Could not inspect the member's gallery files.", 500);
+      allPaths.push(...(files ?? []).filter((file) => file.id).map((file) => `${folder}/${file.name}`));
+      if ((files ?? []).length < 100) break;
+      offset += 100;
+    }
+    for (let index = 0; index < allPaths.length; index += 100) {
+      const paths = allPaths.slice(index, index + 100);
+      if (paths.length) {
+        const { error: storageError } = await admin.storage.from(bucket).remove(paths);
+        if (storageError) return fail("Could not permanently delete the member's gallery files.", 500);
+        fileCount += paths.length;
+      }
+    }
+    const { error: deleteError } = await admin.from("member_gallery_submissions").delete().eq("member_id", memberId);
+    if (deleteError) return fail("Gallery files were removed, but the gallery records could not be deleted.", 500);
+    await audit(actor, "member_gallery", String(memberId), "member_gallery_permanently_deleted", { fileCount });
+    return respond({ deleted: true, fileCount });
   }
 
   if (action === "create_upload") {
@@ -119,8 +199,15 @@ Deno.serve(async (req) => {
   if (action === "cancel_capsule") {
     const actor = await staff(); if (actor instanceof Response) return actor;
     if (!uuid(body.id)) return fail("Invalid capsule.");
+    const { data: capsule } = await admin.from("family_memory_capsules").select("media_path").eq("id", body.id).gt("reveal_at", new Date().toISOString()).maybeSingle();
     const { error } = await admin.from("family_memory_capsules").update({ status: "cancelled" }).eq("id", body.id).gt("reveal_at", new Date().toISOString());
     if (error) return fail("Could not cancel the capsule.", 500);
+    if (capsule?.media_path) {
+      const { error: storageError } = await admin.storage.from(bucket).remove([capsule.media_path]);
+      if (storageError) return fail("The capsule was cancelled, but its media file could not be permanently deleted.", 500);
+      const { error: unlinkError } = await admin.from("family_memory_capsules").update({ media_path: null }).eq("id", body.id);
+      if (unlinkError) return fail("The capsule media was deleted, but its record could not be fully cleared.", 500);
+    }
     await audit(actor, "capsule", String(body.id), "cancelled");
     return respond({ ok: true });
   }
@@ -160,8 +247,15 @@ Deno.serve(async (req) => {
     const actor = await staff("reviewMemberGallery"); if (actor instanceof Response) return actor;
     const id = body.id, decision = body.decision;
     if (!uuid(id) || !["approved", "rejected"].includes(String(decision))) return fail("Invalid review decision.");
-    const { error } = await admin.from("member_gallery_submissions").update({ status: decision, reviewed_by: actor.user.id, reviewed_at: new Date().toISOString() }).eq("id", id).eq("status", "pending");
-    if (error) return fail("Could not save the photo review.", 500);
+    const { data: submission, error: submissionError } = await admin.from("member_gallery_submissions").select("media_path").eq("id", id).eq("status", "pending").maybeSingle();
+    if (submissionError) return fail("Could not load the photo review.", 500);
+    if (!submission) return fail("This photo is no longer waiting for review.", 404);
+    if (decision === "rejected" && submission.media_path) {
+      const { error: storageError } = await admin.storage.from(bucket).remove([submission.media_path]);
+      if (storageError) return fail("Could not permanently delete the rejected photo. It remains pending for retry.", 500);
+    }
+    const { error } = await admin.from("member_gallery_submissions").update({ status: decision, media_path: decision === "rejected" ? null : submission.media_path, reviewed_by: actor.user.id, reviewed_at: new Date().toISOString() }).eq("id", id).eq("status", "pending");
+    if (error) return fail(decision === "rejected" ? "The photo file was deleted, but its review record could not be updated." : "Could not save the photo review.", 500);
     await audit(actor, "member_gallery", String(id), String(decision));
     return respond({ ok: true });
   }

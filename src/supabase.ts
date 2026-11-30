@@ -380,6 +380,30 @@ export async function uploadLiveVideo(file: File): Promise<string> {
   return data.publicUrl;
 }
 
+/** Permanently removes a Supabase-hosted media object after its archive reference was saved away. */
+export async function deleteUploadedMedia(publicUrl: string): Promise<boolean> {
+  const supabase = getSupabaseClient();
+  if (!supabase || !publicUrl) throw new Error("Supabase storage is not connected; the media file was not deleted.");
+  const projectUrl = import.meta.env.VITE_SUPABASE_URL?.trim();
+  if (!projectUrl) throw new Error("Supabase storage is not configured; the media file was not deleted.");
+  let path: string;
+  try {
+    const source = new URL(publicUrl);
+    const project = new URL(projectUrl);
+    const prefix = "/storage/v1/object/public/sajra-videos/";
+    if (source.origin !== project.origin || !source.pathname.startsWith(prefix)) return false;
+    path = decodeURIComponent(source.pathname.slice(prefix.length));
+  } catch { throw new Error("The Supabase media URL is invalid; the file was not deleted."); }
+  if (!path || path.includes("..")) throw new Error("The Supabase media path is invalid; the file was not deleted.");
+  const { data, error } = await supabase.functions.invoke("sajra-family-features", {
+    body: { action: "delete_media", bucket: "sajra-videos", path }
+  });
+  if (error) throw new Error(error.message);
+  if (data?.error) throw new Error(String(data.error));
+  if (data?.deleted !== true) throw new Error("Supabase did not confirm media deletion.");
+  return true;
+}
+
 /**
  * Best-effort notification to admins through the `send-admin-alert` Edge Function when a visitor
  * (not signed in) submits a Suggestion, Guestbook message, Dua request, Donation, or profile
