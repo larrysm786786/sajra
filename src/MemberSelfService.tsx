@@ -1,8 +1,9 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
-import type { Language, Member, MemberUpdateRequest } from "./types";
-import { setMemberProfilePassword, submitMemberSelfProfile } from "./supabase";
+import type { BookPublication, Language, Member, MemberUpdateRequest } from "./types";
+import { setMemberProfilePassword, submitMemberSelfProfile, uploadPublicationAsset } from "./supabase";
 import { displayName, readFileAsCompressedDataUrl } from "./lib";
 import { submitMemberPhoto, uploadFamilyFeatureMedia } from "./familyFeatures";
+import { t } from "./i18n";
 
 export const MEMBER_PROFILE_SESSION_KEY = "sajra-member-profile-session";
 
@@ -65,6 +66,34 @@ async function compressPhoto(file: File): Promise<string> {
   return result;
 }
 
+function SelfPublicationEditor({ publications, onChange, language, onBusyChange }: { publications: BookPublication[]; onChange: (items: BookPublication[]) => void; language: Language; onBusyChange: (busy: boolean) => void }) {
+  const [uploading, setUploading] = useState<number | null>(null);
+  const [error, setError] = useState("");
+  function update(index: number, patch: Partial<BookPublication>) { onChange(publications.map((item, i) => i === index ? { ...item, ...patch } : item)); }
+  async function upload(index: number, file: File | undefined, kind: "book" | "cover") {
+    if (!file) return;
+    setUploading(index); onBusyChange(true); setError("");
+    try { const url = await uploadPublicationAsset(file, kind); update(index, kind === "book" ? { fileUrl: url, fileName: file.name } : { coverUrl: url }); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "Could not upload this file."); }
+    finally { setUploading(null); onBusyChange(false); }
+  }
+  return <section className="member-publications-editor member-self-publications-editor">
+    <div className="section-head"><div><h2>{t(language, "publicationsTitle")}</h2></div><button className="btn-ghost" type="button" disabled={publications.length >= 12 || uploading !== null} onClick={() => onChange([...publications, { title: "" }])}>{t(language, "addPublicationButton")}</button></div>
+    {publications.map((item, index) => <div className="publication-fields card" key={`publication-${index}`}>
+      <label><span>{t(language, "publicationNameLabel")}</span><input className="field" maxLength={180} value={item.title} onChange={(event) => update(index, { title: event.target.value })} /></label>
+      <label><span>{t(language, "publicationPublisherLabel")}</span><input className="field" maxLength={120} value={item.publisher ?? ""} onChange={(event) => update(index, { publisher: event.target.value })} /></label>
+      <label><span>{t(language, "publicationYearLabel")}</span><input className="field" maxLength={12} value={item.year ?? ""} onChange={(event) => update(index, { year: event.target.value })} /></label>
+      <label><span>{t(language, "publicationUrlLabel")}</span><input className="field" type="url" maxLength={500} value={item.url ?? ""} onChange={(event) => update(index, { url: event.target.value })} /></label>
+      <label><span>{t(language, "uploadBookFileLabel")}</span><input className="field" type="file" accept="application/pdf,.pdf" disabled={uploading !== null} onChange={(event) => { void upload(index, event.currentTarget.files?.[0], "book"); event.currentTarget.value = ""; }} /><small className="muted">{t(language, "bookUploadHint")}</small></label>
+      <label><span>{t(language, "uploadBookCoverLabel")}</span><input className="field" type="file" accept="image/jpeg,image/png,image/webp" disabled={uploading !== null} onChange={(event) => { void upload(index, event.currentTarget.files?.[0], "cover"); event.currentTarget.value = ""; }} /><small className="muted">{t(language, "bookCoverUploadHint")}</small></label>
+      {item.fileName ? <div className="publication-asset-status"><span>{t(language, "bookFileAttachedLabel")}: {item.fileName}</span><button className="btn-ghost danger" type="button" onClick={() => update(index, { fileUrl: null, fileName: null })}>{t(language, "removeBookFileButton")}</button></div> : null}
+      {item.coverUrl ? <div className="publication-cover-preview"><img src={item.coverUrl} alt={t(language, "bookCoverPreviewAlt")} /><button className="btn-ghost danger" type="button" onClick={() => update(index, { coverUrl: null })}>{t(language, "removeBookCoverButton")}</button></div> : null}
+      <button className="btn-ghost danger" type="button" disabled={uploading === index} onClick={() => onChange(publications.filter((_, i) => i !== index))}>{t(language, "removePublicationButton")}</button>
+    </div>)}
+    {uploading !== null ? <p className="muted">{t(language, "uploadingBookFile")}</p> : null}{error ? <p className="notice danger" role="alert">{error}</p> : null}
+  </section>;
+}
+
 export function MemberSelfService({
   members, language, onSubmitted, onPhotoSubmitted, onAuthenticated, onSessionChange, onRequestLogin
 }: {
@@ -81,6 +110,8 @@ export function MemberSelfService({
   const [fatherQuery, setFatherQuery] = useState("");
   const [email, setEmail] = useState(() => String(auth?.member.email ?? "")); const [contact, setContact] = useState(() => String(auth?.member.contact ?? ""));
   const [photo, setPhoto] = useState(() => String(auth?.member.photo ?? "")); const [bio, setBio] = useState(() => String(auth?.member.bio ?? ""));
+  const [publications, setPublications] = useState<BookPublication[]>(() => Array.isArray(auth?.member.publications) ? auth.member.publications as BookPublication[] : []);
+  const [publicationBusy, setPublicationBusy] = useState(false);
   const [familyPhoto, setFamilyPhoto] = useState<File | null>(null); const [familyPhotoCaption, setFamilyPhotoCaption] = useState(""); const [familyPhotoWasSent, setFamilyPhotoWasSent] = useState(false);
   const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [sent, setSent] = useState(false); const [showPasswordChange, setShowPasswordChange] = useState(false);
   const profile = auth?.member ?? null;
@@ -132,6 +163,7 @@ export function MemberSelfService({
     event.preventDefault(); setBusy(true); setError("");
     try {
       if (!profile || !session) throw new Error("Please sign in again.");
+      if (publicationBusy) throw new Error("Wait for the book or cover upload to finish.");
       if (familyPhoto) {
         const memberId = Number(profile.id);
         const upload = await uploadFamilyFeatureMedia(familyPhoto, "member_photo", memberId);
@@ -140,7 +172,7 @@ export function MemberSelfService({
         const member = members.find((entry) => entry.id === memberId);
         if (member) onPhotoSubmitted?.(member);
       }
-      const request = await submitMemberSelfProfile({ sessionToken: session, name: name.trim(), nameUr: nameUr.trim(), fatherId: fatherId ? Number(fatherId) : null, email: email.trim(), contact: contact.trim(), photo, bio: bio.trim(), profession: String(profile.profession ?? "") });
+      const request = await submitMemberSelfProfile({ sessionToken: session, name: name.trim(), nameUr: nameUr.trim(), fatherId: fatherId ? Number(fatherId) : null, email: email.trim(), contact: contact.trim(), photo, bio: bio.trim(), profession: String(profile.profession ?? ""), publications: publications.filter((item) => item.title.trim()).map((item) => ({ ...item, title: item.title.trim().slice(0, 180), publisher: item.publisher?.trim().slice(0, 120) || null, year: item.year?.trim().slice(0, 12) || null, url: item.url?.trim().slice(0, 500) || null })) });
       onSubmitted(request); setSent(true);
     } catch (cause) { setError(cause instanceof Error ? cause.message : c.generic); }
     finally { setBusy(false); }
@@ -152,7 +184,7 @@ export function MemberSelfService({
   }
 
   return <section className="section profile-update-section member-self-service" dir={language === "ur" ? "rtl" : "ltr"}>
-    <div className="section-head"><div><span className="eyebrow">Apna Sajra</span><h1 className="section-title">{c.title}</h1></div>{session ? <button className="btn-ghost" type="button" onClick={logout}>{c.logout}</button> : null}</div>
+    <div className="section-head"><div><span className="eyebrow">Apna Sajra</span><h1 className="section-title" style={{ marginTop: 12 }}>{c.title}</h1></div>{session ? <button className="btn-ghost" type="button" onClick={logout}>{c.logout}</button> : null}</div>
     <p className="section-subtitle">{c.intro}</p>
     {error ? <p className="notice danger" role="alert">{error}</p> : null}
     {!session ? <div><p className="notice">{c.sharedLoginPrompt}</p><button type="button" className="btn" onClick={onRequestLogin}>{c.signIn}</button></div> : setupRequired || showPasswordChange ? <form className="card member-self-service-form" onSubmit={(event) => void handlePassword(event)}>
@@ -180,7 +212,8 @@ export function MemberSelfService({
         {familyPhoto ? <p className="muted">{familyPhoto.name}</p> : null}
         {familyPhotoWasSent ? <p className="notice success">{c.familyPhotoSent}</p> : null}
       </section>
-      <button className="btn" disabled={busy}>{busy ? "…" : c.submit}</button>
+      <SelfPublicationEditor publications={publications} onChange={setPublications} language={language} onBusyChange={setPublicationBusy} />
+      <button className="btn" disabled={busy || publicationBusy}>{busy || publicationBusy ? "…" : c.submit}</button>
     </form> : null}
     {session && !setupRequired && !showPasswordChange && !sent ? <button type="button" className="btn-ghost member-password-change-trigger" onClick={() => { setShowPasswordChange(true); setError(""); }}>{c.changePassword}</button> : null}
   </section>;

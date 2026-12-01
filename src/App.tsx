@@ -640,7 +640,7 @@ function Modal({
             <h2 className="section-title">{title}</h2>
             {subtitle ? <p className="section-subtitle">{subtitle}</p> : null}
           </div>
-          <button type="button" className="close-btn" onClick={onClose}>x</button>
+          <button type="button" className="close-btn popup-close-button" aria-label="Close" onClick={onClose}>×</button>
         </div>
         {children}
       </div>
@@ -1072,6 +1072,13 @@ export default function App() {
   const authProfilePhoto = typeof authProfile.avatar_url === "string" ? authProfile.avatar_url : "";
   const myProfileName = authProfileName.trim() || myUser?.name?.trim() || (myProfileMember ? displayName(myProfileMember, language) : "") || supabaseSession?.user.email || "";
   const myProfilePhoto = authProfilePhoto || myProfileMember?.photo || null;
+  const loggedInSajraMember = isMemberLoggedIn
+    ? state.members.find((member) => member.id === Number(memberProfileSession?.member.id))
+    : undefined;
+  const navProfileName = isMemberLoggedIn
+    ? (loggedInSajraMember ? displayName(loggedInSajraMember, language) : String(memberProfileSession?.member.name ?? ""))
+    : myProfileName;
+  const navProfilePhoto = isMemberLoggedIn ? loggedInSajraMember?.photo || null : myProfilePhoto;
   const members = useMemo(() => [...state.members].sort(sortMembers), [state.members]);
   const memberMap = useMemo(() => new Map(state.members.map((member) => [member.id, member])), [state.members]);
   const roots = useMemo(() => state.members.filter(isRoot).sort(sortMembers), [state.members]);
@@ -3462,7 +3469,7 @@ export default function App() {
           <div className="section-head">
             <div>
               <span className="eyebrow">{t(language, "eyebrowAnnouncements")}</span>
-              <h1 className="section-title">{t(language, "announcementsTitle")}</h1>
+              <h1 className="section-title" style={{ marginTop: 12 }}>{t(language, "announcementsTitle")}</h1>
             </div>
             {canAddAnnouncement ? <button className="btn announcement-post-button" type="button" onClick={openAnnouncementEditor}>{t(language, "postAnnouncementButton")}</button> : null}
           </div>
@@ -3574,7 +3581,7 @@ export default function App() {
                   ) : (
                     <IconActionButton icon="family" label={t(language, "setAsMyFamilyButton")} onClick={() => setAsMyFamily(member.id)} />
                   )}
-                  <MemberGallery member={member} language={language} onSubmitted={() => void sendAdminAlertNotification("member_gallery", `A photo was submitted for ${displayName(member, language)} (Sajra ID ${member.uniqueId ?? member.id}).`, null)} />
+                  <MemberGallery member={member} language={language} canDelete={canReviewMemberGallery} onSubmitted={() => void sendAdminAlertNotification("member_gallery", `A photo was submitted for ${displayName(member, language)} (Sajra ID ${member.uniqueId ?? member.id}).`, null)} />
                 </div>
                 {suggestionSent ? <p className="hint no-print">{t(language, "suggestionSentMessage")}</p> : null}
                 {shareNotice ? <p className="hint no-print">{shareNotice}</p> : null}
@@ -4438,7 +4445,7 @@ export default function App() {
           <div className="section-head">
             <div>
               <span className="eyebrow">{t(language, "eyebrowDua")}</span>
-              <h1 className="section-title">{t(language, "duaBoardTitle")}</h1>
+              <h1 className="section-title" style={{ marginTop: 12 }}>{t(language, "duaBoardTitle")}</h1>
               <p className="section-subtitle">{t(language, "duaBoardSubtitle")}</p>
             </div>
             <button className="btn" type="button" onClick={openDuaEditor}>{t(language, "postDuaButton")}</button>
@@ -4502,7 +4509,7 @@ export default function App() {
           <div className="section-head">
             <div>
               <span className="eyebrow">{t(language, "updateYourProfileEyebrow")}</span>
-              <h1 className="section-title">{displayName(targetMember, language)}</h1>
+              <h1 className="section-title" style={{ marginTop: 12 }}>{displayName(targetMember, language)}</h1>
               <p className="section-subtitle">{t(language, "updateYourProfileSubtitle")}</p>
             </div>
           </div>
@@ -4559,7 +4566,7 @@ export default function App() {
           <div className="section-head no-print">
             <div>
               <span className="eyebrow">{t(language, "familyBookEyebrow")}</span>
-              <h1 className="section-title">{t(language, "familyBookTitle")}</h1>
+              <h1 className="section-title" style={{ marginTop: 12 }}>{t(language, "familyBookTitle")}</h1>
               <p className="section-subtitle">{t(language, "familyBookHint")}</p>
             </div>
             <button className="btn" type="button" onClick={printPage}>{t(language, "printProfileButton")}</button>
@@ -4615,7 +4622,7 @@ export default function App() {
           <div className="section-head">
             <div>
               <span className="eyebrow">{t(language, "donationsEyebrow")}</span>
-              <h1 className="section-title">{t(language, "donationsTitle")}</h1>
+              <h1 className="section-title" style={{ marginTop: 12 }}>{t(language, "donationsTitle")}</h1>
               <p className="section-subtitle">{t(language, "donationsSubtitle")}</p>
             </div>
           </div>
@@ -4683,13 +4690,13 @@ export default function App() {
           <ProfessionPhotoSlider members={state.members} language={language} onOpen={(id) => navigate({ page: "member", memberId: id })} />
         </section>
 
-        {todayMemories.length ? <section className="section today-memories-section"><div className="section-head"><div><span className="eyebrow">{t(language, "familyMemoriesEyebrow")}</span><h2 className="section-title">{t(language, "onThisDayTitle")}</h2></div><button className="btn-ghost" onClick={() => navigate({ page: "calendar" })}>{t(language, "openFamilyCalendarButton")}</button></div><div className="today-memory-grid">{todayMemories.map((memory) => <button className="card today-memory-card" key={memory.id} onClick={() => memory.member ? navigate({ page: "member", memberId: memory.member.id }) : navigate({ page: "gallery" })}>{memory.image ? <img src={photoSrc(memory.image.src)} alt="" /> : null}<span><strong>{memory.title}</strong><small>{memory.kind.replace(/-/g, " ")}</small></span></button>)}</div></section> : null}
+        {todayMemories.length ? <section className="section today-memories-section"><div className="section-head"><div><span className="eyebrow">{t(language, "familyMemoriesEyebrow")}</span><h2 className="section-title" style={{ marginTop: 12 }}>{t(language, "onThisDayTitle")}</h2></div><button className="btn-ghost" onClick={() => navigate({ page: "calendar" })}>{t(language, "openFamilyCalendarButton")}</button></div><div className="today-memory-grid">{todayMemories.map((memory) => <button className="card today-memory-card" key={memory.id} onClick={() => memory.member ? navigate({ page: "member", memberId: memory.member.id }) : navigate({ page: "gallery" })}>{memory.image ? <img src={photoSrc(memory.image.src)} alt="" /> : null}<span><strong>{memory.title}</strong><small>{memory.kind.replace(/-/g, " ")}</small></span></button>)}</div></section> : null}
         {deceasedMembers.length ? (
           <section className="section in-memory-preview">
             <div className="section-head">
               <div>
                 <span className="eyebrow">{t(language, "eyebrowInMemory")}</span>
-                <h2 className="section-title">{t(language, "inMemoryTitle")}</h2>
+                <h2 className="section-title" style={{ marginTop: 12 }}>{t(language, "inMemoryTitle")}</h2>
               </div>
               <button className="btn-ghost" onClick={() => navigate({ page: "memory" })}>{t(language, "viewAllButton")}</button>
             </div>
@@ -5051,7 +5058,7 @@ export default function App() {
             <section className="notification-list-panel" aria-label={t(language, "navNotificationsLabel")}>
               <div className="notification-list-heading">
                 <strong>{t(language, "navNotificationsLabel")}</strong>
-                <button type="button" onClick={() => setNotificationListOpen(false)} aria-label={language === "ur" ? "بند کریں" : "Close"}>×</button>
+                <button type="button" className="popup-close-button" onClick={() => setNotificationListOpen(false)} aria-label={language === "ur" ? "بند کریں" : "Close"}>×</button>
               </div>
               <div className="notification-list-items">
                 {bellNotifications.length ? bellNotifications.map((notification) => (
@@ -5077,16 +5084,24 @@ export default function App() {
           <span />
         </button>
         <nav className={`topnav${mobileNavOpen ? " open" : ""}${isLoggedIn ? " topnav-authed" : ""}`}>
-          {isLoggedIn ? (
-            <button type="button" className="nav-profile-card" onClick={() => { goToMyFamily(); setMobileNavOpen(false); }}>
-              {myProfilePhoto ? (
-                <img className="nav-profile-avatar" src={photoSrc(myProfilePhoto)} alt="" />
+          {isLoggedIn || isMemberLoggedIn ? (
+            <button type="button" className="nav-profile-card" onClick={() => {
+              if (isMemberLoggedIn && memberProfileSession) navigate({ page: "member", memberId: Number(memberProfileSession.member.id) });
+              else goToMyFamily();
+              setMobileNavOpen(false);
+            }}>
+              {navProfilePhoto ? (
+                <img className="nav-profile-avatar" src={photoSrc(navProfilePhoto)} alt="" />
               ) : (
-                <span className="nav-profile-avatar nav-profile-initials">{initialsOf(myProfileName || t(language, isAdmin ? "adminOption" : "editorOption"))}</span>
+                <span className="nav-profile-avatar nav-profile-initials">{initialsOf(navProfileName || (isMemberLoggedIn ? (language === "ur" ? "سجرہ رکن" : "Sajra member") : t(language, isAdmin ? "adminOption" : "editorOption")))}</span>
               )}
               <span className="nav-profile-text">
-                <span className="nav-profile-name">{myProfileName || t(language, isAdmin ? "adminOption" : "editorOption")}</span>
-                <span className="nav-profile-role">{t(language, isAdmin ? "adminOption" : "editorOption")}</span>
+                <span className="nav-profile-name">{navProfileName || (isMemberLoggedIn ? (language === "ur" ? "سجرہ رکن" : "Sajra member") : t(language, isAdmin ? "adminOption" : "editorOption"))}</span>
+                <span className="nav-profile-role">
+                  {isMemberLoggedIn
+                    ? `${language === "ur" ? "سجرہ رکن" : "Sajra member"}${loggedInSajraMember?.uniqueId ? ` · ${loggedInSajraMember.uniqueId}` : ""}`
+                    : t(language, isAdmin ? "adminOption" : "editorOption")}
+                </span>
               </span>
             </button>
           ) : null}
@@ -5380,13 +5395,6 @@ export default function App() {
               <span className="sr-only">{t(language, "bioLabel")}</span>
               <textarea className="textarea" placeholder={t(language, "bioLabel")} value={memberDraft.bio} onChange={(e) => setMemberDraft((current) => current ? { ...current, bio: e.target.value } : current)} />
             </label>
-            <section className="span-12 member-publications-editor">
-              <div className="section-head"><div><h3>{t(language, "publicationsTitle")}</h3></div>
-                <button className="btn-ghost" type="button" disabled={memberDraft.publications.length >= 12} onClick={() => setMemberDraft((current) => current ? { ...current, publications: [...current.publications, { title: "" }] } : current)}>{t(language, "addPublicationButton")}</button>
-              </div>
-              {memberDraft.publications.map((item, index) => <PublicationFields key={index} item={item} language={language} onChange={(next) => setMemberDraft((current) => current ? { ...current, publications: current.publications.map((publication, i) => i === index ? next : publication) } : current)} onRemove={() => setMemberDraft((current) => current ? { ...current, publications: current.publications.filter((_, i) => i !== index) } : current)} onUploadAsset={uploadPublicationAsset} />)}
-            </section>
-
             <div className="span-6">
               <div className="muted" style={{ marginBottom: 10, fontWeight: 700 }}>{t(language, "fatherLabel")}</div>
               {memberDraft.fatherId ? (
@@ -5854,7 +5862,7 @@ export default function App() {
             <button type="button" className="icon-btn" aria-label={t(language, "zoomOutLabel")} onClick={zoomOutLightbox}>−</button>
             <button type="button" className="icon-btn" onClick={() => { setZoomLevel(1); setPanOffset({ x: 0, y: 0 }); }}>{Math.round(zoomLevel * 100)}%</button>
             <button type="button" className="icon-btn" aria-label={t(language, "zoomInLabel")} onClick={zoomInLightbox}>+</button>
-            <button type="button" className="close-btn" aria-label={t(language, "closeLabel")} onClick={closeLightbox}>x</button>
+            <button type="button" className="close-btn popup-close-button" aria-label={t(language, "closeLabel")} onClick={closeLightbox}>×</button>
           </div>
           {state.gallery.length > 1 ? (
             <button type="button" className="lightbox-nav lightbox-nav-prev" aria-label={t(language, "previousLabel")} onClick={(e) => { e.stopPropagation(); goToAdjacentImage(-1); }}>‹</button>

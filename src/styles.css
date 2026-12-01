@@ -2849,7 +2849,7 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 
 /* Books and publications on member profiles and optional profile editors. */
 .member-publications { width: 100%; min-width: 0; margin-top: 22px; }
-.member-publications h2, .member-publications-editor h3, .profile-publications-editor h2 { margin: 0; color: var(--ink); font-size: 1.15rem; }
+.member-publications h2, .member-publications-editor h2, .member-publications-editor h3, .profile-publications-editor h2 { margin: 0; color: var(--ink); font-size: 1.15rem; }
 .member-publications-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; width: 100%; min-width: 0; margin-top: 12px; }
 .member-publication-card { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: start; gap: 16px; min-width: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface-strong); box-shadow: 0 5px 18px rgb(21 37 74 / 5%); }
 .member-publication-cover { display: grid; width: 104px; aspect-ratio: 2 / 3; place-items: center; overflow: hidden; border-radius: 9px; color: var(--accent-strong); background: var(--bg-soft); font-size: 30px; }
@@ -2975,6 +2975,9 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .member-self-photo label { position: relative; overflow: hidden; cursor: pointer; }
 .member-self-photo input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .member-self-gallery-upload { display: grid; gap: 12px; padding: clamp(14px, 2.5vw, 20px); border: 1px solid var(--border); border-top: 3px solid var(--accent); border-radius: 14px; background: var(--surface-strong); }
+.member-self-publications-editor { display: grid; gap: 12px; min-width: 0; padding: clamp(14px, 2.5vw, 20px); border: 1px solid var(--border); border-top: 3px solid var(--accent); border-radius: 14px; background: var(--surface-strong); }
+.member-self-publications-editor > .section-head { margin: 0; }
+.member-self-publications-editor > .publication-fields { margin: 0; background: var(--surface); }
 .member-self-gallery-upload h2 { margin: 0; color: var(--accent-strong); font-size: 1.05rem; }
 .member-self-gallery-upload > label { display: grid; gap: 7px; font-weight: 650; }
 .member-self-gallery-upload input[type="file"] { width: 100%; min-width: 0; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; }
@@ -3003,19 +3006,31 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .quiz-member-results { display: grid; gap: 6px; max-height: 220px; overflow: auto; padding: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-strong); }
 .quiz-member-results .btn-ghost { justify-content: flex-start; text-align: start; }
 .quiz-member-results .btn-ghost.active { border-color: var(--accent); background: color-mix(in oklab, var(--accent-light) 22%, var(--surface-strong)); }
-.member-gallery-trigger { position: relative; flex: 0 0 42px; width: 42px; height: 42px; border-color: var(--border); background: var(--surface-strong); color: var(--accent); cursor: pointer; }
-.member-gallery-trigger:hover { color: var(--accent-strong); border-color: var(--accent); background: color-mix(in oklab, var(--accent-light) 18%, var(--surface-strong)); }
+.member-gallery-trigger { position: relative; flex: 0 0 42px; width: 42px; height: 42px; border-color: var(--border); background: var(--surface-strong); color: var(--text); cursor: pointer; }
+.member-gallery-trigger:hover { color: var(--text); border-color: var(--accent); background: color-mix(in oklab, var(--accent-light) 18%, var(--surface-strong)); }
 .member-gallery-trigger svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.member-gallery-trigger span { position: absolute; top: -5px; right: -5px; min-width: 18px; height: 18px; padding: 0 4px; display: grid; place-items: center; border-radius: 999px; background: var(--accent); color: #fff; font-size: 10px; font-weight: 700; }
-.member-gallery-backdrop { z-index: 80; }
+.member-gallery-label { display: none; }
+.member-gallery-trigger .member-gallery-count { position: absolute; top: -5px; right: -5px; min-width: 18px; height: 18px; padding: 0 4px; display: grid; place-items: center; border-radius: 999px; background: var(--accent); color: #fff; font-size: 10px; font-weight: 700; }
+
+@media (min-width: 861px) {
+  .member-gallery-trigger { display: flex; align-items: center; justify-content: center; width: auto; flex-basis: auto; gap: 8px; padding-inline: 12px; border-radius: 999px; }
+  .member-gallery-label { display: inline; font-size: 0.88rem; font-weight: 600; white-space: nowrap; }
+}
+.member-gallery-backdrop { z-index: 80; background: transparent; backdrop-filter: none; }
 .member-gallery-modal { width: min(820px, 100%); max-height: min(88vh, 900px); }
 .member-gallery-modal .modal-head p { margin: 5px 0 0; color: var(--muted); }
 .member-gallery-upload { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; margin-block: 12px 18px; padding: 14px; background: var(--surface); }
 .member-gallery-upload .btn { min-height: 44px; }
 .member-gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+.member-gallery-tile { position: relative; min-width: 0; }
 .member-gallery-thumb { min-width: 0; padding: 6px; overflow: hidden; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); cursor: zoom-in; text-align: start; }
 .member-gallery-thumb img { display: block; width: 100%; height: 150px; object-fit: cover; border-radius: 8px; }
 .member-gallery-thumb span { display: block; padding: 7px 3px 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.member-gallery-delete { position: absolute; top: 10px; right: 10px; z-index: 2; display: grid; place-items: center; width: 36px; height: 36px; padding: 7px; border: 1px solid rgba(255,255,255,.8); border-radius: 50%; color: #fff; background: #b42332; box-shadow: 0 2px 8px rgba(0,0,0,.28); cursor: pointer; }
+.member-gallery-delete:hover { background: #8f1724; }
+.member-gallery-delete:disabled { opacity: .6; cursor: wait; }
+.member-gallery-delete svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.member-gallery-delete-toolbar { position: static; flex: 0 0 40px; width: 40px; height: 40px; }
 .member-gallery-lightbox { z-index: 100; }
 .member-gallery-lightbox .lightbox-viewport img { max-width: min(88vw, 1200px); max-height: 82vh; user-select: none; will-change: transform; }
 .member-gallery-lightbox .lightbox-nav { z-index: 62; }
@@ -3034,3 +3049,32 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
   .member-gallery-lightbox .lightbox-toolbar .icon-btn { min-width: 34px; height: 34px; padding-inline: 8px; }
   .member-gallery-lightbox .lightbox-nav { width: 36px; height: 44px; }
 }
+
+/* Consistent close controls for popups and image viewers. */
+.popup-close-button {
+  display: grid;
+  flex: 0 0 40px;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  color: var(--text);
+  background: var(--surface-strong);
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 160ms ease, border-color 160ms ease, background 160ms ease;
+}
+.popup-close-button:hover,
+.notification-list-heading > .popup-close-button,
+.sajra-chat-header > .popup-close-button,
+.lightbox-toolbar > .popup-close-button,
+.member-gallery-modal .modal-head > .popup-close-button { color: var(--text); }
+.popup-close-button:hover { border-color: var(--accent); background: color-mix(in oklab, var(--accent-light) 18%, var(--surface-strong)); }
+.notification-list-heading > .popup-close-button,
+.sajra-chat-header > .popup-close-button,
+.lightbox-toolbar > .popup-close-button,
+.member-gallery-modal .modal-head > .popup-close-button { flex: 0 0 40px; width: 40px; height: 40px; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: var(--surface-strong); }

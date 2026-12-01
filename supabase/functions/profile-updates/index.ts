@@ -135,7 +135,7 @@ Deno.serve(async (req) => {
       session_expires_at: new Date(Date.now() + 30 * 60 * 1000).toISOString(), updated_at: new Date().toISOString()
     }).eq("member_id", member.id);
     if (sessionError) return fail("Could not start your member session.", 500);
-    return respond({ sessionToken, setupRequired: isSetupCode, member: { id: member.id, uniqueId: member.uniqueId, name: member.name, nameUr: member.nameUr ?? "", fatherId: member.fatherId ?? null, photo: member.photo ?? "", bio: member.bio ?? "", contact: member.contact ?? "", email: member.email ?? "", profession: member.profession ?? "" } });
+    return respond({ sessionToken, setupRequired: isSetupCode, member: { id: member.id, uniqueId: member.uniqueId, name: member.name, nameUr: member.nameUr ?? "", fatherId: member.fatherId ?? null, photo: member.photo ?? "", bio: member.bio ?? "", contact: member.contact ?? "", email: member.email ?? "", profession: member.profession ?? "", publications: Array.isArray(member.publications) ? member.publications : [] } });
   }
 
   if (action === "member_set_password") {
@@ -168,10 +168,22 @@ Deno.serve(async (req) => {
     }
     const email = cleanText(body.email, 200);
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail("Enter a valid email address.");
+    const publications = Array.isArray(body.publications) ? body.publications.slice(0, 12).map((entry) => {
+      const item = entry && typeof entry === "object" ? entry as Record<string, unknown> : {};
+      return {
+        title: cleanText(item.title, 180) ?? "",
+        publisher: cleanText(item.publisher, 120),
+        year: cleanText(item.year, 12),
+        url: cleanText(item.url, 500),
+        coverUrl: cleanText(item.coverUrl, 1_500_000),
+        fileUrl: cleanText(item.fileUrl, 1_500_000),
+        fileName: cleanText(item.fileName, 255)
+      };
+    }).filter((item) => item.title) : [];
     const payload = {
       name: cleanText(body.name, 160), nameUr: cleanText(body.nameUr, 160), fatherId: fatherId == null ? "" : String(fatherId),
       email, photo, bio: cleanText(body.bio, 5000), contact: cleanText(body.contact, 200),
-      profession: cleanText(body.profession, 100)
+      profession: cleanText(body.profession, 100), publications
     };
     if (!payload.name) return fail("Enter your name.");
     const bytes = crypto.getRandomValues(new Uint8Array(32));

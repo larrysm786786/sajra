@@ -1,7 +1,7 @@
 import { createClient, type AuthChangeEvent, type Session, type SupabaseClient } from "@supabase/supabase-js";
 import { Capacitor } from "@capacitor/core";
 import { createEmptyState, importJson } from "./lib";
-import type { AppState, MemberUpdateRequest, Role } from "./types";
+import type { AppState, BookPublication, MemberUpdateRequest, Role } from "./types";
 
 const TABLE = "sajra_state";
 const ROW_ID = "main";
@@ -181,7 +181,7 @@ export async function setMemberProfilePassword(sessionToken: string, password: s
 
 export async function submitMemberSelfProfile(payload: {
   sessionToken: string; name: string; nameUr: string; fatherId: number | null; email: string;
-  photo: string; bio: string; contact: string; profession: string;
+  photo: string; bio: string; contact: string; profession: string; publications: BookPublication[];
 }): Promise<MemberUpdateRequest> {
   const result = await invokeMemberProfile({ action: "member_submit_update", ...payload });
   if (!result.request || typeof result.request !== "object") throw new Error("Could not submit the profile for review.");
