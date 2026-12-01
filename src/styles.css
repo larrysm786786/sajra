@@ -2956,6 +2956,24 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .committee-card > .committee-description { margin: 0; color: var(--muted); line-height: 1.6; }
 .committee-card > .committee-summary { display: flex; align-items: baseline; gap: 5px; margin: 2px 0 0; color: var(--muted); text-transform: capitalize; }
 .committee-card > .committee-summary strong { color: var(--ink); font-size: 1.12rem; }
+.competition-card { gap: 10px; padding: clamp(16px, 2.2vw, 24px); border: 1px solid var(--border); border-top: 4px solid color-mix(in oklab, var(--accent) 72%, white); border-radius: 18px; background: var(--surface-strong); color: var(--text); }
+.competition-card-heading { align-items: flex-start; gap: 12px; min-width: 0; }
+.competition-card-heading > div { min-width: 0; }
+.competition-card-heading h2 { color: var(--ink); font-family: "Playfair Display", Georgia, serif; font-size: clamp(1.3rem, 2.5vw, 1.75rem); font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.competition-card-heading p { margin: 6px 0 0; color: var(--muted); font-size: 0.98rem; line-height: 1.6; overflow-wrap: anywhere; }
+.competition-card > .competition-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0; color: var(--muted); font-size: 0.94rem; text-transform: capitalize; }
+.competition-card > .competition-summary strong { color: var(--ink); font-size: 1.08rem; }
+.competition-card > .competition-summary span + span::before { content: "·"; margin-inline-end: 10px; color: var(--accent); }
+.competition-card > .competition-dates { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; color: var(--muted); font-size: 0.88rem; line-height: 1.5; overflow-wrap: anywhere; }
+.competition-card > .competition-entry-status { margin: 0; }
+.competition-card .quiz-participant-picker { display: grid; gap: 12px; min-width: 0; }
+.competition-card .quiz-participant-picker > p { margin: 0; }
+.competition-card .quiz-participant-picker label { min-width: 0; }
+.competition-card .quiz-participant-picker input { max-width: 100%; }
+.competition-card .quiz-questions { margin-top: 2px; }
+[data-theme="dark"] .competition-card { background: var(--surface-strong); color: var(--text); }
+[data-theme="dark"] .competition-card-heading h2,
+[data-theme="dark"] .competition-card > .competition-summary strong { color: var(--ink); }
 .committee-delete-button { justify-self: start; display: inline-flex; align-items: center; gap: 8px; min-height: 42px; padding: 9px 14px; border-color: color-mix(in oklab, var(--danger) 34%, var(--border)); border-radius: 999px; color: var(--danger); }
 .committee-delete-button:disabled { opacity: .65; cursor: wait; }
 .feature-photo { display: block; width: min(100%, 520px); max-height: 420px; object-fit: contain; border-radius: 14px; }
@@ -3074,6 +3092,12 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
   .feature-card select { min-width: 0; }
   .committee-card { gap: 10px; padding: 16px; }
   .committee-card > h2 { font-size: 1.3rem; }
+  .competition-card { gap: 9px; padding: 16px; }
+  .competition-card-heading h2 { font-size: 1.3rem; }
+  .competition-card-heading p { margin-top: 5px; font-size: 0.94rem; }
+  .competition-card > .competition-summary { gap: 3px 8px; font-size: 0.9rem; }
+  .competition-card > .competition-summary strong { font-size: 1rem; }
+  .competition-card > .competition-dates { display: grid; gap: 3px; font-size: 0.84rem; }
   .committee-delete-button { justify-self: stretch; justify-content: center; }
   .feature-intro { font-size: 0.94rem; }
   .member-gallery-backdrop { padding: 10px; }
