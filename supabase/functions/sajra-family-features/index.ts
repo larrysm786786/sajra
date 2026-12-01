@@ -544,6 +544,19 @@ Deno.serve(async (req) => {
     return respond({ ok: true });
   }
 
+  if (action === "delete_committee") {
+    const actor = await staff(); if (actor instanceof Response) return actor;
+    const id = body.committeeId;
+    if (!uuid(id)) return fail("Invalid committee.");
+    const { data: committee, error: lookupError } = await admin.from("savings_committees").select("id,title").eq("id", id).maybeSingle();
+    if (lookupError) return fail("Could not find the committee.", 500);
+    if (!committee) return fail("Committee not found.", 404);
+    const { error } = await admin.from("savings_committees").delete().eq("id", id);
+    if (error) return fail("Could not permanently delete the committee.", 500);
+    await audit(actor, "committee", String(id), "deleted", { title: committee.title, cascadedRecords: ["participants", "contributions", "payouts"] });
+    return respond({ ok: true });
+  }
+
   if (action === "mark_committee_contribution") {
     const actor = await staff(); if (actor instanceof Response) return actor;
     const id = body.committeeId, memberId = Number(body.memberId), cycle = Number(body.cycleNumber), received = body.received === true;

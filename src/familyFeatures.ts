@@ -87,6 +87,7 @@ export async function listCommittees() { return (await invoke("list_committees")
 export async function createCommittee(input: { title: string; description: string; installmentAmount: number; startsOn: string }) {
   return (await invoke("create_committee", input)).committee as SavingsCommittee;
 }
+export async function deleteCommittee(committeeId: string) { await invoke("delete_committee", { committeeId }); }
 export async function joinCommittee(input: { committeeId: string; memberId: number; memberName: string }) { await invoke("join_committee", input); }
 export async function reviewCommitteeMember(input: { committeeId: string; memberId: number; decision: "approved" | "rejected" }) { await invoke("review_committee_member", input); }
 export async function lockCommittee(committeeId: string) { await invoke("lock_committee", { committeeId }); }

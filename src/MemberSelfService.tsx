@@ -113,7 +113,7 @@ export function MemberSelfService({
   const [publications, setPublications] = useState<BookPublication[]>(() => Array.isArray(auth?.member.publications) ? auth.member.publications as BookPublication[] : []);
   const [publicationBusy, setPublicationBusy] = useState(false);
   const [familyPhoto, setFamilyPhoto] = useState<File | null>(null); const [familyPhotoCaption, setFamilyPhotoCaption] = useState(""); const [familyPhotoWasSent, setFamilyPhotoWasSent] = useState(false);
-  const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [sent, setSent] = useState(false); const [showPasswordChange, setShowPasswordChange] = useState(false);
+  const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [sent, setSent] = useState(false);
   const profile = auth?.member ?? null;
   const session = auth?.token ?? "";
 
@@ -147,7 +147,7 @@ export function MemberSelfService({
       if (!session || !profile) throw new Error("Please sign in again.");
       await setMemberProfilePassword(session, password);
       const next = { ...auth!, setupRequired: false };
-      persistSession(next); setSetupRequired(false); setShowPasswordChange(false); setPassword(""); setConfirmPassword("");
+      persistSession(next); setSetupRequired(false); setPassword(""); setConfirmPassword("");
       continueToOwnProfile(profile);
     } catch (cause) { setError(cause instanceof Error ? cause.message : c.generic); }
     finally { setBusy(false); }
@@ -178,43 +178,42 @@ export function MemberSelfService({
     finally { setBusy(false); }
   }
 
-  function logout() {
-    persistSession(null); setPassword(""); setConfirmPassword(""); setSent(false);
-    setShowPasswordChange(false); setSetupRequired(false); setError("");
-  }
-
   return <section className="section profile-update-section member-self-service" dir={language === "ur" ? "rtl" : "ltr"}>
-    <div className="section-head"><div><span className="eyebrow">Apna Sajra</span><h1 className="section-title" style={{ marginTop: 12 }}>{c.title}</h1></div>{session ? <button className="btn-ghost" type="button" onClick={logout}>{c.logout}</button> : null}</div>
+    <div className="section-head"><div><span className="eyebrow">Apna Sajra</span><h1 className="section-title" style={{ marginTop: 12 }}>{c.title}</h1></div></div>
     <p className="section-subtitle">{c.intro}</p>
     {error ? <p className="notice danger" role="alert">{error}</p> : null}
-    {!session ? <div><p className="notice">{c.sharedLoginPrompt}</p><button type="button" className="btn" onClick={onRequestLogin}>{c.signIn}</button></div> : setupRequired || showPasswordChange ? <form className="card member-self-service-form" onSubmit={(event) => void handlePassword(event)}>
+    {!session ? <div><p className="notice">{c.sharedLoginPrompt}</p><button type="button" className="btn" onClick={onRequestLogin}>{c.signIn}</button></div> : setupRequired ? <form className="card member-self-service-form" onSubmit={(event) => void handlePassword(event)}>
       <h2>{setupRequired ? c.setPassword : c.changePassword}</h2><label>{c.newPassword}<input className="field" type="password" autoComplete="new-password" minLength={10} required value={password} onChange={(event) => setPassword(event.target.value)} /></label>
       <label>{c.confirmPassword}<input className="field" type="password" autoComplete="new-password" minLength={10} required value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} /></label>
-      <button className="btn" disabled={busy}>{busy ? "…" : c.savePassword}</button>{!setupRequired ? <button type="button" className="btn-ghost" onClick={() => { setShowPasswordChange(false); setPassword(""); setConfirmPassword(""); }}>{c.back}</button> : null}
-    </form> : sent ? <p className="notice success">{c.sent}{familyPhotoWasSent ? ` ${c.familyPhotoSent}` : ""}</p> : profile ? <form className="card member-self-service-form" onSubmit={(event) => void handleSubmit(event)}>
+      <button className="btn" disabled={busy}>{busy ? "Saving..." : c.savePassword}</button>
+    </form> : sent ? <p className="notice success">{c.sent}{familyPhotoWasSent ? ` ${c.familyPhotoSent}` : ""}</p> : profile ? <div className="member-self-edit-stack"><form className="notice member-self-service-form member-profile-edit-form" onSubmit={(event) => void handleSubmit(event)}>
       <div className="member-self-photo"><img src={photo || "/logo/logo.jpg"} alt="" /><label className="btn-ghost">{c.choosePhoto}<input type="file" accept="image/*" onChange={(event) => void handlePhoto(event)} /></label></div>
-      <label>{c.name}<input className="field" required maxLength={160} value={name} onChange={(event) => setName(event.target.value)} placeholder={c.namePlaceholder} /></label>
-      <label>{c.urduName}<input className="field" maxLength={160} value={nameUr} onChange={(event) => setNameUr(event.target.value)} placeholder={c.urduPlaceholder} /></label>
-      <label>{c.father}
+      <label><span className="sr-only">{c.name}</span><input className="field" required maxLength={160} value={name} onChange={(event) => setName(event.target.value)} placeholder={c.namePlaceholder} /></label>
+      <label><span className="sr-only">{c.urduName}</span><input className="field" maxLength={160} value={nameUr} onChange={(event) => setNameUr(event.target.value)} placeholder={c.urduPlaceholder} /></label>
+      <label><span className="sr-only">{c.father}</span>
         {fatherId ? <div className="member-chip-list"><button type="button" className="member-chip active" onClick={() => setFatherId("")}>{members.find((member) => member.id === Number(fatherId)) ? displayName(members.find((member) => member.id === Number(fatherId))!, language) : c.father} ×</button></div> : null}
         <div className="member-self-father-search"><input className="field" value={fatherQuery} onChange={(event) => setFatherQuery(event.target.value)} placeholder={c.fatherSearch} aria-autocomplete="list" aria-expanded={Boolean(fatherQuery.trim())} />
           {fatherQuery.trim() ? <div className="autocomplete-list" role="listbox">{members.filter((member) => member.gender === "male" && member.id !== Number(profile.id) && `${displayName(member, language)} ${member.uniqueId ?? ""}`.toLowerCase().includes(fatherQuery.trim().toLowerCase())).slice(0, 8).map((member) => <button type="button" role="option" className="autocomplete-item" key={member.id} onClick={() => { setFatherId(String(member.id)); setFatherQuery(""); }}><span>{displayName(member, language)}</span>{member.uniqueId ? <span className="autocomplete-id">{member.uniqueId}</span> : null}</button>)}{!members.some((member) => member.gender === "male" && member.id !== Number(profile.id) && `${displayName(member, language)} ${member.uniqueId ?? ""}`.toLowerCase().includes(fatherQuery.trim().toLowerCase())) ? <span className="autocomplete-empty">No matching father found</span> : null}</div> : null}
         </div>
         {!fatherId ? <small className="muted">{c.noFather}</small> : null}
       </label>
-      <label>{c.email}<input className="field" type="email" maxLength={200} value={email} onChange={(event) => setEmail(event.target.value)} placeholder={c.emailPlaceholder} /></label>
-      <label>{c.phone}<input className="field" type="tel" maxLength={200} value={contact} onChange={(event) => setContact(event.target.value)} placeholder={c.phonePlaceholder} /></label>
-      <label>{c.bio}<textarea className="textarea" maxLength={5000} value={bio} onChange={(event) => setBio(event.target.value)} placeholder={c.bioPlaceholder} /></label>
+      <label><span className="sr-only">{c.email}</span><input className="field" type="email" maxLength={200} value={email} onChange={(event) => setEmail(event.target.value)} placeholder={c.emailPlaceholder} /></label>
+      <label><span className="sr-only">{c.phone}</span><input className="field" type="tel" maxLength={200} value={contact} onChange={(event) => setContact(event.target.value)} placeholder={c.phonePlaceholder} /></label>
+      <label><span className="sr-only">{c.bio}</span><textarea className="field textarea" maxLength={5000} value={bio} onChange={(event) => setBio(event.target.value)} placeholder={c.bioPlaceholder} /></label>
       <section className="member-self-gallery-upload">
         <h2>{c.familyPhoto}</h2>
-        <label>{c.familyPhoto}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setFamilyPhoto(event.target.files?.[0] ?? null)} /></label>
-        <label>{c.familyPhotoCaption}<input className="field" maxLength={300} value={familyPhotoCaption} onChange={(event) => setFamilyPhotoCaption(event.target.value)} /></label>
+        <label><span className="sr-only">{c.familyPhoto}</span><input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setFamilyPhoto(event.target.files?.[0] ?? null)} /></label>
+        <label><span className="sr-only">{c.familyPhotoCaption}</span><input className="field" maxLength={300} value={familyPhotoCaption} onChange={(event) => setFamilyPhotoCaption(event.target.value)} placeholder={c.familyPhotoCaption} /></label>
         {familyPhoto ? <p className="muted">{familyPhoto.name}</p> : null}
         {familyPhotoWasSent ? <p className="notice success">{c.familyPhotoSent}</p> : null}
       </section>
       <SelfPublicationEditor publications={publications} onChange={setPublications} language={language} onBusyChange={setPublicationBusy} />
       <button className="btn" disabled={busy || publicationBusy}>{busy || publicationBusy ? "…" : c.submit}</button>
-    </form> : null}
-    {session && !setupRequired && !showPasswordChange && !sent ? <button type="button" className="btn-ghost member-password-change-trigger" onClick={() => { setShowPasswordChange(true); setError(""); }}>{c.changePassword}</button> : null}
+    </form><form className="notice member-self-service-form member-password-change-panel" onSubmit={(event) => void handlePassword(event)}>
+      <h2>{c.changePassword}</h2>
+      <label>{c.newPassword}<input className="field" type="password" autoComplete="new-password" minLength={10} required value={password} onChange={(event) => setPassword(event.target.value)} /></label>
+      <label>{c.confirmPassword}<input className="field" type="password" autoComplete="new-password" minLength={10} required value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} /></label>
+      <div className="actions-row"><button className="btn" disabled={busy}>{busy ? "Saving..." : c.savePassword}</button></div>
+    </form></div> : null}
   </section>;
 }
