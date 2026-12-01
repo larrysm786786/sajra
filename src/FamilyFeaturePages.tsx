@@ -94,7 +94,7 @@ export function MemberGalleryReview({language}:{language:"en"|"ur"}){
 }
 function membersLabel(id:number){return `Member #${id}`;}
 
-function CompetitionCard({item,isStaff,canManage,members,memberId,memberToken,activeQuiz,setActiveQuiz,answers,setAnswers,run,refresh,c,flow}:{item:Competition;isStaff:boolean;canManage:boolean;members:Member[];memberId?:number;memberToken?:string;activeQuiz:{competitionId:string;entryId:string;questions:PublicQuizQuestion[];durationSeconds:number}|null;setActiveQuiz:(v:{competitionId:string;entryId:string;questions:PublicQuizQuestion[];durationSeconds:number}|null)=>void;answers:Record<string,number>;setAnswers:(v:Record<string,number>)=>void;run:(fn:()=>Promise<unknown>,success?:string)=>Promise<void>;refresh:()=>Promise<void>;c:typeof copy.en;flow:QuizFlowCopy}) {
+function CompetitionCard({item,isStaff,canManage,members,memberId,memberToken,activeQuiz,setActiveQuiz,answers,setAnswers,run,refresh,c,flow}:{item:Competition;isStaff:boolean;canManage:boolean;members:Member[];memberId?:number;memberToken?:string;activeQuiz:{competitionId:string;entryId:string;questions:PublicQuizQuestion[];durationSeconds:number}|null;setActiveQuiz:(v:{competitionId:string;entryId:string;questions:PublicQuizQuestion[];durationSeconds:number}|null)=>void;answers:Record<string,number>;setAnswers:(v:Record<string,number>)=>void;run:(fn:()=>Promise<unknown>,success?:string)=>Promise<boolean>;refresh:()=>Promise<void>;c:typeof copy.en;flow:QuizFlowCopy}) {
   const [entries,setEntries]=useState<{id:string;memberName:string;participantFatherName?:string|null;score:number|null;participantContact?:string|null}[]>([]);
   const [guestName,setGuestName]=useState("");
   const [guestFatherName,setGuestFatherName]=useState("");
