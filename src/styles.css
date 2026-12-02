@@ -2684,6 +2684,79 @@ html[lang="ur"] .select {
 .sajra-chat-profile-card small { color: var(--muted); font-size: 12px; }
 .sajra-chat-profile-card:hover { border-color: #71d0f6; }
 .sajra-chat-source { margin-top: 8px; color: var(--muted); font-size: 11px; }
+
+/* Native APK bottom navigation. The native-app class is only added by Capacitor, so browser
+   layouts continue using their existing header and hamburger navigation. */
+.native-bottom-bar { display: none; }
+@media (max-width: 720px) {
+  .native-app-shell { padding-bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
+  .native-bottom-bar {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 60;
+    display: flex;
+    align-items: stretch;
+    justify-content: space-around;
+    gap: 0;
+    min-height: 64px;
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid rgba(255, 255, 255, .18);
+    background: #2e5185;
+    box-shadow: 0 -4px 18px rgba(18, 39, 70, .16);
+  }
+  .native-bottom-item {
+    position: relative;
+    display: flex;
+    min-width: 0;
+    flex: 1 1 20%;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 3px 1px;
+    border: 0;
+    border-radius: 10px;
+    color: rgba(255, 255, 255, .78);
+    background: transparent;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+  .native-bottom-item svg { display: block; width: 20px; height: 20px; flex: 0 0 auto; }
+  .native-bottom-item.active { color: #fff; background: rgba(113, 208, 246, .18); }
+  .native-bottom-item.active svg { color: #a9e8ff; }
+  .native-bottom-icon-wrap { position: relative; display: grid; place-items: center; }
+  .native-bottom-badge {
+    position: absolute;
+    top: -7px;
+    right: -10px;
+    display: grid;
+    min-width: 16px;
+    height: 16px;
+    place-items: center;
+    padding: 0 4px;
+    border: 1px solid #2e5185;
+    border-radius: 99px;
+    color: #fff;
+    background: #d92d45;
+    font-size: 9px;
+    font-weight: 800;
+  }
+  .native-notification-list-panel {
+    position: fixed;
+    top: auto;
+    right: 10px;
+    bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+    left: 10px;
+    z-index: 62;
+    width: auto;
+    max-height: min(60dvh, 520px);
+  }
+  .native-notification-list-panel .notification-list-items { max-height: calc(min(60dvh, 520px) - 57px); }
+  .native-app-shell .sajra-chat-widget { bottom: calc(78px + env(safe-area-inset-bottom, 0px)); }
+  .native-app-shell .sajra-chat-panel { bottom: 66px; }
+}
 .sajra-chat-feedback { display: flex; align-items: center; gap: 7px; margin-top: 5px; color: var(--muted); font-size: 11px; }
 .sajra-chat-feedback button { padding: 3px 7px; border: 1px solid var(--border); border-radius: 7px; color: var(--text); background: var(--bg-soft); font-size: 11px; }
 .sajra-chat-feedback button[aria-pressed="true"] { border-color: #2e5185; color: #2e5185; }

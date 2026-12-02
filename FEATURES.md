@@ -2,7 +2,7 @@
 
 Yeh inventory current workspace ke source code aur recent Git history ko dekh kar banayi gayi hai. Iska maqsad future changes se pehle current product ka scope yaad rakhna hai, taaki purane version ke hisaab se kaam na ho.
 
-**Source checked:** `main` at `0787cea` (20 Nov 2026). Yeh code inventory hai; har feature ka live production behavior alag se end-to-end test nahi kiya gaya.
+**Source checked:** `main` at `79208c1` (2 Dec 2026). Yeh code inventory hai; har feature ka live production behavior alag se end-to-end test nahi kiya gaya.
 
 ## Family archive
 
@@ -21,6 +21,7 @@ Yeh inventory current workspace ke source code aur recent Git history ko dekh ka
 - Public profile correction suggestions and secure self-profile update links. Submitted profile changes wait for review before being applied.
 - Donations for five configurable causes: sick member, masjid, madarsa, iftari and sehri. Visitors can submit a claimed payment using configured UPI/QR details; an admin/editor confirms it. Sajra records donations and does not process or independently verify UPI payments.
 - Live-stream page for the current family stream.
+- Prize quiz: after an admin/editor selects the winner, Sajra posts a winner announcement for all visitors and sends it through the existing family-announcement push channel (for app users subscribed to announcements).
 - Homepage banner to download the Android app.
 
 ## Chat, language and presentation

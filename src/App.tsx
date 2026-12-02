@@ -588,6 +588,18 @@ function CalendarIcon() {
   </svg>;
 }
 
+function HomeNavIcon() {
+  return <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-6v-7h-4v7H4a1 1 0 0 1-1-1V10Z" /></svg>;
+}
+
+function SearchNavIcon() {
+  return <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 4.5 4.5" /></svg>;
+}
+
+function SettingsNavIcon() {
+  return <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z" /><path d="m19.4 15 .1.1 1.1.9-1.2 2.1-1.4-.5a8 8 0 0 1-1.5.9l-.3 1.5h-2.4l-.3-1.5a8 8 0 0 1-1.5-.9l-1.4.5-1.2-2.1 1.1-.9a7 7 0 0 1 0-1.8l-1.1-.9 1.2-2.1 1.4.5a8 8 0 0 1 1.5-.9l.3-1.5h2.4l.3 1.5a8 8 0 0 1 1.5.9l1.4-.5 1.2 2.1-1.1.9a7 7 0 0 1 0 1.8Z" transform="translate(-1 -1)" /></svg>;
+}
+
 function AdminIcon({ section }: { section: AdminSection }) {
   return (
     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -841,6 +853,7 @@ export default function App() {
   const [memberAccessBatch, setMemberAccessBatch] = useState<{ uniqueId: string; setupCode: string; name: string }[] | null>(null);
   const [homeSearchQuery, setHomeSearchQuery] = useState("");
   const [homeSearchOpen, setHomeSearchOpen] = useState(false);
+  const homeSearchInputRef = useRef<HTMLInputElement | null>(null);
   const [relativeAId, setRelativeAId] = useState("");
   const [relativeBId, setRelativeBId] = useState("");
   const [relativeASearch, setRelativeASearch] = useState("");
@@ -1040,7 +1053,7 @@ export default function App() {
   const canReviewMemberGallery = editorPermission("reviewMemberGallery", isAdmin);
   function broadcastFamilyFeature(message: string) {
     setState((current) => ({ ...current, announcements: [{ id: nextId(current.announcements), message, authorName: supabaseSession?.user.email ?? "Sajra team", fromAdmin: isAdmin, createdAt: new Date().toISOString() }, ...current.announcements] }));
-    void sendAnnouncementNotification(message);
+    void sendAnnouncementNotification(message).catch((error) => console.warn("Sajra saved the family announcement, but could not send its phone push notification.", error));
   }
   useEffect(() => {
     if (!canReviewMemberGallery) { setPendingMemberPhotoCount(0); return; }
@@ -4715,7 +4728,7 @@ export default function App() {
           {suggestionSent ? <p className="hint">{t(language, "suggestionSentMessage")}</p> : null}
           {myFamilyHint ? <p className="hint">{myFamilyHint}</p> : null}
           <div className="hero-search" style={{ position: "relative" }}>
-            <input className="field" placeholder={t(language, "searchMembersPlaceholder")} value={homeSearchQuery} onChange={(e) => setHomeSearchQuery(e.target.value)} onFocus={() => setHomeSearchOpen(true)} onBlur={() => setHomeSearchOpen(false)} />
+            <input ref={homeSearchInputRef} className="field" placeholder={t(language, "searchMembersPlaceholder")} value={homeSearchQuery} onChange={(e) => setHomeSearchQuery(e.target.value)} onFocus={() => setHomeSearchOpen(true)} onBlur={() => setHomeSearchOpen(false)} />
             {homeSearchOpen && homeSearchQuery.trim() ? (
               <div className="autocomplete-list">
                 {state.members.filter((member) => fullLabel(member, language).toLowerCase().includes(homeSearchQuery.trim().toLowerCase())).slice(0, 8).map((member) => (
@@ -4995,6 +5008,36 @@ export default function App() {
     notification.onClick();
   }
 
+  function renderNotificationList(nativeFooter = false) {
+    if (!notificationListOpen) return null;
+    return <>
+      <button className="notification-list-dismiss" type="button" aria-label="Close notifications" onClick={() => setNotificationListOpen(false)} />
+      <section className={`notification-list-panel${nativeFooter ? " native-notification-list-panel" : ""}`} aria-label={t(language, "navNotificationsLabel")}>
+        <div className="notification-list-heading">
+          <strong>{t(language, "navNotificationsLabel")}</strong>
+          <button type="button" className="popup-close-button" onClick={() => setNotificationListOpen(false)} aria-label="Close">×</button>
+        </div>
+        <div className="notification-list-items">
+          {bellNotifications.length ? bellNotifications.map((notification) => (
+            <button className="notification-list-item" key={notification.id} type="button" onClick={() => openBellNotification(notification)}>
+              <strong>{notification.title}</strong>
+              <span>{notification.message}</span>
+              {notification.createdAt ? <small>{formatDate(notification.createdAt, language)}</small> : null}
+            </button>
+          )) : <p className="notification-list-empty">No notifications right now.</p>}
+        </div>
+      </section>
+    </>;
+  }
+
+  function focusHomeSearch() {
+    setNotificationListOpen(false);
+    setMobileNavOpen(false);
+    navigate({ page: "home" });
+    setHomeSearchOpen(true);
+    window.setTimeout(() => homeSearchInputRef.current?.focus(), 80);
+  }
+
   const calendarMonthStart = new Date(hijriCalendarDate.getFullYear(), hijriCalendarDate.getMonth(), 1);
   const calendarMonthDays = new Date(calendarMonthStart.getFullYear(), calendarMonthStart.getMonth() + 1, 0).getDate();
   const calendarDays = Array.from({ length: calendarMonthDays }, (_, index) => new Date(calendarMonthStart.getFullYear(), calendarMonthStart.getMonth(), index + 1));
@@ -5020,7 +5063,7 @@ export default function App() {
   });
 
   return (
-    <div className="app-shell" onTouchStart={handlePullTouchStart} onTouchMove={handlePullTouchMove} onTouchEnd={handlePullTouchEnd}>
+    <div className={`app-shell${isNativeApp ? " native-app-shell" : ""}`} onTouchStart={handlePullTouchStart} onTouchMove={handlePullTouchMove} onTouchEnd={handlePullTouchEnd}>
       {pullStatus !== "idle" || pullDistance > 0 ? (
         <div
           className={`pull-refresh-indicator${pullStatus !== "idle" ? ` ${pullStatus}` : ""}`}
@@ -5041,7 +5084,7 @@ export default function App() {
           <EyeIcon />
           {formatNumber(state.visitorCount ?? 0, language)}
         </span>
-        <div className="notification-bell-wrap">
+        {!isNativeApp ? <div className="notification-bell-wrap">
           <button
             type="button"
             className="notification-bell-btn"
@@ -5071,7 +5114,7 @@ export default function App() {
               </div>
             </section>
           </> : null}
-        </div>
+        </div> : null}
         <button
           type="button"
           className={`hamburger-btn${mobileNavOpen ? " open" : ""}`}
@@ -5234,6 +5277,24 @@ export default function App() {
       {mobileNavOpen ? <div className="nav-backdrop" onClick={() => setMobileNavOpen(false)} /> : null}
 
       {content}
+      {isNativeApp ? <nav className="native-bottom-bar" aria-label={language === "ur" ? "ایپ نیویگیشن" : "App navigation"}>
+        <button type="button" className={`native-bottom-item${route.page === "home" ? " active" : ""}`} aria-label={language === "ur" ? "ہوم" : "Home"} title={language === "ur" ? "ہوم" : "Home"} onClick={() => navigate({ page: "home" })}>
+          <HomeNavIcon />
+        </button>
+        <button type="button" className={`native-bottom-item${route.page === "calendar" ? " active" : ""}`} aria-label={language === "ur" ? "کیلنڈر" : "Calendar"} title={language === "ur" ? "کیلنڈر" : "Calendar"} onClick={() => navigate({ page: "calendar" })}>
+          <CalendarIcon />
+        </button>
+        <button type="button" className="native-bottom-item" aria-label={language === "ur" ? "تلاش" : "Search"} title={language === "ur" ? "تلاش" : "Search"} onClick={focusHomeSearch}>
+          <SearchNavIcon />
+        </button>
+        <button type="button" className={`native-bottom-item${notificationListOpen ? " active" : ""}`} aria-label={language === "ur" ? "اطلاعات" : "Alerts"} title={language === "ur" ? "اطلاعات" : "Alerts"} aria-expanded={notificationListOpen} onClick={openBellNotifications}>
+          <span className="native-bottom-icon-wrap"><BellIcon />{notificationBellBadgeCount > 0 ? <span className="native-bottom-badge">{notificationBellBadgeCount > 99 ? "99+" : formatNumber(notificationBellBadgeCount, language)}</span> : null}</span>
+        </button>
+        <button type="button" className={`native-bottom-item${route.page === "settings" ? " active" : ""}`} aria-label={language === "ur" ? "ترتیبات" : "Settings"} title={language === "ur" ? "ترتیبات" : "Settings"} onClick={() => navigate({ page: "settings" })}>
+          <SettingsNavIcon />
+        </button>
+        {renderNotificationList(true)}
+      </nav> : null}
       {/* Hidden (not unmounted) while the hamburger panel is open, so an in-progress chat isn't
           lost - the panel's own z-index sits below this widget's, which would otherwise let the
           floating launcher button cover whatever sits at the bottom of the open panel. */}
