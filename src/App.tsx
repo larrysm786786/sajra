@@ -110,7 +110,7 @@ import SajraChat from "./SajraChat";
 import AppUpdaterCard, { appBiometric, appNotifications, appPrint, BIOMETRIC_LOCK_STORAGE_KEY, checkForAppUpdate } from "./AppUpdater";
 import { BranchPage } from "./FamilyTools";
 import { FamilyFeaturePages, MemberGallery, MemberGalleryReview } from "./FamilyFeaturePages";
-import { MemberSelfService, MEMBER_PROFILE_SESSION_KEY, readMemberProfileSession } from "./MemberSelfService";
+import { MemberPasswordSettings, MemberSelfService, MEMBER_PROFILE_SESSION_KEY, readMemberProfileSession } from "./MemberSelfService";
 import type { MemberProfileSession } from "./MemberSelfService";
 import { countPendingMemberPhotos, deleteMemberGallery } from "./familyFeatures";
 import type { StringKey } from "./i18n";
@@ -4270,6 +4270,7 @@ export default function App() {
           <p className="section-subtitle" style={{ marginTop: 12 }}>{Capacitor.isNativePlatform() ? t(language, "settingsSubtitle") : t(language, "changePasswordSubtitle")}</p>
           {Capacitor.isNativePlatform() ? <AppUpdaterCard language={language} isAdmin={isAdmin} canUseBiometric={isLoggedIn && (isAdmin || userRole === "editor")} canReceiveAdminAlerts={isLoggedIn && (isAdmin || userRole === "editor" || userRole === "contributor")} /> : null}
           {isLoggedIn ? renderAccountSecuritySettings() : null}
+          {isMemberLoggedIn && memberProfileSession ? <MemberPasswordSettings language={language} session={memberProfileSession} onSessionChange={setMemberProfileSession} /> : null}
         </section>
       );
     }
@@ -5008,28 +5009,6 @@ export default function App() {
     notification.onClick();
   }
 
-  function renderNotificationList(nativeFooter = false) {
-    if (!notificationListOpen) return null;
-    return <>
-      <button className="notification-list-dismiss" type="button" aria-label="Close notifications" onClick={() => setNotificationListOpen(false)} />
-      <section className={`notification-list-panel${nativeFooter ? " native-notification-list-panel" : ""}`} aria-label={t(language, "navNotificationsLabel")}>
-        <div className="notification-list-heading">
-          <strong>{t(language, "navNotificationsLabel")}</strong>
-          <button type="button" className="popup-close-button" onClick={() => setNotificationListOpen(false)} aria-label="Close">×</button>
-        </div>
-        <div className="notification-list-items">
-          {bellNotifications.length ? bellNotifications.map((notification) => (
-            <button className="notification-list-item" key={notification.id} type="button" onClick={() => openBellNotification(notification)}>
-              <strong>{notification.title}</strong>
-              <span>{notification.message}</span>
-              {notification.createdAt ? <small>{formatDate(notification.createdAt, language)}</small> : null}
-            </button>
-          )) : <p className="notification-list-empty">No notifications right now.</p>}
-        </div>
-      </section>
-    </>;
-  }
-
   function focusHomeSearch() {
     setNotificationListOpen(false);
     setMobileNavOpen(false);
@@ -5222,7 +5201,7 @@ export default function App() {
             <NavLink active={route.page === "live"} badge={unseenLiveStreamCount} language={language} onClick={() => navigate({ page: "live" })}>{canAddLiveStreaming ? t(language, "addLiveStreamingLabel") : t(language, "navLiveLabel")}</NavLink>
             <NavLink active={route.page === "guide"} onClick={() => navigate({ page: "guide" })}>{NAV_LABELS[language].guide}</NavLink>
             <NavLink active={route.page === "about"} onClick={() => navigate({ page: "about" })}>{NAV_LABELS[language].about}</NavLink>
-            {isLoggedIn || isNativeApp ? <NavLink active={route.page === "settings"} badge={isNativeApp && appUpdateAvailable ? 1 : 0} language={language} onClick={() => navigate({ page: "settings" })}>{t(language, "navSettingsLabel")}</NavLink> : null}
+            {isLoggedIn || isNativeApp || isMemberLoggedIn ? <NavLink active={route.page === "settings"} badge={isNativeApp && appUpdateAvailable ? 1 : 0} language={language} onClick={() => navigate({ page: "settings" })}>{t(language, "navSettingsLabel")}</NavLink> : null}
           </div>
           <div className="topnav-actions-mobile">
             <button
@@ -5281,19 +5260,18 @@ export default function App() {
         <button type="button" className={`native-bottom-item${route.page === "home" ? " active" : ""}`} aria-label={language === "ur" ? "ہوم" : "Home"} title={language === "ur" ? "ہوم" : "Home"} onClick={() => navigate({ page: "home" })}>
           <HomeNavIcon />
         </button>
-        <button type="button" className={`native-bottom-item${route.page === "calendar" ? " active" : ""}`} aria-label={language === "ur" ? "کیلنڈر" : "Calendar"} title={language === "ur" ? "کیلنڈر" : "Calendar"} onClick={() => navigate({ page: "calendar" })}>
+        <button type="button" className={`native-bottom-item${hijriCalendarOpen ? " active" : ""}`} aria-label={language === "ur" ? "کیلنڈر" : "Calendar"} title={language === "ur" ? "کیلنڈر" : "Calendar"} onClick={() => { setHijriCalendarDate(new Date()); setHijriCalendarOpen(true); }}>
           <CalendarIcon />
         </button>
         <button type="button" className="native-bottom-item" aria-label={language === "ur" ? "تلاش" : "Search"} title={language === "ur" ? "تلاش" : "Search"} onClick={focusHomeSearch}>
           <SearchNavIcon />
         </button>
-        <button type="button" className={`native-bottom-item${notificationListOpen ? " active" : ""}`} aria-label={language === "ur" ? "اطلاعات" : "Alerts"} title={language === "ur" ? "اطلاعات" : "Alerts"} aria-expanded={notificationListOpen} onClick={openBellNotifications}>
+        <button type="button" className={`native-bottom-item${route.page === "calendar" ? " active" : ""}`} aria-label={language === "ur" ? "اطلاعات" : "Alerts"} title={language === "ur" ? "اطلاعات" : "Alerts"} onClick={() => { setNotificationListOpen(false); navigate({ page: "calendar" }); }}>
           <span className="native-bottom-icon-wrap"><BellIcon />{notificationBellBadgeCount > 0 ? <span className="native-bottom-badge">{notificationBellBadgeCount > 99 ? "99+" : formatNumber(notificationBellBadgeCount, language)}</span> : null}</span>
         </button>
         <button type="button" className={`native-bottom-item${route.page === "settings" ? " active" : ""}`} aria-label={language === "ur" ? "ترتیبات" : "Settings"} title={language === "ur" ? "ترتیبات" : "Settings"} onClick={() => navigate({ page: "settings" })}>
           <SettingsNavIcon />
         </button>
-        {renderNotificationList(true)}
       </nav> : null}
       {/* Hidden (not unmounted) while the hamburger panel is open, so an in-progress chat isn't
           lost - the panel's own z-index sits below this widget's, which would otherwise let the

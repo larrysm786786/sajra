@@ -22,7 +22,7 @@ const copy = {
     competition:"Add Inami muqabla", quizDescription:"About this quiz", prize:"Prize", start:"Quiz opens", end:"Quiz closes", duration:"Time allowed (minutes)",
     questions:"Quiz questions (one per line: question | option 1 | option 2 | correct option number)",
     questionsHelp:"Add at least 3 questions. Use 1 for the first correct option, 2 for the second, and so on.", minimumQuestions:"Please add at least 3 complete questions before publishing.", create:"Publish quiz", enter:"Join quiz", play:"Start quiz", send:"Submit answers", winner:"Select winner", deleteQuiz:"Delete quiz", deleteQuizConfirm:"Delete this quiz and all its entries? This cannot be undone.",
-    searchMembers:"Search Sajra members by name or ID", chooseMember:"Select a member from the results", otherToggle:"I’m not in the Sajra family tree", otherName:"Participant name", otherPlaceholder:"Enter your full name", noMemberMatches:"No matching Sajra members. You can join as a guest.", selectedMember:"Selected Sajra member", guestLabel:"Guest participant", changeParticipant:"Choose a Sajra member instead", quizOpensAt:"Entries open", quizClosed:"The entry period for this quiz has ended.", noQuiz:"No prize quizzes are available right now.",
+    searchMembers:"Search Sajra members by name or ID", chooseMember:"Select a member from the results", otherToggle:"I’m not in the Sajra family tree", otherName:"Participant name", otherPlaceholder:"Enter your full name", noMemberMatches:"No matching Sajra members. You can join as a guest.", selectedMember:"Selected Sajra member", guestLabel:"Guest participant", changeParticipant:"Choose a Sajra member instead", quizOpensAt:"Entries open", quizClosed:"The entry period for this quiz has ended.", startsIn:"Quiz opens in", closesIn:"Quiz closes in", quizLiveNow:"Quiz is open now", noQuiz:"No prize quizzes are available right now.",
     committee:"Create a family savings committee", amount:"Monthly contribution per person (₹)", starts:"First monthly cycle", description:"How this committee will work", createCommittee:"Open committee for requests", join:"Request to join", lock:"Approve participants and draw the payout order", approve:"Approve", reject:"Reject", cycle:"Monthly payout schedule", contributions:"Mark contribution received", payout:"Mark payout paid", pause:"Pause committee", deleteCommittee:"Delete committee", deleteCommitteeConfirm:"Permanently delete “{title}” and all its participant, contribution, and payout records? This cannot be undone.", deletingCommittee:"Deleting…", committeeDeleted:"Committee permanently deleted.", emptyCommittee:"No family committees are open right now.", members:"Participant", state:"Status", score:"Score", draw:"Payout order", refresh:"Refresh", loading:"Loading…", error:"Action could not be completed."
   },
   ur: {
@@ -34,7 +34,7 @@ const copy = {
     competition:"Add Inami muqabla", quizDescription:"کوئز کا تعارف", prize:"انعام", start:"کوئز شروع ہونے کا وقت", end:"کوئز بند ہونے کا وقت", duration:"کوئز کے لیے وقت (منٹ)",
     questions:"سوالات (ہر سطر: سوال | جواب 1 | جواب 2 | درست جواب کا نمبر)", questionsHelp:"کم از کم 3 مکمل سوالات شامل کریں۔ پہلے درست جواب کے لیے 1، دوسرے کے لیے 2 لکھیں۔", minimumQuestions:"کوئز شائع کرنے سے پہلے کم از کم 3 مکمل سوالات شامل کریں۔", create:"کوئز شائع کریں",
     enter:"کوئز میں شامل ہوں", play:"کوئز شروع کریں", send:"جوابات جمع کریں", winner:"فاتح منتخب کریں", deleteQuiz:"کوئز حذف کریں", deleteQuizConfirm:"کیا یہ کوئز اور اس کے تمام اندراجات حذف کر دیں؟ یہ عمل واپس نہیں ہو سکتا۔",
-    searchMembers:"سجرا کے ارکان کو نام یا آئی ڈی سے تلاش کریں", chooseMember:"نتائج میں سے رکن منتخب کریں", otherToggle:"میں سجرا فیملی ٹری میں شامل نہیں ہوں", otherName:"شرکاء کا نام", otherPlaceholder:"اپنا پورا نام لکھیں", noMemberMatches:"سجرا کا رکن نہیں ملا۔ مہمان کے طور پر شامل ہو سکتے ہیں۔", selectedMember:"منتخب رکن", guestLabel:"مہمان شریک", changeParticipant:"سجرا کا رکن منتخب کریں", quizOpensAt:"شرکت شروع ہوگی", quizClosed:"اس کوئز میں شرکت کا وقت ختم ہو چکا ہے۔", noQuiz:"اس وقت کوئی انعامی کوئز دستیاب نہیں۔",
+    searchMembers:"سجرا کے ارکان کو نام یا آئی ڈی سے تلاش کریں", chooseMember:"نتائج میں سے رکن منتخب کریں", otherToggle:"میں سجرا فیملی ٹری میں شامل نہیں ہوں", otherName:"شرکاء کا نام", otherPlaceholder:"اپنا پورا نام لکھیں", noMemberMatches:"سجرا کا رکن نہیں ملا۔ مہمان کے طور پر شامل ہو سکتے ہیں۔", selectedMember:"منتخب رکن", guestLabel:"مہمان شریک", changeParticipant:"سجرا کا رکن منتخب کریں", quizOpensAt:"شرکت شروع ہوگی", quizClosed:"اس کوئز میں شرکت کا وقت ختم ہو چکا ہے۔", startsIn:"شروع ہونے میں", closesIn:"بند ہونے میں", quizLiveNow:"کوئز ابھی جاری ہے", noQuiz:"اس وقت کوئی انعامی کوئز دستیاب نہیں۔",
     committee:"خاندانی بچت کمیٹی بنائیں", amount:"ہر شریک کی ماہانہ قسط (₹)", starts:"پہلے ماہانہ دور کی تاریخ", description:"کمیٹی کے طریقۂ کار کی تفصیل", createCommittee:"شرکت کی درخواستیں کھولیں", join:"شامل ہونے کی درخواست", lock:"شرکاء منظور کرکے ادائیگی کی ترتیب نکالیں", approve:"منظور کریں", reject:"مسترد کریں", cycle:"ماہانہ ادائیگی کا شیڈول", contributions:"قسط وصول ہونے کی تصدیق کریں", payout:"ادائیگی کی تصدیق کریں", pause:"کمیٹی روکیں", deleteCommittee:"کمیٹی حذف کریں", deleteCommitteeConfirm:"کیا آپ “{title}” اور اس کے تمام شرکاء، قسطوں اور ادائیگیوں کا ریکارڈ مستقل طور پر حذف کرنا چاہتے ہیں؟ یہ واپس نہیں ہو سکے گا۔", deletingCommittee:"حذف ہو رہی ہے…", committeeDeleted:"کمیٹی مستقل طور پر حذف کر دی گئی۔", emptyCommittee:"ابھی کوئی خاندانی کمیٹی کھلی نہیں ہے۔", members:"شریک", state:"حالت", score:"اسکور", draw:"ادائیگی کی ترتیب", refresh:"تازہ کریں", loading:"لوڈ ہو رہا ہے…", error:"یہ عمل مکمل نہیں ہو سکا۔"
   }
 };
@@ -47,6 +47,15 @@ type QuizFlowCopy = { [K in keyof typeof quizFlowCopy.en]: string };
 
 function toLocalInput(date: Date) { const d = new Date(date.getTime() - date.getTimezoneOffset() * 60000); return d.toISOString().slice(0,16); }
 function errMessage(e: unknown) { return e instanceof Error ? e.message : "Action could not be completed."; }
+function formatRemaining(ms: number) {
+  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = Math.floor((totalSeconds % 86400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  const clock = [hours, minutes, seconds].map((value) => String(value).padStart(2, "0")).join(":");
+  return days ? `${days}d ${clock}` : clock;
+}
 function formatMoney(value: unknown) {
   if (value == null || value === "") return "—";
   const amount = Number(value);
@@ -129,7 +138,7 @@ function CompetitionCard({item,isStaff,canManage,busy,members,memberId,memberTok
   const [handoverNote,setHandoverNote]=useState(item.prizeHandoverNote??"");
   const [clock,setClock]=useState(Date.now());
   const authenticatedMember=members.find((member)=>member.id===memberId);
-  useEffect(()=>{if(item.status!=="open")return;const timer=window.setInterval(()=>setClock(Date.now()),15000);return()=>window.clearInterval(timer);},[item.status]);
+  useEffect(()=>{if(item.status!=="open")return;const timer=window.setInterval(()=>setClock(Date.now()),1000);return()=>window.clearInterval(timer);},[item.status]);
   useEffect(()=>{if(isStaff) void listQuizEntries(item.id).then(setEntries).catch(()=>{});},[isStaff,item.id,item.winnerEntryId]);
   useEffect(()=>{setHandoverStatus(item.prizeHandoverStatus??"pending");setHandoverNote(item.prizeHandoverNote??"");},[item.prizeHandoverStatus,item.prizeHandoverNote]);
   const startsAt=Date.parse(item.startsAt), endsAt=Date.parse(item.endsAt);
@@ -141,6 +150,10 @@ function CompetitionCard({item,isStaff,canManage,busy,members,memberId,memberTok
     <div className="feature-card-heading competition-card-heading"><div><h2>{item.title}</h2>{item.description?<p>{item.description}</p>:null}</div>{canManage?<button type="button" className="icon-btn quiz-delete-button" aria-label={c.deleteQuiz} title={c.deleteQuiz} disabled={busy} onClick={()=>{if(window.confirm(c.deleteQuizConfirm))void onDelete(item.id);}}>×</button>:null}</div>
     <p className="competition-summary"><strong>{item.prize}</strong><span>{item.status}</span><span>{item.entries??0} {isStaff?"entries":"participants"}</span></p>
     <p className="tree-sub competition-dates"><span>{c.start}: {new Date(item.startsAt).toLocaleString()}</span><span>{c.end}: {new Date(item.endsAt).toLocaleString()}</span></p>
+    {!isStaff&&item.status==="open"?<div className="competition-countdowns" aria-live="off">
+      <span><strong>{c.startsIn}</strong>{clock<startsAt?formatRemaining(startsAt-clock):clock<=endsAt?c.quizLiveNow:c.quizClosed}</span>
+      <span><strong>{c.closesIn}</strong>{clock<endsAt?formatRemaining(endsAt-clock):c.quizClosed}</span>
+    </div>:null}
     {!isStaff&&item.isWinner?<p className="notice success">{flow.winnerCongrats} <strong>{item.prize}</strong></p>:null}
     {!isStaff&&item.status==="open"&&!entryOpen?<p className="hint competition-entry-status">{clock<startsAt?`${c.quizOpensAt}: ${new Date(item.startsAt).toLocaleString()}`:c.quizClosed}</p>:null}
     {!isStaff&&entryOpen?<div className="quiz-participant-picker">

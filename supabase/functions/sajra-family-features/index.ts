@@ -349,13 +349,15 @@ Deno.serve(async (req) => {
     if (error) return fail("Could not load quiz competitions.", 500);
     const competitions = await Promise.all((data ?? []).map(async (row) => {
       const { count } = await admin.from("quiz_entries").select("id", { count: "exact", head: true }).eq("competition_id", row.id);
-      const winner = isStaff && row.winner_entry_id ? (await admin.from("quiz_entries").select("member_name,participant_father_name,score,participant_contact").eq("id", row.winner_entry_id).maybeSingle()).data : null;
+      // The winner's public name and score power the visitor-facing winners list. Keep the
+      // father's name and contact number staff-only because they are private contact details.
+      const winner = row.winner_entry_id ? (await admin.from("quiz_entries").select("member_name,participant_father_name,score,participant_contact").eq("id", row.winner_entry_id).maybeSingle()).data : null;
       let isWinner = false;
       if (row.winner_entry_id && participantKey) {
         const { data: ownEntry } = await admin.from("quiz_entries").select("id").eq("competition_id", row.id).eq("participant_key", participantKey).maybeSingle();
         isWinner = ownEntry?.id === row.winner_entry_id;
       }
-      return { id: row.id, title: row.title, description: row.description, prize: row.prize, startsAt: row.starts_at, endsAt: row.ends_at, durationSeconds: row.duration_seconds, status: row.status, winnerEntryId: row.winner_entry_id, winnerName: winner?.member_name ?? null, winnerFatherName: winner?.participant_father_name ?? null, winnerScore: winner?.score ?? null, winnerContact: winner?.participant_contact ?? null, isWinner, prizeHandoverStatus: row.prize_handover_status ?? "pending", prizeHandoverNote: row.prize_handover_note ?? null, entries: count ?? 0 };
+      return { id: row.id, title: row.title, description: row.description, prize: row.prize, startsAt: row.starts_at, endsAt: row.ends_at, durationSeconds: row.duration_seconds, status: row.status, winnerEntryId: row.winner_entry_id, winnerName: winner?.member_name ?? null, winnerFatherName: isStaff ? winner?.participant_father_name ?? null : null, winnerScore: winner?.score ?? null, winnerContact: isStaff ? winner?.participant_contact ?? null : null, isWinner, prizeHandoverStatus: row.prize_handover_status ?? "pending", prizeHandoverNote: isStaff ? row.prize_handover_note ?? null : null, entries: count ?? 0 };
     }));
     return respond({ competitions });
   }

@@ -209,11 +209,45 @@ export function MemberSelfService({
       </section>
       <SelfPublicationEditor publications={publications} onChange={setPublications} language={language} onBusyChange={setPublicationBusy} />
       <button className="btn" disabled={busy || publicationBusy}>{busy || publicationBusy ? "…" : c.submit}</button>
-    </form><form className="notice member-self-service-form member-password-change-panel" onSubmit={(event) => void handlePassword(event)}>
-      <h2>{c.changePassword}</h2>
-      <label>{c.newPassword}<input className="field" type="password" autoComplete="new-password" minLength={10} required value={password} onChange={(event) => setPassword(event.target.value)} /></label>
-      <label>{c.confirmPassword}<input className="field" type="password" autoComplete="new-password" minLength={10} required value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} /></label>
-      <div className="actions-row"><button className="btn" disabled={busy}>{busy ? "Saving..." : c.savePassword}</button></div>
     </form></div> : null}
   </section>;
+}
+
+export function MemberPasswordSettings({ language, session, onSessionChange }: {
+  language: Language;
+  session: MemberProfileSession;
+  onSessionChange: (session: MemberProfileSession | null) => void;
+}) {
+  const c = copy[language];
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true); setError(""); setSaved(false);
+    try {
+      if (password !== confirmPassword) throw new Error("Passwords do not match.");
+      await setMemberProfilePassword(session.token, password);
+      const updated = { ...session, setupRequired: false };
+      sessionStorage.setItem(MEMBER_PROFILE_SESSION_KEY, JSON.stringify(updated));
+      onSessionChange(updated);
+      setPassword(""); setConfirmPassword(""); setSaved(true);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : c.generic);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <form className="notice member-self-service-form member-password-change-panel" onSubmit={(event) => void handleSubmit(event)}>
+    <h2>{c.changePassword}</h2>
+    <label>{c.newPassword}<input className="field" type="password" autoComplete="new-password" minLength={10} required value={password} onChange={(event) => setPassword(event.target.value)} /></label>
+    <label>{c.confirmPassword}<input className="field" type="password" autoComplete="new-password" minLength={10} required value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} /></label>
+    {error ? <p className="notice danger" role="alert">{error}</p> : null}
+    {saved ? <p className="notice success">{t(language, "passwordChangedSuccess")}</p> : null}
+    <div className="actions-row"><button className="btn" disabled={busy}>{busy ? "Saving..." : c.savePassword}</button></div>
+  </form>;
 }
