@@ -127,7 +127,9 @@ export interface Announcement {
   id: number;
   message: string;
   authorName?: string | null;
-  /** True when the poster was signed in as admin at the time, shown as an "Admin" badge. */
+  /** Optional destination for feature announcements shown in the Notifications page and bell. */
+  targetPage?: "quiz" | "committees";
+  /** True for staff-created notices, shown with an "Admin" badge. */
   fromAdmin: boolean;
   /** ISO date; the announcement stops showing after this day if set. */
   expiresAt?: string | null;

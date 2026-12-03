@@ -1053,8 +1053,13 @@ export default function App() {
   const canAddMember = editorPermission("addMember", true);
   const canManageFamilyFeatures = editorPermission("manageFamilyFeatures", isAdmin);
   const canReviewMemberGallery = editorPermission("reviewMemberGallery", isAdmin);
-  function broadcastFamilyFeature(message: string) {
-    setState((current) => ({ ...current, announcements: [{ id: nextId(current.announcements), message, authorName: supabaseSession?.user.email ?? "Sajra team", fromAdmin: isAdmin, createdAt: new Date().toISOString() }, ...current.announcements] }));
+  function broadcastFamilyFeature(message: string, targetPage?: "quiz" | "committees") {
+    const current = stateRef.current;
+    const announcement: Announcement = { id: nextId(current.announcements), message, authorName: supabaseSession?.user.email ?? "Sajra team", fromAdmin: true, targetPage, createdAt: new Date().toISOString() };
+    const publishedState: AppState = { ...current, announcements: [announcement, ...current.announcements].slice(0, 200) };
+    stateRef.current = publishedState;
+    setState(publishedState);
+    if (supabaseConfigured) void persistToSupabase(publishedState).catch((error) => console.warn("Sajra saved the family announcement locally, but could not sync it to visitors.", error));
     void sendAnnouncementNotification(message).catch((error) => console.warn("Sajra saved the family announcement, but could not send its phone push notification.", error));
   }
   useEffect(() => {
@@ -3496,20 +3501,17 @@ export default function App() {
           {announcementNotice ? <p className="hint">{announcementNotice}</p> : null}
           {activeAnnouncements.length || familyCalendarEvents.length ? (
             <div className="list">
-              {activeAnnouncements.map((announcement) => (
-                <div key={`announcement-${announcement.id}`} className="card announcement-card">
-                  <div className="announcement-card-body">
-                    {announcement.fromAdmin ? <span className="chip announcement-admin-badge">{t(language, "adminOption")}</span> : null}
-                    <p className="announcement-message">{announcement.message}</p>
-                    <div className="tree-sub">
-                      {formatDate(announcement.createdAt, language)} | {announcement.authorName || t(language, "anonymousSubmitter")}
-                    </div>
-                  </div>
-                  {isAdmin ? (
-                    <IconActionButton icon="delete" className="btn-ghost danger" label={t(language, "deleteButton")} onClick={() => deleteAnnouncement(announcement.id)} />
-                  ) : null}
-                </div>
-              ))}
+              {activeAnnouncements.map((announcement) => {
+                const body = <>
+                  {announcement.fromAdmin ? <span className="chip announcement-admin-badge">{t(language, "adminOption")}</span> : null}
+                  <p className="announcement-message">{announcement.message}</p>
+                  <div className="tree-sub">{formatDate(announcement.createdAt, language)} | {announcement.authorName || t(language, "anonymousSubmitter")}</div>
+                </>;
+                return <div key={`announcement-${announcement.id}`} className={`card announcement-card${announcement.targetPage ? " actionable-notification-card" : ""}`}>
+                  {announcement.targetPage ? <button type="button" className="announcement-card-body announcement-card-link" onClick={() => navigate({ page: announcement.targetPage! })}>{body}</button> : <div className="announcement-card-body">{body}</div>}
+                  {isAdmin ? <IconActionButton icon="delete" className="btn-ghost danger" label={t(language, "deleteButton")} onClick={() => deleteAnnouncement(announcement.id)} /> : null}
+                </div>;
+              })}
               {familyCalendarEvents.map((event) => (
                 <button key={`calendar-${event.id}`} type="button" className="card announcement-card calendar-notification-card" onClick={() => navigate({ page: "member", memberId: event.member.id })}>
                   <div className="announcement-card-body">
@@ -4990,7 +4992,7 @@ export default function App() {
     : [
         ...activeAnnouncements.map((announcement) => ({
           id: `announcement-${announcement.id}`, title: t(language, "navNotificationsLabel"), message: announcement.message,
-          createdAt: announcement.createdAt, onClick: () => navigate({ page: "notifications" })
+          createdAt: announcement.createdAt, onClick: () => navigate({ page: announcement.targetPage ?? "notifications" })
         })),
         ...unseenFamilyEvents.map((event) => ({
           id: `event-${event.id}-${event.date.getFullYear()}`,

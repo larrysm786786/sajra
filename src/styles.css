@@ -2854,6 +2854,10 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .announcement-card { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 16px; }
 .announcement-post-button { color: #ffffff; }
 .announcement-card-body { min-width: 0; flex: 1; }
+.announcement-card-link { display: block; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; text-align: start; font: inherit; cursor: pointer; }
+.announcement-card-link:focus-visible { border-radius: 8px; outline: 2px solid var(--accent); outline-offset: 4px; }
+.actionable-notification-card { transition: border-color 160ms ease, box-shadow 160ms ease; }
+.actionable-notification-card:hover { border-color: color-mix(in oklab, var(--accent) 60%, var(--border)); box-shadow: var(--shadow-sm); }
 .announcement-admin-badge { display: inline-flex; margin-bottom: 6px; padding: 3px 10px; border: 1px solid color-mix(in oklab, var(--accent-strong) 30%, transparent); border-radius: 999px; background: var(--accent-soft); color: var(--accent-strong); font-size: 11px; font-weight: 700; transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease; }
 .announcement-admin-badge:not(.calendar-event-chip):hover { border-color: color-mix(in oklab, var(--accent-strong) 48%, transparent); background: color-mix(in oklab, var(--accent) 24%, var(--surface-strong)); color: var(--accent-strong); }
 .announcement-message { margin: 0 0 6px; color: var(--text); line-height: 1.65; overflow-wrap: anywhere; white-space: pre-wrap; }
@@ -3106,6 +3110,11 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .feature-card-heading h2 { margin: 0; }
 .feature-card-heading p { margin: 6px 0 0; color: var(--muted); }
 .quiz-delete-button { flex: 0 0 auto; color: #b42318; border-color: color-mix(in oklab, #b42318 28%, var(--border)); }
+.quiz-admin-actions { margin-top: 12px; }
+.quiz-cancel-button { min-height: 40px; padding: 9px 14px; border-color: color-mix(in oklab, #b42318 32%, var(--border)); border-radius: 999px; color: #b42318; }
+.quiz-cancel-button:hover:not(:disabled) { border-color: #b42318; background: color-mix(in oklab, #b42318 9%, var(--surface-strong)); color: #9d1c13; }
+.quiz-cancel-button > span { font-size: 1.1em; line-height: 1; }
+.quiz-cancel-button:disabled { opacity: .65; cursor: wait; }
 .member-self-service { max-width: 900px; }
 .member-self-service-form { display: grid; gap: 16px; padding: clamp(16px, 3vw, 28px); }
 .member-self-service-form > label { display: grid; gap: 7px; font-weight: 650; }
