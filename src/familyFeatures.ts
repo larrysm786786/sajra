@@ -5,6 +5,7 @@ export type Competition = { id: string; title: string; description: string | nul
 export type QuizQuestion = { id?: string; prompt: string; choices: string[]; correctIndex: number };
 export type PublicQuizQuestion = { id: string; prompt: string; choices: string[] };
 export type QuizEntry = { id: string; memberId: number | null; memberName: string; participantFatherName?: string | null; score: number | null; submittedAt: string | null; participantContact?: string | null };
+export type QuizWinnerRecord = { id: string; sourceCompetitionId: string; title: string; prize: string; winnerName: string; winnerScore: number | null; prizeHandoverStatus: "pending" | "contacted" | "handed_over"; participants: Array<{ id: string; memberName: string; score: number | null }>; createdAt: string };
 export type SavingsCommittee = { id: string; title: string; description: string | null; installmentAmount: number; startsOn: string; status: "enrolling" | "active" | "completed" | "paused" | "cancelled"; participants: Array<{ memberId: number; memberName: string; status: string; drawNumber: number | null }>; cycle: Array<{ cycleNumber: number; memberId: number; memberName: string; amount: number; paid: boolean; payoutPaid: boolean; contributions: Array<{memberId:number;amount:number;received:boolean}> }> };
 
 async function invoke(action: string, payload: Record<string, unknown> = {}) {
@@ -80,6 +81,8 @@ export async function submitQuiz(input: { competitionId: string; entryId: string
   return (await invoke("submit_quiz", input)).entry as QuizEntry;
 }
 export async function listQuizEntries(competitionId: string) { return (await invoke("list_quiz_entries", { competitionId })).entries as QuizEntry[]; }
+export async function listQuizWinnerRecords() { return (await invoke("list_quiz_winner_records")).records as QuizWinnerRecord[]; }
+export async function deleteQuizWinnerRecord(recordId: string) { await invoke("delete_quiz_winner_record", { recordId }); }
 export async function chooseQuizWinner(competitionId: string) { return (await invoke("choose_quiz_winner", { competitionId })).winner as QuizEntry; }
 export async function setQuizPrizeHandover(input: { competitionId: string; status: "pending" | "contacted" | "handed_over"; note: string }) { await invoke("set_quiz_prize_handover", input); }
 

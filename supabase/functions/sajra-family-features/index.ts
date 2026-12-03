@@ -351,13 +351,21 @@ Deno.serve(async (req) => {
       const { count } = await admin.from("quiz_entries").select("id", { count: "exact", head: true }).eq("competition_id", row.id);
       // The winner's public name and score power the visitor-facing winners list. Keep the
       // father's name and contact number staff-only because they are private contact details.
-      const winner = row.winner_entry_id ? (await admin.from("quiz_entries").select("member_name,participant_father_name,score,participant_contact").eq("id", row.winner_entry_id).maybeSingle()).data : null;
+      const winner = row.winner_entry_id ? (await admin.from("quiz_entries").select("member_id,member_name,score").eq("id", row.winner_entry_id).maybeSingle()).data : null;
+      const winnerPrivate = isStaff && row.winner_entry_id
+        ? (await admin.from("quiz_entries").select("participant_father_name,participant_contact").eq("id", row.winner_entry_id).maybeSingle()).data
+        : null;
+      // Older member entries may have an empty member_name. Use the current public
+      // Sajra profile name as a fallback so the public winners list still identifies them.
+      const winnerMemberName = typeof winner?.member_name === "string" ? winner.member_name.trim() : "";
+      const winnerProfile = !winnerMemberName && winner?.member_id ? await getMember(Number(winner.member_id)) : null;
+      const publicWinnerName = winnerMemberName || (typeof winnerProfile?.name === "string" ? winnerProfile.name.trim() : "") || null;
       let isWinner = false;
       if (row.winner_entry_id && participantKey) {
         const { data: ownEntry } = await admin.from("quiz_entries").select("id").eq("competition_id", row.id).eq("participant_key", participantKey).maybeSingle();
         isWinner = ownEntry?.id === row.winner_entry_id;
       }
-      return { id: row.id, title: row.title, description: row.description, prize: row.prize, startsAt: row.starts_at, endsAt: row.ends_at, durationSeconds: row.duration_seconds, status: row.status, winnerEntryId: row.winner_entry_id, winnerName: winner?.member_name ?? null, winnerFatherName: isStaff ? winner?.participant_father_name ?? null : null, winnerScore: winner?.score ?? null, winnerContact: isStaff ? winner?.participant_contact ?? null : null, isWinner, prizeHandoverStatus: row.prize_handover_status ?? "pending", prizeHandoverNote: isStaff ? row.prize_handover_note ?? null : null, entries: count ?? 0 };
+      return { id: row.id, title: row.title, description: row.description, prize: row.prize, startsAt: row.starts_at, endsAt: row.ends_at, durationSeconds: row.duration_seconds, status: row.status, winnerEntryId: row.winner_entry_id, winnerName: publicWinnerName, winnerFatherName: isStaff ? winnerPrivate?.participant_father_name ?? null : null, winnerScore: winner?.score ?? null, winnerContact: isStaff ? winnerPrivate?.participant_contact ?? null : null, isWinner, prizeHandoverStatus: row.prize_handover_status ?? "pending", prizeHandoverNote: isStaff ? row.prize_handover_note ?? null : null, entries: count ?? 0 };
     }));
     return respond({ competitions });
   }
@@ -467,21 +475,51 @@ Deno.serve(async (req) => {
     return respond({ entries: (data ?? []).map((row) => ({ id: row.id, memberId: row.member_id, memberName: row.member_name, participantFatherName: row.participant_father_name, score: row.score, submittedAt: row.submitted_at, participantContact: row.id === competition?.winner_entry_id ? row.participant_contact : null })) });
   }
 
+  if (action === "list_quiz_winner_records") {
+    const { data, error } = await admin.from("quiz_winner_records").select("id,source_competition_id,quiz_title,prize,winner_name,winner_score,prize_handover_status,participants,created_at").order("created_at", { ascending: false });
+    if (error) return fail("Could not load quiz winner history.", 500);
+    return respond({ records: (data ?? []).map((row) => ({ id: row.id, sourceCompetitionId: row.source_competition_id, title: row.quiz_title, prize: row.prize, winnerName: row.winner_name, winnerScore: row.winner_score, prizeHandoverStatus: row.prize_handover_status, participants: Array.isArray(row.participants) ? row.participants : [], createdAt: row.created_at })) });
+  }
+
+  if (action === "delete_quiz_winner_record") {
+    const actor = await staff(); if (actor instanceof Response) return actor;
+    const recordId = body.recordId; if (!uuid(recordId)) return fail("Invalid winner record.");
+    const { error } = await admin.from("quiz_winner_records").delete().eq("id", recordId);
+    if (error) return fail("Could not delete the winner record.", 500);
+    await audit(actor, "quiz_winner_record", String(recordId), "permanently_deleted");
+    return respond({ ok: true });
+  }
+
   if (action === "choose_quiz_winner") {
     const actor = await staff(); if (actor instanceof Response) return actor;
     const id = body.competitionId; if (!uuid(id)) return fail("Invalid competition.");
-    const { data: competition } = await admin.from("quiz_competitions").select("status,ends_at,winner_entry_id").eq("id", id).maybeSingle();
+    const { data: competition } = await admin.from("quiz_competitions").select("status,ends_at,winner_entry_id,title,prize").eq("id", id).maybeSingle();
     if (!competition || Date.now() < Date.parse(competition.ends_at)) return fail("Wait until the competition has ended before choosing a winner.");
     if (competition.winner_entry_id) return fail("A winner has already been selected for this competition.", 409);
     const { data: entries, error } = await admin.from("quiz_entries").select("id,member_id,member_name,participant_father_name,score,submitted_at,participant_contact").eq("competition_id", id).not("submitted_at", "is", null).order("score", { ascending: false });
     if (error || !entries?.length) return fail("There are no completed entries to select from.");
+    const { data: participantRows, error: participantError } = await admin.from("quiz_entries").select("id,member_id,member_name,score,submitted_at").eq("competition_id", id).order("score", { ascending: false, nullsFirst: false }).order("submitted_at", { ascending: true, nullsFirst: false });
+    if (participantError) return fail("Could not save the participant scoreboard.", 500);
     const highest = entries[0].score ?? 0;
     const tied = entries.filter((entry) => (entry.score ?? 0) === highest);
     const winner = tied[crypto.getRandomValues(new Uint32Array(1))[0] % tied.length];
+    const savedWinnerName = typeof winner.member_name === "string" ? winner.member_name.trim() : "";
+    const winnerProfile = !savedWinnerName && winner.member_id ? await getMember(Number(winner.member_id)) : null;
+    const winnerName = savedWinnerName || (typeof winnerProfile?.name === "string" ? winnerProfile.name.trim() : "") || "Participant";
+    const participantSnapshots = await Promise.all((participantRows ?? []).map(async (entry) => {
+      const savedName = typeof entry.member_name === "string" ? entry.member_name.trim() : "";
+      const profile = !savedName && entry.member_id ? await getMember(Number(entry.member_id)) : null;
+      return { id: entry.id, memberName: savedName || (typeof profile?.name === "string" ? profile.name.trim() : "") || "Participant", score: entry.score };
+    }));
     const { error: updateError } = await admin.from("quiz_competitions").update({ winner_entry_id: winner.id, status: "completed", prize_handover_status: "pending", prize_handover_note: null, prize_handed_over_at: null }).eq("id", id);
     if (updateError) return fail("Could not save the winner.", 500);
+    const { error: historyError } = await admin.from("quiz_winner_records").upsert({ source_competition_id: id, quiz_title: competition.title, prize: competition.prize, winner_name: winnerName, winner_score: winner.score, prize_handover_status: "pending", participants: participantSnapshots }, { onConflict: "source_competition_id" });
+    if (historyError) {
+      await admin.from("quiz_competitions").update({ winner_entry_id: null, status: competition.status }).eq("id", id).eq("winner_entry_id", winner.id);
+      return fail("The winner was not finalized because the public winner history could not be saved.", 500);
+    }
     await audit(actor, "quiz", String(id), "winner_selected", { winnerEntryId: winner.id, score: winner.score, tiedCount: tied.length });
-    return respond({ winner: { id: winner.id, memberId: winner.member_id, memberName: winner.member_name, participantFatherName: winner.participant_father_name, score: winner.score, submittedAt: winner.submitted_at, participantContact: winner.participant_contact } });
+    return respond({ winner: { id: winner.id, memberId: winner.member_id, memberName: winnerName, participantFatherName: winner.participant_father_name, score: winner.score, submittedAt: winner.submitted_at, participantContact: winner.participant_contact } });
   }
 
   if (action === "set_quiz_prize_handover") {
@@ -493,6 +531,8 @@ Deno.serve(async (req) => {
     if (!competition.winner_entry_id) return fail("Select a winner before updating prize handover.", 409);
     const { error } = await admin.from("quiz_competitions").update({ prize_handover_status: status, prize_handover_note: note || null, prize_handed_over_at: status === "handed_over" ? new Date().toISOString() : null }).eq("id", competitionId);
     if (error) return fail("Could not save the prize handover status.", 500);
+    const { error: historyError } = await admin.from("quiz_winner_records").update({ prize_handover_status: status }).eq("source_competition_id", competitionId);
+    if (historyError) return fail("The quiz was updated, but its public winner history could not be updated.", 500);
     await audit(actor, "quiz", String(competitionId), "prize_handover_updated", { status, note: note || null });
     return respond({ ok: true });
   }

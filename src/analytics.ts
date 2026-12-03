@@ -31,7 +31,7 @@ const PAGE_TITLES: Record<string, string> = {
   about: "About Apna Sajra",
   guide: "Guide",
   roots: "Founding branches",
-  calendar: "Family calendar",
+  notifications: "Notifications",
   admin: "Admin",
   member: "Member profile",
   branch: "Family branch"

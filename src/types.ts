@@ -2,7 +2,7 @@ export type Language = "en" | "ur";
 export type Theme = "light" | "dark";
 export type Gender = "male" | "female";
 export type Role = "admin" | "editor" | "contributor";
-export type ViewKey = "home" | "tree" | "gallery" | "admin" | "member" | "branch" | "calendar" | "about" | "guide" | "roots" | "settings" | "live" | "memory" | "dua" | "update" | "memberProfile" | "familyBook" | "donations" | "quiz" | "committees";
+export type ViewKey = "home" | "tree" | "gallery" | "admin" | "member" | "branch" | "notifications" | "about" | "guide" | "roots" | "settings" | "live" | "memory" | "dua" | "update" | "memberProfile" | "familyBook" | "donations" | "quiz" | "committees";
 
 export interface BookPublication {
   title: string;

@@ -262,9 +262,11 @@ function hasMeaningfulData(state: AppState): boolean {
 function parseRoute(): RouteState {
   const [raw, query = ""] = window.location.hash.replace(/^#/, "").split("?");
   if (!raw || raw === "/") return { page: "home" };
-  const [page, id] = raw.split("/").filter(Boolean);
+  const [routePage, id] = raw.split("/").filter(Boolean);
+  // Keep old shared links working while the public route now uses its accurate name.
+  const page = routePage === "calendar" ? "notifications" : routePage;
   if ((page === "member" || page === "branch" || page === "update") && id) return { page, memberId: Number(id) || undefined, ...(page === "update" ? { updateToken: new URLSearchParams(query).get("token") ?? undefined } : {}) };
-  if (page === "home" || page === "tree" || page === "gallery" || page === "admin" || page === "about" || page === "guide" || page === "roots" || page === "calendar" || page === "settings" || page === "live" || page === "memory" || page === "dua" || page === "update" || page === "memberProfile" || page === "familyBook" || page === "donations" || page === "quiz" || page === "committees") {
+  if (page === "home" || page === "tree" || page === "gallery" || page === "admin" || page === "about" || page === "guide" || page === "roots" || page === "notifications" || page === "settings" || page === "live" || page === "memory" || page === "dua" || page === "update" || page === "memberProfile" || page === "familyBook" || page === "donations" || page === "quiz" || page === "committees") {
     return { page };
   }
   return { page: "home" };
@@ -597,7 +599,7 @@ function SearchNavIcon() {
 }
 
 function SettingsNavIcon() {
-  return <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z" /><path d="m19.4 15 .1.1 1.1.9-1.2 2.1-1.4-.5a8 8 0 0 1-1.5.9l-.3 1.5h-2.4l-.3-1.5a8 8 0 0 1-1.5-.9l-1.4.5-1.2-2.1 1.1-.9a7 7 0 0 1 0-1.8l-1.1-.9 1.2-2.1 1.4.5a8 8 0 0 1 1.5-.9l.3-1.5h2.4l.3 1.5a8 8 0 0 1 1.5.9l1.4-.5 1.2 2.1-1.1.9a7 7 0 0 1 0 1.8Z" transform="translate(-1 -1)" /></svg>;
+  return <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 6h6m4 0h6M4 12h2m4 0h10M4 18h8m4 0h4" /><circle cx="12" cy="6" r="2" /><circle cx="8" cy="12" r="2" /><circle cx="14" cy="18" r="2" /></svg>;
 }
 
 function AdminIcon({ section }: { section: AdminSection }) {
@@ -1239,6 +1241,11 @@ export default function App() {
   }, [route.page, route.memberId]);
 
   useEffect(() => {
+    if (route.page !== "notifications" || window.location.hash.split("?")[0] !== "#/calendar") return;
+    window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}#/notifications`);
+  }, [route.page]);
+
+  useEffect(() => {
     const onHashChange = () => {
       setRoute(parseRoute());
       setMobileNavOpen(false);
@@ -1666,7 +1673,7 @@ export default function App() {
   }, [accountPhotoDraft]);
 
   useEffect(() => {
-    if (!Capacitor.isNativePlatform() || route.page !== "calendar") return;
+    if (!Capacitor.isNativePlatform() || route.page !== "notifications") return;
     void Badge.clear().catch(() => {});
   }, [route.page]);
 
@@ -3292,7 +3299,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (route.page !== "calendar") return;
+    if (route.page !== "notifications") return;
     const ids = activeAnnouncements.map((announcement) => announcement.id);
     setSeenAnnouncementIds((previous) => {
       const next = [...new Set([...previous, ...ids])].slice(-500);
@@ -3476,13 +3483,13 @@ export default function App() {
       if (supabaseConfigured) void sendAdminAlertNotification("profile_update", `${request.memberName} submitted a profile update for review`, request.memberName);
     }} onSessionChange={setMemberProfileSession} onAuthenticated={(memberId) => { setMemberProfileSession(readMemberProfileSession()); navigate({ page: "member", memberId }); }} onRequestLogin={() => navigate({ page: "admin" })} onPhotoSubmitted={(member) => { if (supabaseConfigured) void sendAdminAlertNotification("member_gallery", `A photo was submitted for ${displayName(member, language)} (Sajra ID ${member.uniqueId ?? member.id}).`, null); }} />;
     if (route.page === "branch" && selectedMember) return <BranchPage member={selectedMember} members={state.members} language={language} onOpen={(id) => navigate({ page: "member", memberId: id })} />;
-    if (route.page === "calendar") {
+    if (route.page === "notifications") {
       return (
         <section className="section">
           <div className="section-head">
             <div>
-              <span className="eyebrow">{t(language, "eyebrowAnnouncements")}</span>
-              <h1 className="section-title" style={{ marginTop: 12 }}>{t(language, "announcementsTitle")}</h1>
+              <span className="eyebrow">{t(language, "notificationsEyebrow")}</span>
+              <h1 className="section-title" style={{ marginTop: 12 }}>{t(language, "notificationsTitle")}</h1>
             </div>
             {canAddAnnouncement ? <button className="btn announcement-post-button" type="button" onClick={openAnnouncementEditor}>{t(language, "postAnnouncementButton")}</button> : null}
           </div>
@@ -3522,7 +3529,7 @@ export default function App() {
               ))}
             </div>
           ) : (
-            <div className="empty">{t(language, "noAnnouncementsYet")}</div>
+            <div className="empty">{t(language, "noNotificationsYet")}</div>
           )}
         </section>
       );
@@ -4704,7 +4711,7 @@ export default function App() {
           <ProfessionPhotoSlider members={state.members} language={language} onOpen={(id) => navigate({ page: "member", memberId: id })} />
         </section>
 
-        {todayMemories.length ? <section className="section today-memories-section"><div className="section-head"><div><span className="eyebrow">{t(language, "familyMemoriesEyebrow")}</span><h2 className="section-title" style={{ marginTop: 12 }}>{t(language, "onThisDayTitle")}</h2></div><button className="btn-ghost" onClick={() => navigate({ page: "calendar" })}>{t(language, "openFamilyCalendarButton")}</button></div><div className="today-memory-grid">{todayMemories.map((memory) => <button className="card today-memory-card" key={memory.id} onClick={() => memory.member ? navigate({ page: "member", memberId: memory.member.id }) : navigate({ page: "gallery" })}>{memory.image ? <img src={photoSrc(memory.image.src)} alt="" /> : null}<span><strong>{memory.title}</strong><small>{memory.kind.replace(/-/g, " ")}</small></span></button>)}</div></section> : null}
+        {todayMemories.length ? <section className="section today-memories-section"><div className="section-head"><div><span className="eyebrow">{t(language, "familyMemoriesEyebrow")}</span><h2 className="section-title" style={{ marginTop: 12 }}>{t(language, "onThisDayTitle")}</h2></div><button className="btn-ghost" onClick={() => navigate({ page: "notifications" })}>{t(language, "openFamilyCalendarButton")}</button></div><div className="today-memory-grid">{todayMemories.map((memory) => <button className="card today-memory-card" key={memory.id} onClick={() => memory.member ? navigate({ page: "member", memberId: memory.member.id }) : navigate({ page: "gallery" })}>{memory.image ? <img src={photoSrc(memory.image.src)} alt="" /> : null}<span><strong>{memory.title}</strong><small>{memory.kind.replace(/-/g, " ")}</small></span></button>)}</div></section> : null}
         {deceasedMembers.length ? (
           <section className="section in-memory-preview">
             <div className="section-head">
@@ -4910,7 +4917,7 @@ export default function App() {
     { key: "quality", label: t(language, "adminNavQuality"), onClick: () => { navigate({ page: "admin" }); setAdminSection("quality"); } },
     ...(canManageAnalytics ? [{ key: "analytics", label: t(language, "adminNavAnalytics"), onClick: () => { navigate({ page: "admin" }); setAdminSection("analytics"); } }] : []),
     ...(canManageFamilyFeatures ? [{ key: "family-quiz", label: "Add Inami muqabla", onClick: () => navigate({ page: "quiz" }) }, { key: "family-committee", label: "Family committee", onClick: () => navigate({ page: "committees" }) }] : []),
-    ...(canAddAnnouncement ? [{ key: "announcement", label: t(language, "postAnnouncementButton"), badge: notificationBadgeCount, onClick: () => navigate({ page: "calendar" }) }] : []),
+    ...(canAddAnnouncement ? [{ key: "announcement", label: t(language, "postAnnouncementButton"), badge: notificationBadgeCount, onClick: () => navigate({ page: "notifications" }) }] : []),
     { key: "live", label: t(language, "navLiveLabel"), badge: unseenLiveStreamCount, onClick: () => navigate({ page: "live" }) },
     { key: "settings", label: t(language, "navSettingsLabel"), badge: isNativeApp && appUpdateAvailable ? 1 : 0, onClick: () => navigate({ page: "settings" }) }
   ] : [];
@@ -4928,7 +4935,7 @@ export default function App() {
     { key: "analytics", label: t(language, "adminNavAnalytics"), onClick: () => { navigate({ page: "admin" }); setAdminSection("analytics"); } },
     { key: "family-quiz", label: "Add Inami muqabla", onClick: () => navigate({ page: "quiz" }) },
     { key: "family-committee", label: language === "ur" ? "خاندانی کمیٹی" : "Family committee", onClick: () => navigate({ page: "committees" }) },
-    { key: "announcement", label: t(language, "postAnnouncementButton"), badge: notificationBadgeCount, onClick: () => navigate({ page: "calendar" }) },
+    { key: "announcement", label: t(language, "postAnnouncementButton"), badge: notificationBadgeCount, onClick: () => navigate({ page: "notifications" }) },
     { key: "live", label: t(language, "addLiveStreamingLabel"), badge: unseenLiveStreamCount, onClick: () => navigate({ page: "live" }) },
     { key: "settings", label: t(language, "navSettingsLabel"), badge: isNativeApp && appUpdateAvailable ? 1 : 0, onClick: () => navigate({ page: "settings" }) }
   ] : [];
@@ -4944,7 +4951,7 @@ export default function App() {
     { key: "family-quiz", label: "Add Inami muqabla", onClick: () => navigate({ page: "quiz" }) },
           { key: "family-committee", label: language === "ur" ? "خاندانی کمیٹی" : "Family Committee", onClick: () => navigate({ page: "committees" }) },
         ] : []),
-        { key: "notifications", label: t(language, "postAnnouncementButton"), badge: notificationBadgeCount, onClick: () => navigate({ page: "calendar" }) },
+        { key: "notifications", label: t(language, "postAnnouncementButton"), badge: notificationBadgeCount, onClick: () => navigate({ page: "notifications" }) },
         { key: "live", label: canAddLiveStreaming ? t(language, "addLiveStreamingLabel") : t(language, "navLiveLabel"), badge: unseenLiveStreamCount, onClick: () => navigate({ page: "live" }) },
         { key: "settings", label: t(language, "navSettingsLabel"), badge: isNativeApp && appUpdateAvailable ? 1 : 0, onClick: () => navigate({ page: "settings" }) }
       ]
@@ -4983,12 +4990,12 @@ export default function App() {
     : [
         ...activeAnnouncements.map((announcement) => ({
           id: `announcement-${announcement.id}`, title: t(language, "navNotificationsLabel"), message: announcement.message,
-          createdAt: announcement.createdAt, onClick: () => navigate({ page: "calendar" })
+          createdAt: announcement.createdAt, onClick: () => navigate({ page: "notifications" })
         })),
         ...unseenFamilyEvents.map((event) => ({
           id: `event-${event.id}-${event.date.getFullYear()}`,
           title: event.kind === "birthday" ? t(language, "calendarBirthdayLabel") : t(language, "calendarRemembranceLabel"),
-          message: displayName(event.member, language), createdAt: event.date.toISOString(), onClick: () => navigate({ page: "calendar" })
+          message: displayName(event.member, language), createdAt: event.date.toISOString(), onClick: () => navigate({ page: "notifications" })
         })),
         ...(unseenLiveStreamCount ? [{ id: `live-${state.liveStream?.updatedAt}`, title: t(language, "liveTitle"), message: state.liveStream?.title || state.liveStream?.url || "", createdAt: state.liveStream?.updatedAt || undefined, onClick: () => navigate({ page: "live" }) }] : []),
         ...state.donationSettings.activeCauses.filter((cause) => !seenDonationCauseKeys.includes(cause)).map((cause) => ({
@@ -5196,7 +5203,7 @@ export default function App() {
             <NavLink active={route.page === "gallery"} onClick={() => navigate({ page: "gallery" })}>{NAV_LABELS[language].gallery}</NavLink>
             <NavLink active={route.page === "quiz"} onClick={() => navigate({ page: "quiz" })}>{canManageFamilyFeatures ? "Add Inami muqabla" : "Inami muqabla"}</NavLink>
             <NavLink active={route.page === "committees"} onClick={() => navigate({ page: "committees" })}>{language === "ur" ? "Committee" : "Committee"}</NavLink>
-            <NavLink active={route.page === "calendar"} badge={notificationBadgeCount} language={language} onClick={() => navigate({ page: "calendar" })}>{t(language, "navNotificationsLabel")}</NavLink>
+            <NavLink active={route.page === "notifications"} badge={notificationBadgeCount} language={language} onClick={() => navigate({ page: "notifications" })}>{t(language, "navNotificationsLabel")}</NavLink>
             {state.donationSettings.activeCauses.length ? <NavLink active={route.page === "donations"} onClick={() => navigate({ page: "donations" })}>{t(language, "navDonationsLabel")}</NavLink> : null}
             <NavLink active={route.page === "live"} badge={unseenLiveStreamCount} language={language} onClick={() => navigate({ page: "live" })}>{canAddLiveStreaming ? t(language, "addLiveStreamingLabel") : t(language, "navLiveLabel")}</NavLink>
             <NavLink active={route.page === "guide"} onClick={() => navigate({ page: "guide" })}>{NAV_LABELS[language].guide}</NavLink>
@@ -5258,19 +5265,19 @@ export default function App() {
       {content}
       {isNativeApp ? <nav className="native-bottom-bar" aria-label={language === "ur" ? "ایپ نیویگیشن" : "App navigation"}>
         <button type="button" className={`native-bottom-item${route.page === "home" ? " active" : ""}`} aria-label={language === "ur" ? "ہوم" : "Home"} title={language === "ur" ? "ہوم" : "Home"} onClick={() => navigate({ page: "home" })}>
-          <HomeNavIcon />
+          <HomeNavIcon /><span className="native-bottom-label">{language === "ur" ? "ہوم" : "Home"}</span>
         </button>
         <button type="button" className={`native-bottom-item${hijriCalendarOpen ? " active" : ""}`} aria-label={language === "ur" ? "کیلنڈر" : "Calendar"} title={language === "ur" ? "کیلنڈر" : "Calendar"} onClick={() => { setHijriCalendarDate(new Date()); setHijriCalendarOpen(true); }}>
-          <CalendarIcon />
+          <CalendarIcon /><span className="native-bottom-label">{language === "ur" ? "کیلنڈر" : "Calendar"}</span>
         </button>
         <button type="button" className="native-bottom-item" aria-label={language === "ur" ? "تلاش" : "Search"} title={language === "ur" ? "تلاش" : "Search"} onClick={focusHomeSearch}>
-          <SearchNavIcon />
+          <SearchNavIcon /><span className="native-bottom-label">{language === "ur" ? "تلاش" : "Search"}</span>
         </button>
-        <button type="button" className={`native-bottom-item${route.page === "calendar" ? " active" : ""}`} aria-label={language === "ur" ? "اطلاعات" : "Alerts"} title={language === "ur" ? "اطلاعات" : "Alerts"} onClick={() => { setNotificationListOpen(false); navigate({ page: "calendar" }); }}>
-          <span className="native-bottom-icon-wrap"><BellIcon />{notificationBellBadgeCount > 0 ? <span className="native-bottom-badge">{notificationBellBadgeCount > 99 ? "99+" : formatNumber(notificationBellBadgeCount, language)}</span> : null}</span>
+        <button type="button" className={`native-bottom-item${route.page === "notifications" ? " active" : ""}`} aria-label={language === "ur" ? "اطلاعات" : "Alerts"} title={language === "ur" ? "اطلاعات" : "Alerts"} onClick={() => { setNotificationListOpen(false); navigate({ page: "notifications" }); }}>
+          <span className="native-bottom-icon-wrap"><BellIcon />{notificationBellBadgeCount > 0 ? <span className="native-bottom-badge">{notificationBellBadgeCount > 99 ? "99+" : formatNumber(notificationBellBadgeCount, language)}</span> : null}</span><span className="native-bottom-label">{language === "ur" ? "اطلاعات" : "Alerts"}</span>
         </button>
         <button type="button" className={`native-bottom-item${route.page === "settings" ? " active" : ""}`} aria-label={language === "ur" ? "ترتیبات" : "Settings"} title={language === "ur" ? "ترتیبات" : "Settings"} onClick={() => navigate({ page: "settings" })}>
-          <SettingsNavIcon />
+          <SettingsNavIcon /><span className="native-bottom-label">{language === "ur" ? "ترتیبات" : "Settings"}</span>
         </button>
       </nav> : null}
       {/* Hidden (not unmounted) while the hamburger panel is open, so an in-progress chat isn't
