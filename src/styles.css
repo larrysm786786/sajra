@@ -3063,6 +3063,8 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .competition-card .quiz-participant-picker > p { margin: 0; }
 .competition-card .quiz-participant-picker label { min-width: 0; }
 .competition-card .quiz-participant-picker input { max-width: 100%; }
+.competition-card .quiz-member-search { position: relative; min-width: 0; }
+.competition-card .quiz-member-search .autocomplete-list { width: 100%; max-width: 100%; }
 .competition-card .quiz-questions { margin-top: 2px; }
 .quiz-handover-panel { display: grid; gap: 12px; min-width: 0; padding: clamp(14px, 2vw, 20px); border: 1px solid var(--border); border-top: 3px solid color-mix(in oklab, var(--accent) 72%, white); border-radius: 14px; background: color-mix(in oklab, var(--accent) 7%, var(--surface-strong)); }
 .quiz-handover-panel > h3, .quiz-handover-panel > p { margin: 0; }
