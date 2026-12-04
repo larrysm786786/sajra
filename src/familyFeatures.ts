@@ -4,8 +4,9 @@ export type MemberPhotoSubmission = { id: string; memberId: number; caption: str
 export type Competition = { id: string; title: string; description: string | null; prize: string; startsAt: string; endsAt: string; durationSeconds: number; status: "draft" | "open" | "closed" | "completed" | "cancelled"; winnerEntryId?: string | null; winnerName?: string | null; winnerFatherName?: string | null; winnerScore?: number | null; isWinner?: boolean; prizeHandoverStatus?: "pending" | "contacted" | "handed_over"; prizeHandoverNote?: string | null; entries?: number };
 export type QuizQuestion = { id?: string; prompt: string; choices: string[]; correctIndex: number };
 export type PublicQuizQuestion = { id: string; prompt: string; choices: string[] };
+export type QuizAnswerReview = { question: string; choices: string[]; selectedAnswer: string; isCorrect: boolean };
 export type QuizEntry = { id: string; memberId: number | null; memberName: string; memberUniqueId?: string | null; participantFatherName?: string | null; score: number | null; submittedAt: string | null; participantContact?: string | null };
-export type QuizWinnerRecord = { id: string; sourceCompetitionId: string; title: string; prize: string; winnerName: string; winnerScore: number | null; winnerParticipantType?: "member" | "guest"; winnerUniqueId?: string | null; winnerFatherName?: string | null; prizeHandoverStatus: "pending" | "contacted" | "handed_over"; participants: Array<{ id: string; memberName: string; score: number | null; participantType?: "member" | "guest"; memberUniqueId?: string | null; participantFatherName?: string | null }>; createdAt: string };
+export type QuizWinnerRecord = { id: string; sourceCompetitionId: string; title: string; prize: string; winnerName: string; winnerScore: number | null; winnerParticipantType?: "member" | "guest"; winnerUniqueId?: string | null; winnerFatherName?: string | null; answerKey?: Array<{ question: string; choices: string[]; correctAnswer: string }>; prizeHandoverStatus: "pending" | "contacted" | "handed_over"; participants: Array<{ id: string; memberName: string; score: number | null; participantType?: "member" | "guest"; memberUniqueId?: string | null; participantFatherName?: string | null }>; createdAt: string };
 export type SavingsCommittee = { id: string; title: string; description: string | null; installmentAmount: number; startsOn: string; status: "enrolling" | "active" | "completed" | "paused" | "cancelled"; participants: Array<{ memberId: number; memberName: string; status: string; drawNumber: number | null }>; cycle: Array<{ cycleNumber: number; memberId: number; memberName: string; amount: number; paid: boolean; payoutPaid: boolean; contributions: Array<{memberId:number;amount:number;received:boolean}> }> };
 
 async function invoke(action: string, payload: Record<string, unknown> = {}) {
@@ -78,7 +79,7 @@ export async function verifyQuizGuestOtp(phone: string, token: string) {
 export async function startQuiz(input: { competitionId: string; entryId: string; memberToken?: string; guestToken?: string }) { return (await invoke("start_quiz", input)) as { entryId: string; startedAt: string; questions: PublicQuizQuestion[]; durationSeconds: number };
 }
 export async function submitQuiz(input: { competitionId: string; entryId: string; memberToken?: string; guestToken?: string; answers: Array<{ questionId: string; choiceIndex: number }> }) {
-  return (await invoke("submit_quiz", input)).entry as QuizEntry;
+  return (await invoke("submit_quiz", input)) as { entry: QuizEntry; review: QuizAnswerReview[] };
 }
 export async function listQuizEntries(competitionId: string) { return (await invoke("list_quiz_entries", { competitionId })).entries as QuizEntry[]; }
 export async function listQuizWinnerRecords() { return (await invoke("list_quiz_winner_records")).records as QuizWinnerRecord[]; }

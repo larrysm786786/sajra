@@ -610,6 +610,33 @@ function AdminIcon({ section }: { section: AdminSection }) {
   );
 }
 
+function HomeMenuIcon({ itemKey }: { itemKey: string }) {
+  const adminSection = itemKey.startsWith("admin-") ? itemKey.slice(6) as AdminSection : null;
+  if (adminSection && adminSection in ADMIN_ICONS) return <AdminIcon section={adminSection} />;
+  const paths: Record<string, ReactNode> = {
+    home: <><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-6v-7h-4v7H4a1 1 0 0 1-1-1V10Z" /></>,
+    dua: <><path d="M20.8 11.2c0 4.4-4 7.8-8.8 7.8-1.4 0-2.7-.3-3.8-.8L3 20l1.5-4.2A7.2 7.2 0 0 1 3.2 11c0-4.3 3.9-7.8 8.8-7.8s8.8 3.6 8.8 8Z" /><path d="M8 11h8M8 14h5" /></>,
+    tree: <><path d="M12 21V8m0 5-5-4m5 7 5-4M12 8l-3-3m3 3 3-3" /><circle cx="12" cy="5" r="2" /><circle cx="6" cy="8" r="2" /><circle cx="18" cy="11" r="2" /><circle cx="12" cy="14" r="2" /></>,
+    family: <><circle cx="9" cy="8" r="3" /><path d="M3 20v-1a6 6 0 0 1 12 0v1M17 5.5a3 3 0 0 1 0 5.8M18 14a5 5 0 0 1 3 5v1" /></>,
+    roots: <><path d="M12 21V10m0 5c-4 0-7-3-7-7 4 0 7 3 7 7Zm0-3c0-4 3-7 7-7 0 4-3 7-7 7Z" /></>,
+    gallery: <><rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="8.5" cy="8.5" r="1.5" /><path d="m21 15-5-5L5 21" /></>,
+    quiz: <><circle cx="12" cy="12" r="9" /><path d="M9.5 9a2.5 2.5 0 1 1 4.2 1.8c-1 .9-1.7 1.3-1.7 2.7M12 17h.01" /></>,
+    committee: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2M5.6 5.6l2 2m8.8 8.8 2 2" /></>,
+    notifications: <><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></>,
+    donations: <><path d="M20.8 8.8c0 5-8.8 11-8.8 11s-8.8-6-8.8-11a4.5 4.5 0 0 1 8.8-1.2 4.5 4.5 0 0 1 8.8 1.2Z" /></>,
+    live: <><rect x="3" y="6" width="13" height="12" rx="2" /><path d="m16 10 5-3v10l-5-3z" /></>,
+    guide: <><path d="M4 5.5A3.5 3.5 0 0 1 7.5 2H20v17H7.5A3.5 3.5 0 0 0 4 22V5.5ZM4 6h16M8 10h8m-8 4h6" /></>,
+    about: <><circle cx="12" cy="12" r="9" /><path d="M12 11v5m0-8h.01" /></>,
+    calendar: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 10h18" /></>,
+    language: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18" /></>,
+    theme: <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></>,
+    auth: <><path d="M10 17l5-5-5-5M15 12H3" /><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6" /></>,
+    settings: <><path d="M4 6h6m4 0h6M4 12h2m4 0h10M4 18h8m4 0h4" /><circle cx="12" cy="6" r="2" /><circle cx="8" cy="12" r="2" /><circle cx="14" cy="18" r="2" /></>
+  };
+  const normalizedKey = itemKey === "my-family" || itemKey === "my-family-link" ? "family" : itemKey === "family-quiz" || itemKey === "quiz" ? "quiz" : itemKey === "family-committee" || itemKey === "committee" ? "committee" : itemKey === "announcement" ? "notifications" : itemKey;
+  return <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[normalizedKey] ?? <><circle cx="12" cy="12" r="9" /><path d="M8 12h8m-4-4v8" /></>}</svg>;
+}
+
 function MemberCard({
   member,
   language,
@@ -3257,7 +3284,10 @@ export default function App() {
   const pendingProfileUpdateCount = canReviewProfileUpdates ? state.memberUpdateRequests.filter((request) => request.status === "pending").length : 0;
   const pendingDonationCount = canManageDonations ? pendingDonations.length : 0;
   const unseenAnnouncementCount = activeAnnouncements.filter((announcement) => !seenAnnouncementIds.includes(announcement.id)).length;
-  const unseenLiveStreamCount = state.liveStream?.updatedAt && state.liveStream.updatedAt !== seenLiveStreamUpdatedAt ? 1 : 0;
+  // Clearing a stream also updates its timestamp, but that must not look like a
+  // new visitor notification. Only an active stream can produce a live badge.
+  const hasActiveLiveStream = Boolean(state.liveStream?.url?.trim());
+  const unseenLiveStreamCount = hasActiveLiveStream && state.liveStream?.updatedAt && state.liveStream.updatedAt !== seenLiveStreamUpdatedAt ? 1 : 0;
   const unseenGuestbookCommentCount = state.profileComments.filter((comment) => !seenGuestbookCommentIds.includes(comment.id)).length;
   const unseenFamilyEvents = familyCalendarEvents.filter((event) =>
     event.date.toDateString() === new Date().toDateString() && !seenFamilyEventIds.includes(`${event.id}-${event.date.getFullYear()}`)
@@ -3285,6 +3315,41 @@ export default function App() {
     ...(isAdmin ? [{ key: "backup" as const, label: t(language, "backupCardTitle") }] : []),
     ...(canManageAnalytics ? [{ key: "analytics" as const, label: t(language, "adminNavAnalytics") }] : [])
   ] : [];
+
+  const nativeHomeQuickLinks: { key: string; label: string; badge?: number; onClick: () => void }[] = [
+    ...(isLoggedIn || isMemberLoggedIn ? [{ key: "my-family", label: t(language, "myFamilyNavLabel"), onClick: () => {
+      if (isMemberLoggedIn && memberProfileSession) navigate({ page: "member", memberId: Number(memberProfileSession.member.id) });
+      else goToMyFamily();
+    } }] : []),
+    ...(isLoggedIn ? adminNavMenuItems.map((item) => ({
+      key: `admin-${item.key}`,
+      label: item.key === "members" ? t(language, "addMemberButton") : item.key === "users" ? t(language, "addUserButton") : item.key === "gallery" ? t(language, "addGalleryPhotoButton") : item.label,
+      badge: item.badge,
+      onClick: () => { navigate({ page: "admin" }); setAdminSection(item.key); setPasswordChangeError(""); setPasswordChangeSuccess(false); }
+    })) : []),
+    ...(isLoggedIn && canManageFamilyFeatures ? [
+      { key: "family-quiz", label: "Add Inami muqabla", onClick: () => navigate({ page: "quiz" }) },
+      { key: "family-committee", label: "Family committee", onClick: () => navigate({ page: "committees" }) }
+    ] : []),
+    ...(!isLoggedIn ? [{ key: "dua", label: t(language, "postDuaButton"), onClick: () => navigate({ page: "dua" }) }] : []),
+    { key: "home", label: NAV_LABELS[language].home, onClick: () => navigate({ page: "home" }) },
+    { key: "tree", label: NAV_LABELS[language].tree, onClick: () => navigate({ page: "tree" }) },
+    { key: "my-family-link", label: t(language, "myFamilyNavLabel"), onClick: () => goToMyFamily() },
+    { key: "roots", label: NAV_LABELS[language].roots, onClick: () => navigate({ page: "roots" }) },
+    { key: "gallery", label: NAV_LABELS[language].gallery, onClick: () => navigate({ page: "gallery" }) },
+    { key: "quiz", label: canManageFamilyFeatures ? "Add Inami muqabla" : "Inami muqabla", onClick: () => navigate({ page: "quiz" }) },
+    { key: "committee", label: "Committee", onClick: () => navigate({ page: "committees" }) },
+    { key: "notifications", label: isLoggedIn ? t(language, "postAnnouncementButton") : t(language, "navNotificationsLabel"), badge: notificationBadgeCount, onClick: () => navigate({ page: "notifications" }) },
+    ...(state.donationSettings.activeCauses.length ? [{ key: "donations", label: t(language, "navDonationsLabel"), onClick: () => navigate({ page: "donations" }) }] : []),
+    { key: "live", label: isLoggedIn && canAddLiveStreaming ? t(language, "addLiveStreamingLabel") : t(language, "navLiveLabel"), badge: unseenLiveStreamCount, onClick: () => navigate({ page: "live" }) },
+    { key: "guide", label: NAV_LABELS[language].guide, onClick: () => navigate({ page: "guide" }) },
+    { key: "about", label: NAV_LABELS[language].about, onClick: () => navigate({ page: "about" }) },
+    ...(isLoggedIn || Capacitor.isNativePlatform() || isMemberLoggedIn ? [{ key: "settings", label: t(language, "navSettingsLabel"), badge: Capacitor.isNativePlatform() && appUpdateAvailable ? 1 : 0, onClick: () => navigate({ page: "settings" }) }] : []),
+    { key: "calendar", label: language === "ur" ? "ہجری کیلنڈر" : "Hijri calendar", onClick: () => { setHijriCalendarDate(new Date()); setHijriCalendarOpen(true); } },
+    { key: "language", label: language === "ur" ? "English" : "اردو", onClick: () => setState((current) => ({ ...current, language: current.language === "ur" ? "en" : "ur" })) },
+    { key: "theme", label: state.theme === "dark" ? (language === "ur" ? "لائٹ موڈ" : "Light mode") : (language === "ur" ? "ڈارک موڈ" : "Dark mode"), onClick: () => setState((current) => ({ ...current, theme: current.theme === "dark" ? "light" : "dark" })) },
+    { key: "auth", label: isHeaderLoggedIn ? t(language, "logoutButton") : t(language, "navLoginLabel"), onClick: () => isHeaderLoggedIn ? logout() : navigate({ page: "admin" }) }
+  ];
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
@@ -4713,6 +4778,19 @@ export default function App() {
           <ProfessionPhotoSlider members={state.members} language={language} onOpen={(id) => navigate({ page: "member", memberId: id })} />
         </section>
 
+        {Capacitor.isNativePlatform() ? (
+          <section className="native-home-menu section" aria-label={language === "ur" ? "ایپ مینو" : "App menu"}>
+            <div className="native-home-menu-grid">
+              {nativeHomeQuickLinks.map((item) => (
+                <button key={item.key} type="button" className="native-home-menu-item" onClick={item.onClick} aria-label={item.label}>
+                  <span className="native-home-menu-icon"><HomeMenuIcon itemKey={item.key} />{item.badge ? <span className="native-home-menu-badge">{item.badge > 99 ? "99+" : formatNumber(item.badge, language)}</span> : null}</span>
+                  <span className="native-home-menu-label">{item.label}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
         {todayMemories.length ? <section className="section today-memories-section"><div className="section-head"><div><span className="eyebrow">{t(language, "familyMemoriesEyebrow")}</span><h2 className="section-title" style={{ marginTop: 12 }}>{t(language, "onThisDayTitle")}</h2></div><button className="btn-ghost" onClick={() => navigate({ page: "notifications" })}>{t(language, "openFamilyCalendarButton")}</button></div><div className="today-memory-grid">{todayMemories.map((memory) => <button className="card today-memory-card" key={memory.id} onClick={() => memory.member ? navigate({ page: "member", memberId: memory.member.id }) : navigate({ page: "gallery" })}>{memory.image ? <img src={photoSrc(memory.image.src)} alt="" /> : null}<span><strong>{memory.title}</strong><small>{memory.kind.replace(/-/g, " ")}</small></span></button>)}</div></section> : null}
         {deceasedMembers.length ? (
           <section className="section in-memory-preview">
@@ -4999,7 +5077,7 @@ export default function App() {
           title: event.kind === "birthday" ? t(language, "calendarBirthdayLabel") : t(language, "calendarRemembranceLabel"),
           message: displayName(event.member, language), createdAt: event.date.toISOString(), onClick: () => navigate({ page: "notifications" })
         })),
-        ...(unseenLiveStreamCount ? [{ id: `live-${state.liveStream?.updatedAt}`, title: t(language, "liveTitle"), message: state.liveStream?.title || state.liveStream?.url || "", createdAt: state.liveStream?.updatedAt || undefined, onClick: () => navigate({ page: "live" }) }] : []),
+        ...(unseenLiveStreamCount && hasActiveLiveStream ? [{ id: `live-${state.liveStream?.updatedAt}`, title: t(language, "liveTitle"), message: state.liveStream?.title || state.liveStream?.url || "", createdAt: state.liveStream?.updatedAt || undefined, onClick: () => navigate({ page: "live" }) }] : []),
         ...state.donationSettings.activeCauses.filter((cause) => !seenDonationCauseKeys.includes(cause)).map((cause) => ({
           id: `cause-${cause}`, title: t(language, "donationsTitle"), message: t(language, donationCauseLabelKey(cause)), createdAt: undefined, onClick: () => navigate({ page: "donations" })
         })),

@@ -2689,6 +2689,32 @@ html[lang="ur"] .select {
    layouts continue using their existing header and hamburger navigation. */
 .native-bottom-bar { display: none; }
 @media (max-width: 720px) {
+  .native-home-menu { margin-top: 12px; padding: 14px; }
+  .native-home-menu-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; }
+  .native-home-menu-item {
+    display: flex;
+    min-width: 0;
+    min-height: 78px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 9px 4px;
+    border: 1px solid var(--border);
+    border-radius: 13px;
+    color: var(--accent-strong);
+    background: color-mix(in oklab, var(--accent) 10%, var(--surface-strong));
+    font: inherit;
+    cursor: pointer;
+    transition: border-color .16s ease, background-color .16s ease, transform .16s ease;
+  }
+  .native-home-menu-icon { position: relative; display: grid; width: 25px; height: 25px; place-items: center; flex: 0 0 auto; }
+  .native-home-menu-icon svg { display: block; width: 23px; height: 23px; }
+  .native-home-menu-label { display: -webkit-box; width: 100%; overflow: hidden; color: var(--text); font-size: 10px; font-weight: 650; line-height: 1.2; text-align: center; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .native-home-menu-badge { position: absolute; top: -6px; right: -9px; display: grid; min-width: 16px; height: 16px; place-items: center; padding: 0 3px; border: 1px solid var(--surface-strong); border-radius: 99px; color: #fff; background: #d92d45; font-size: 9px; font-weight: 800; }
+  .native-home-menu-item:active { transform: scale(.97); }
+  .native-home-menu-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (hover: hover) and (pointer: fine) { .native-home-menu-item:hover { border-color: var(--accent); background: var(--accent-soft); } }
   .native-app-shell { padding-bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
   .native-bottom-bar {
     position: fixed;
@@ -3085,6 +3111,17 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .quiz-winner-details strong { color: var(--ink); }
 .quiz-results-toggle { justify-self: start; max-width: 100%; white-space: normal; text-align: start; }
 .quiz-public-results { display: grid; gap: 8px; min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: color-mix(in oklab, var(--accent-soft) 55%, var(--surface-strong)); }
+.quiz-download-icon { width: 42px; height: 42px; color: var(--ink); border-color: var(--border); }
+.quiz-download-icon:hover { color: var(--ink); background: var(--accent-soft); }
+.quiz-download-icon svg { width: 19px; height: 19px; }
+.quiz-review-panel { display: grid; gap: 10px; min-width: 0; padding: 14px; border: 1px solid var(--border); border-top: 3px solid color-mix(in oklab, var(--accent) 72%, white); border-radius: 14px; background: var(--surface-strong); }
+.quiz-review-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--ink); }
+.quiz-review-panel ol { display: grid; gap: 8px; margin: 0; padding-inline-start: 24px; }
+.quiz-review-panel li { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; min-width: 0; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: color-mix(in oklab, var(--accent-soft) 40%, var(--surface-strong)); }
+.quiz-review-panel li > div { display: grid; gap: 4px; min-width: 0; }
+.quiz-review-panel li > div strong, .quiz-review-panel li > div span { overflow-wrap: anywhere; }
+.quiz-answer-correct { color: var(--success, #21804a); }
+.quiz-answer-incorrect { color: var(--danger); }
 .quiz-public-results h4 { margin: 0; color: var(--ink); font-size: 0.98rem; }
 .quiz-public-results ol { display: grid; gap: 6px; margin: 0; padding-inline-start: 22px; color: var(--text); }
 .quiz-public-results li { padding-inline-start: 3px; }
@@ -3232,6 +3269,8 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
   .quiz-winner-list { gap: 10px; margin-block: 16px; }
   .quiz-winner-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .quiz-winner-card { padding: 14px; }
+  .quiz-review-panel { padding: 12px; }
+  .quiz-review-panel li { flex-direction: column; }
   .quiz-handover-panel { gap: 10px; padding: 14px; }
   .quiz-handover-panel .actions-row { align-items: stretch; }
   .quiz-handover-panel select, .quiz-handover-panel .actions-row > button { width: 100%; }

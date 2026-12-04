@@ -435,7 +435,7 @@ Deno.serve(async (req) => {
     if (!entry || !entry.started_at || entry.submitted_at || !competition || competition.status !== "open" || Date.now() > Date.parse(competition.ends_at)) return fail("This quiz attempt is no longer available.", 409);
     if (!(await ownsQuizEntry(entry, body.memberToken, body.guestToken))) return fail("Use the same phone account or browser/device that joined this quiz to submit your answers.", 403);
     if (Date.now() > Date.parse(entry.started_at) + competition.duration_seconds * 1000 + 15000) return fail("The quiz time has ended.", 409);
-    const presented = entry.presented_questions as Array<{ id: string; optionOrder: number[] }>;
+    const presented = entry.presented_questions as Array<{ id: string; prompt: string; choices: string[]; optionOrder: number[] }>;
     const answers = body.answers as Array<{ questionId: string; choiceIndex: number }>;
     if (answers.length !== presented.length) return fail("Submit an answer for every question.");
     const validAnswers = new Map<string, number>();
@@ -443,17 +443,23 @@ Deno.serve(async (req) => {
       if (!uuid(answer.questionId) || !Number.isInteger(answer.choiceIndex) || answer.choiceIndex < 0 || answer.choiceIndex > 5 || validAnswers.has(answer.questionId)) return fail("Invalid quiz answer.");
       validAnswers.set(answer.questionId, answer.choiceIndex);
     }
-    const { data: keys, error } = await admin.from("quiz_questions").select("id,correct_index").eq("competition_id", competitionId);
+    if (validAnswers.size !== presented.length || presented.some((question) => !validAnswers.has(question.id))) return fail("Answer every quiz question before submitting.");
+    const { data: keys, error } = await admin.from("quiz_questions").select("id,prompt,choices,correct_index,position").eq("competition_id", competitionId).order("position");
     if (error) return fail("Could not verify the quiz answers.", 500);
     const correct = new Map((keys ?? []).map((q) => [q.id, q.correct_index]));
     let score = 0;
-    for (const question of presented) {
-      const picked = validAnswers.get(question.id), originalIndex = picked === undefined ? undefined : question.optionOrder[picked];
-      if (originalIndex !== undefined && correct.get(question.id) === originalIndex) score += 1;
-    }
+    const review = presented.map((question) => {
+      const picked = validAnswers.get(question.id);
+      const correctOriginalIndex = correct.get(question.id);
+      const correctPresentedIndex = question.optionOrder.indexOf(Number(correctOriginalIndex));
+      const selectedAnswer = picked === undefined ? "" : question.choices[picked] ?? "";
+      const isCorrect = picked !== undefined && picked === correctPresentedIndex;
+      if (isCorrect) score += 1;
+      return { question: question.prompt, choices: question.choices, selectedAnswer, isCorrect };
+    });
     const { data: updated, error: updateError } = await admin.from("quiz_entries").update({ answers: body.answers, score, submitted_at: new Date().toISOString() }).eq("id", entryId).is("submitted_at", null).select("id,member_id,member_name,score,submitted_at").maybeSingle();
     if (updateError || !updated) return fail("Could not save the quiz result.", 500);
-    return respond({ entry: { id: updated.id, memberId: updated.member_id, memberName: updated.member_name, score: updated.score, submittedAt: updated.submitted_at } });
+    return respond({ entry: { id: updated.id, memberId: updated.member_id, memberName: updated.member_name, score: updated.score, submittedAt: updated.submitted_at }, review });
   }
 
   if (action === "set_competition_status") {
@@ -476,10 +482,15 @@ Deno.serve(async (req) => {
   }
 
   if (action === "list_quiz_winner_records") {
-    const { data, error } = await admin.from("quiz_winner_records").select("id,source_competition_id,quiz_title,prize,winner_name,winner_score,prize_handover_status,participants,created_at").order("created_at", { ascending: false });
+    const { data, error } = await admin.from("quiz_winner_records").select("id,source_competition_id,quiz_title,prize,winner_name,winner_score,answer_key,prize_handover_status,participants,created_at").order("created_at", { ascending: false });
     if (error) return fail("Could not load quiz winner history.", 500);
     const records = await Promise.all((data ?? []).map(async (row) => {
       const snapshots = Array.isArray(row.participants) ? row.participants as Array<Record<string, unknown>> : [];
+      let answerKey = Array.isArray(row.answer_key) ? row.answer_key as Array<Record<string, unknown>> : [];
+      if (!answerKey.length) {
+        const { data: questions } = await admin.from("quiz_questions").select("prompt,choices,correct_index").eq("competition_id", row.source_competition_id).order("position");
+        answerKey = (questions ?? []).map((question) => ({ question: question.prompt, choices: question.choices, correctAnswer: (question.choices as string[])[Number(question.correct_index)] ?? "" }));
+      }
       let winnerSnapshot = snapshots.find((participant) => participant.isWinner === true);
       if (!winnerSnapshot) {
         const { data: competition } = await admin.from("quiz_competitions").select("winner_entry_id").eq("id", row.source_competition_id).maybeSingle();
@@ -495,6 +506,7 @@ Deno.serve(async (req) => {
       return {
         id: row.id, sourceCompetitionId: row.source_competition_id, title: row.quiz_title, prize: row.prize,
         winnerName: row.winner_name, winnerScore: row.winner_score, prizeHandoverStatus: row.prize_handover_status,
+        answerKey: answerKey.map((question) => ({ question: String(question.question ?? ""), choices: Array.isArray(question.choices) ? question.choices.map(String) : [], correctAnswer: String(question.correctAnswer ?? "") })),
         winnerParticipantType, winnerUniqueId: typeof winnerSnapshot?.memberUniqueId === "string" ? winnerSnapshot.memberUniqueId : null,
         winnerFatherName: typeof winnerSnapshot?.participantFatherName === "string" ? winnerSnapshot.participantFatherName : null,
         participants: snapshots.map((participant) => ({ id: String(participant.id ?? ""), memberName: String(participant.memberName ?? "Participant"), score: typeof participant.score === "number" ? participant.score : null })),
@@ -533,9 +545,12 @@ Deno.serve(async (req) => {
       const savedName = typeof entry.member_name === "string" ? entry.member_name.trim() : "";
       return { id: entry.id, memberName: savedName || "Participant", score: entry.score, ...(entry.id === winner.id ? { participantType: entry.member_id ? "member" : "guest", memberUniqueId: winnerProfile?.uniqueId ?? null, participantFatherName: entry.participant_father_name ?? null, isWinner: true } : {}) };
     });
+    const { data: answerRows, error: answerError } = await admin.from("quiz_questions").select("prompt,choices,correct_index,position").eq("competition_id", id).order("position");
+    if (answerError || !answerRows?.length) return fail("Could not load the quiz answer key.", 500);
+    const answerKey = answerRows.map((question) => ({ question: question.prompt, choices: question.choices, correctAnswer: (question.choices as string[])[Number(question.correct_index)] ?? "" }));
     const { error: updateError } = await admin.from("quiz_competitions").update({ winner_entry_id: winner.id, status: "completed", prize_handover_status: "pending", prize_handover_note: null, prize_handed_over_at: null }).eq("id", id);
     if (updateError) return fail("Could not save the winner.", 500);
-    const { error: historyError } = await admin.from("quiz_winner_records").upsert({ source_competition_id: id, quiz_title: competition.title, prize: competition.prize, winner_name: winnerName, winner_score: winner.score, prize_handover_status: "pending", participants: participantSnapshots }, { onConflict: "source_competition_id" });
+    const { error: historyError } = await admin.from("quiz_winner_records").upsert({ source_competition_id: id, quiz_title: competition.title, prize: competition.prize, winner_name: winnerName, winner_score: winner.score, answer_key: answerKey, prize_handover_status: "pending", participants: participantSnapshots }, { onConflict: "source_competition_id" });
     if (historyError) {
       await admin.from("quiz_competitions").update({ winner_entry_id: null, status: competition.status }).eq("id", id).eq("winner_entry_id", winner.id);
       return fail("The winner was not finalized because the public winner history could not be saved.", 500);
