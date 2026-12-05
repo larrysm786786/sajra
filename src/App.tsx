@@ -630,10 +630,11 @@ function HomeMenuIcon({ itemKey }: { itemKey: string }) {
     calendar: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 10h18" /></>,
     language: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18" /></>,
     theme: <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></>,
+    "suggest-edit": <><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L9 17l-4 1 1-4Z" /><path d="M4 5h6M4 9h5" /></>,
     auth: <><path d="M10 17l5-5-5-5M15 12H3" /><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6" /></>,
     settings: <><path d="M4 6h6m4 0h6M4 12h2m4 0h10M4 18h8m4 0h4" /><circle cx="12" cy="6" r="2" /><circle cx="8" cy="12" r="2" /><circle cx="14" cy="18" r="2" /></>
   };
-  const normalizedKey = itemKey === "my-family" || itemKey === "my-family-link" ? "family" : itemKey === "family-quiz" || itemKey === "quiz" ? "quiz" : itemKey === "family-committee" || itemKey === "committee" ? "committee" : itemKey === "announcement" ? "notifications" : itemKey;
+  const normalizedKey = itemKey === "my-family" || itemKey === "my-family-link" ? "family" : itemKey === "open-tree" ? "tree" : itemKey === "family-quiz" || itemKey === "quiz" ? "quiz" : itemKey === "family-committee" || itemKey === "committee" ? "committee" : itemKey === "announcement" ? "notifications" : itemKey;
   return <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[normalizedKey] ?? <><circle cx="12" cy="12" r="9" /><path d="M8 12h8m-4-4v8" /></>}</svg>;
 }
 
@@ -849,6 +850,70 @@ function ProfessionPhotoSlider({ members, language, onOpen }: { members: Member[
     </div>
   </div>;
 }
+
+function NativeArchiveSlider({ members, language, onOpen }: { members: Member[]; language: Language; onOpen: (memberId: number) => void }) {
+  const photoMembers = useMemo(() => members.filter((member) => {
+    return member.showInHeroSlider === true && Boolean(member.photo?.trim()) && isSliderProfession(member.profession);
+  }).sort(sortMembers), [members]);
+  const slides = useMemo(() => {
+    const grouped: ({ type: "intro" } | { type: "member"; member: Member })[] = [];
+    for (let start = 0; start < photoMembers.length; start += 3) {
+      grouped.push({ type: "intro" });
+      photoMembers.slice(start, start + 3).forEach((member) => grouped.push({ type: "member", member }));
+    }
+    if (!grouped.length) grouped.push({ type: "intro" });
+    return grouped;
+  }, [photoMembers]);
+  const [slideIndex, setSlideIndex] = useState(0);
+  const touchStartXRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (slides.length < 2) return;
+    const timer = window.setInterval(() => setSlideIndex((index) => (index + 1) % slides.length), 6500);
+    return () => window.clearInterval(timer);
+  }, [slides.length]);
+
+  useEffect(() => {
+    setSlideIndex((index) => index % slides.length);
+  }, [slides.length]);
+
+  function handleTouchStart(e: ReactTouchEvent) {
+    touchStartXRef.current = e.touches[0]?.clientX ?? null;
+  }
+  function handleTouchEnd(e: ReactTouchEvent) {
+    const start = touchStartXRef.current;
+    touchStartXRef.current = null;
+    if (start === null || slides.length < 2) return;
+    const delta = (e.changedTouches[0]?.clientX ?? start) - start;
+    if (Math.abs(delta) < 40) return;
+    setSlideIndex((index) => (index + (delta < 0 ? 1 : -1) + slides.length) % slides.length);
+  }
+
+  const slide = slides[slideIndex % slides.length];
+  return <div className="native-archive-slider" aria-label={language === "ur" ? "خاندانی آرکائیو سلائیڈر" : "Apna Sajra family archive slider"} onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd}>
+    {slide.type === "intro" ? (
+      <div key={`intro-${slideIndex}`} className="native-archive-intro profession-slide-in">
+        <span className="eyebrow">{t(language, "eyebrowHero")}</span>
+        <h1>{t(language, "heroLegacyTitleLine1")}<br />{t(language, "heroLegacyTitleLine2")}</h1>
+        <p>{t(language, "heroLegacyCopy")}</p>
+      </div>
+    ) : (
+      <article key={`member-${slide.member.id}`} className="native-archive-member-slide profession-slide-in">
+        <button type="button" className="native-archive-member-photo" onClick={() => onOpen(slide.member.id)} aria-label={`Open ${displayName(slide.member, language)} profile`}>
+          <img src={photoSrc(slide.member.photo)} alt={displayName(slide.member, language)} decoding="async" />
+        </button>
+        <div className="native-archive-member-details">
+          <span className="eyebrow native-archive-gender">{t(language, slide.member.gender === "male" ? "genderMale" : "genderFemale")}</span>
+          <h2>{displayName(slide.member, language)}</h2>
+          {slide.member.profession?.trim() ? <span className="native-archive-profession">{professionLabel(language, slide.member.profession.trim())}</span> : null}
+          {slide.member.bio?.trim() ? <ProfessionPhotoBio key={slide.member.id} bio={slide.member.bio.trim()} language={language} onOpen={() => onOpen(slide.member.id)} /> : null}
+        </div>
+      </article>
+    )}
+    {slides.length > 1 ? <div className="native-archive-progress" aria-hidden="true"><span style={{ width: `${((slideIndex + 1) / slides.length) * 100}%` }} /></div> : null}
+  </div>;
+}
+
 function collectStorageMediaUrls(value: unknown, output = new Set<string>(), skipActivityLog = false): Set<string> {
   if (!value || typeof value !== "object") return output;
   if (Array.isArray(value)) { value.forEach((item) => collectStorageMediaUrls(item, output)); return output; }
@@ -3333,7 +3398,8 @@ export default function App() {
     ] : []),
     ...(!isLoggedIn ? [{ key: "dua", label: t(language, "postDuaButton"), onClick: () => navigate({ page: "dua" }) }] : []),
     { key: "home", label: NAV_LABELS[language].home, onClick: () => navigate({ page: "home" }) },
-    { key: "tree", label: NAV_LABELS[language].tree, onClick: () => navigate({ page: "tree" }) },
+    { key: "open-tree", label: t(language, "openFamilyTreeButton"), onClick: () => navigate({ page: "tree" }) },
+    { key: "suggest-edit", label: t(language, "suggestEditButton"), onClick: () => openSuggestionEditor() },
     { key: "my-family-link", label: t(language, "myFamilyNavLabel"), onClick: () => goToMyFamily() },
     { key: "roots", label: NAV_LABELS[language].roots, onClick: () => navigate({ page: "roots" }) },
     { key: "gallery", label: NAV_LABELS[language].gallery, onClick: () => navigate({ page: "gallery" }) },
@@ -4771,17 +4837,21 @@ export default function App() {
             <a className="btn" href="https://github.com/larrysm786786/sajra/releases/latest/download/Sajra.apk">{t(language, "downloadAppButton")}</a>
           </div>
         ) : null}
-        <section className="hero">
-          <span className="eyebrow">{t(language, "eyebrowHero")}</span>
-          <h1 className="hero-legacy-title">{t(language, "heroLegacyTitleLine1")}<br />{t(language, "heroLegacyTitleLine2")}</h1>
-          <p className="hero-legacy-copy">{t(language, "heroLegacyCopy")}</p>
-          <ProfessionPhotoSlider members={state.members} language={language} onOpen={(id) => navigate({ page: "member", memberId: id })} />
+        <section className={`hero${Capacitor.isNativePlatform() ? " native-archive-hero" : ""}`}>
+          {Capacitor.isNativePlatform() ? (
+            <NativeArchiveSlider members={state.members} language={language} onOpen={(id) => navigate({ page: "member", memberId: id })} />
+          ) : <>
+            <span className="eyebrow">{t(language, "eyebrowHero")}</span>
+            <h1 className="hero-legacy-title">{t(language, "heroLegacyTitleLine1")}<br />{t(language, "heroLegacyTitleLine2")}</h1>
+            <p className="hero-legacy-copy">{t(language, "heroLegacyCopy")}</p>
+            <ProfessionPhotoSlider members={state.members} language={language} onOpen={(id) => navigate({ page: "member", memberId: id })} />
+          </>}
         </section>
 
         {Capacitor.isNativePlatform() ? (
           <section className="native-home-menu section" aria-label={language === "ur" ? "ایپ مینو" : "App menu"}>
             <div className="native-home-menu-grid">
-              {nativeHomeQuickLinks.map((item) => (
+              {nativeHomeQuickLinks.filter((item) => !["home", "settings", "notifications", "guide", "about"].includes(item.key)).map((item) => (
                 <button key={item.key} type="button" className="native-home-menu-item" onClick={item.onClick} aria-label={item.label}>
                   <span className="native-home-menu-icon"><HomeMenuIcon itemKey={item.key} />{item.badge ? <span className="native-home-menu-badge">{item.badge > 99 ? "99+" : formatNumber(item.badge, language)}</span> : null}</span>
                   <span className="native-home-menu-label">{item.label}</span>
@@ -4809,10 +4879,10 @@ export default function App() {
           </section>
         ) : null}
         <section className="hero-tools section">
-          <div className="hero-actions">
+          {!Capacitor.isNativePlatform() ? <div className="hero-actions">
             <button className="btn" type="button" onClick={() => navigate({ page: "tree" })}>{t(language, "openFamilyTreeButton")}</button>
             <button className="btn-ghost" type="button" onClick={() => openSuggestionEditor()}>{t(language, "suggestEditButton")}</button>
-          </div>
+          </div> : null}
           {suggestionSent ? <p className="hint">{t(language, "suggestionSentMessage")}</p> : null}
           {myFamilyHint ? <p className="hint">{myFamilyHint}</p> : null}
           <div className="hero-search" style={{ position: "relative" }}>
@@ -5183,7 +5253,7 @@ export default function App() {
         </div> : null}
         <button
           type="button"
-          className={`hamburger-btn${mobileNavOpen ? " open" : ""}`}
+          className={`hamburger-btn${mobileNavOpen ? " open" : ""}${isNativeApp ? " native-more-btn" : ""}`}
           aria-label={mobileNavOpen ? t(language, "ariaCloseMenu") : t(language, "ariaOpenMenu")}
           aria-expanded={mobileNavOpen}
           onClick={() => setMobileNavOpen((open) => !open)}
@@ -5192,7 +5262,13 @@ export default function App() {
           <span />
           <span />
         </button>
-        <nav className={`topnav${mobileNavOpen ? " open" : ""}${isLoggedIn ? " topnav-authed" : ""}`}>
+        <nav className={`topnav${mobileNavOpen ? " open" : ""}${isLoggedIn ? " topnav-authed" : ""}${isNativeApp ? " native-menu-popover" : ""}`}>
+          {isNativeApp ? (
+            <div className="native-menu-options">
+              <NavLink active={route.page === "guide"} onClick={() => { navigate({ page: "guide" }); setMobileNavOpen(false); }}>{NAV_LABELS[language].guide}</NavLink>
+              <NavLink active={route.page === "about"} onClick={() => { navigate({ page: "about" }); setMobileNavOpen(false); }}>{NAV_LABELS[language].about}</NavLink>
+            </div>
+          ) : <>
           {isLoggedIn || isMemberLoggedIn ? (
             <button type="button" className="nav-profile-card" onClick={() => {
               if (isMemberLoggedIn && memberProfileSession) navigate({ page: "member", memberId: Number(memberProfileSession.member.id) });
@@ -5316,6 +5392,7 @@ export default function App() {
               <button type="button" className="toggle" onClick={() => navigate({ page: "admin" })}>{t(language, "navLoginLabel")}</button>
             )}
           </div>
+          </>}
         </nav>
         <div className="header-actions">
           <span className="visitor-counter" title={t(language, "totalVisitorsLabel")} aria-label={`${t(language, "totalVisitorsLabel")}: ${state.visitorCount ?? 0}`}>
@@ -5340,7 +5417,7 @@ export default function App() {
         </div>
       </header>
 
-      {mobileNavOpen ? <div className="nav-backdrop" onClick={() => setMobileNavOpen(false)} /> : null}
+      {mobileNavOpen && !isNativeApp ? <div className="nav-backdrop" onClick={() => setMobileNavOpen(false)} /> : null}
 
       {content}
       {isNativeApp ? <nav className="native-bottom-bar" aria-label={language === "ur" ? "ایپ نیویگیشن" : "App navigation"}>
