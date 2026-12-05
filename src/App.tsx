@@ -906,8 +906,8 @@ function NativeArchiveSlider({ members, language, onOpen }: { members: Member[];
           <span className="eyebrow native-archive-gender">{t(language, slide.member.gender === "male" ? "genderMale" : "genderFemale")}</span>
           <h2>{displayName(slide.member, language)}</h2>
           {slide.member.profession?.trim() ? <span className="native-archive-profession">{professionLabel(language, slide.member.profession.trim())}</span> : null}
-          {slide.member.bio?.trim() ? <ProfessionPhotoBio key={slide.member.id} bio={slide.member.bio.trim()} language={language} onOpen={() => onOpen(slide.member.id)} /> : null}
         </div>
+        {slide.member.bio?.trim() ? <ProfessionPhotoBio key={slide.member.id} bio={slide.member.bio.trim()} language={language} onOpen={() => onOpen(slide.member.id)} /> : null}
       </article>
     )}
     {slides.length > 1 ? <div className="native-archive-progress" aria-hidden="true"><span style={{ width: `${((slideIndex + 1) / slides.length) * 100}%` }} /></div> : null}
