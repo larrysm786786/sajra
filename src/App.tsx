@@ -3389,29 +3389,24 @@ export default function App() {
   ] : [];
 
   const nativeHomeQuickLinks: { key: string; label: string; badge?: number; onClick: () => void }[] = [
-    ...(isLoggedIn || isMemberLoggedIn ? [{ key: "my-family", label: t(language, "myFamilyNavLabel"), onClick: () => {
-      if (isMemberLoggedIn && memberProfileSession) navigate({ page: "member", memberId: Number(memberProfileSession.member.id) });
-      else goToMyFamily();
-    } }] : []),
     ...(isLoggedIn ? adminNavMenuItems.map((item) => ({
       key: `admin-${item.key}`,
       label: item.key === "members" ? t(language, "addMemberButton") : item.key === "users" ? t(language, "addUserButton") : item.key === "gallery" ? t(language, "addGalleryPhotoButton") : item.label,
       badge: item.badge,
       onClick: () => { navigate({ page: "admin" }); setAdminSection(item.key); setPasswordChangeError(""); setPasswordChangeSuccess(false); }
     })) : []),
-    ...(isLoggedIn && canManageFamilyFeatures ? [
-      { key: "family-quiz", label: "Add Inami muqabla", onClick: () => navigate({ page: "quiz" }) },
-      { key: "family-committee", label: "Family committee", onClick: () => navigate({ page: "committees" }) }
-    ] : []),
     ...(!isLoggedIn ? [{ key: "dua", label: t(language, "postDuaButton"), onClick: () => navigate({ page: "dua" }) }] : []),
     { key: "home", label: NAV_LABELS[language].home, onClick: () => navigate({ page: "home" }) },
     { key: "open-tree", label: t(language, "openFamilyTreeButton"), onClick: () => navigate({ page: "tree" }) },
     { key: "suggest-edit", label: t(language, "suggestEditButton"), onClick: () => openSuggestionEditor() },
-    { key: "my-family-link", label: t(language, "myFamilyNavLabel"), onClick: () => goToMyFamily() },
+    { key: "my-family-link", label: t(language, "myFamilyNavLabel"), onClick: () => {
+      if (isMemberLoggedIn && memberProfileSession) navigate({ page: "member", memberId: Number(memberProfileSession.member.id) });
+      else goToMyFamily();
+    } },
     { key: "roots", label: NAV_LABELS[language].roots, onClick: () => navigate({ page: "roots" }) },
     { key: "gallery", label: NAV_LABELS[language].gallery, onClick: () => navigate({ page: "gallery" }) },
     { key: "quiz", label: canManageFamilyFeatures ? "Add Inami muqabla" : "Inami muqabla", onClick: () => navigate({ page: "quiz" }) },
-    { key: "committee", label: "Committee", onClick: () => navigate({ page: "committees" }) },
+    { key: "committee", label: "Family Committee", onClick: () => navigate({ page: "committees" }) },
     { key: "notifications", label: isLoggedIn ? t(language, "postAnnouncementButton") : t(language, "navNotificationsLabel"), badge: notificationBadgeCount, onClick: () => navigate({ page: "notifications" }) },
     ...(state.donationSettings.activeCauses.length ? [{ key: "donations", label: t(language, "navDonationsLabel"), onClick: () => navigate({ page: "donations" }) }] : []),
     { key: "live", label: isLoggedIn && canAddLiveStreaming ? t(language, "addLiveStreamingLabel") : t(language, "navLiveLabel"), badge: unseenLiveStreamCount, onClick: () => navigate({ page: "live" }) },

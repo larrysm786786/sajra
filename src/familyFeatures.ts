@@ -92,9 +92,9 @@ export async function createCommittee(input: { title: string; description: strin
   return (await invoke("create_committee", input)).committee as SavingsCommittee;
 }
 export async function deleteCommittee(committeeId: string) { await invoke("delete_committee", { committeeId }); }
-export async function joinCommittee(input: { committeeId: string; memberId: number; memberName: string }) { await invoke("join_committee", input); }
+export async function joinCommittee(input: { committeeId: string; memberId: number; memberToken: string }) { await invoke("join_committee", input); }
 export async function reviewCommitteeMember(input: { committeeId: string; memberId: number; decision: "approved" | "rejected" }) { await invoke("review_committee_member", input); }
 export async function lockCommittee(committeeId: string) { await invoke("lock_committee", { committeeId }); }
-export async function setCommitteeStatus(committeeId: string, status: "paused" | "completed" | "cancelled") { await invoke("set_committee_status", { committeeId, status }); }
+export async function setCommitteeStatus(committeeId: string, status: "active" | "paused" | "completed" | "cancelled") { await invoke("set_committee_status", { committeeId, status }); }
 export async function markCommitteeContribution(input: { committeeId: string; memberId: number; cycleNumber: number; received: boolean }) { await invoke("mark_committee_contribution", input); }
 export async function markCommitteePayout(input: { committeeId: string; cycleNumber: number; paid: boolean }) { await invoke("mark_committee_payout", input); }

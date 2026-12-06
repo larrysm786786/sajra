@@ -587,6 +587,7 @@ Deno.serve(async (req) => {
   if (action === "join_committee") {
     const id = body.committeeId, memberId = Number(body.memberId);
     if (!uuid(id) || !Number.isSafeInteger(memberId) || memberId <= 0) return fail("Choose your Sajra member profile.");
+    if (!await verifyMemberSession(memberId, body.memberToken)) return fail("Log in to your Sajra member profile before requesting to join.", 401);
     const [committee, member] = await Promise.all([admin.from("savings_committees").select("status").eq("id", id).maybeSingle(), getMember(memberId)]);
     if (!committee.data || committee.data.status !== "enrolling" || !member) return fail("This committee is not accepting participants.");
     const { error } = await admin.from("savings_committee_members").insert({ committee_id: id, member_id: memberId, member_name: member.name });
@@ -616,7 +617,17 @@ Deno.serve(async (req) => {
   if (action === "set_committee_status") {
     const actor = await staff(); if (actor instanceof Response) return actor;
     const id = body.committeeId, status = body.status;
-    if (!uuid(id) || !["paused", "completed", "cancelled"].includes(String(status))) return fail("Invalid committee status.");
+    if (!uuid(id) || !["active", "paused", "completed", "cancelled"].includes(String(status))) return fail("Invalid committee status.");
+    if (status === "completed") {
+      const { data: committee, error: lookupError } = await admin.from("savings_committees").select("status").eq("id", id).maybeSingle();
+      if (lookupError || !committee) return fail("Could not find the committee.", 404);
+      if (committee.status !== "active") return fail("Only an active committee can be completed.", 409);
+      const [{ count: payoutCount }, { count: paidCount }] = await Promise.all([
+        admin.from("savings_committee_payouts").select("id", { count: "exact", head: true }).eq("committee_id", id),
+        admin.from("savings_committee_payouts").select("id", { count: "exact", head: true }).eq("committee_id", id).eq("status", "paid")
+      ]);
+      if (!payoutCount || payoutCount !== paidCount) return fail("Record every monthly payout as paid before completing this committee.", 409);
+    }
     const { error } = await admin.from("savings_committees").update({ status }).eq("id", id);
     if (error) return fail("Could not update the committee.", 500);
     await audit(actor, "committee", String(id), String(status));
