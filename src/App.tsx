@@ -5446,21 +5446,16 @@ export default function App() {
           <SettingsNavIcon /><span className="native-bottom-label">{language === "ur" ? "ترتیبات" : "Settings"}</span>
         </button>
         <button type="button" className="native-bottom-item native-bottom-auth" aria-label={isHeaderLoggedIn ? t(language, "settingsTitle") : t(language, "navLoginLabel")} title={isHeaderLoggedIn ? t(language, "settingsTitle") : t(language, "navLoginLabel")} onClick={() => isHeaderLoggedIn ? navigate({ page: "settings" }) : navigate({ page: "admin" })}>
-          <span className="native-bottom-auth-avatar">
+          <span className={`native-bottom-auth-avatar${isHeaderLoggedIn ? " is-authenticated" : ""}`}>
             {isHeaderLoggedIn ? (navProfilePhoto ? <img src={photoSrc(navProfilePhoto)} alt="" /> : <span>{initialsOf(navProfileName || t(language, isAdmin ? "adminOption" : isMemberLoggedIn ? "membersLabel" : "editorOption"))}</span>) : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0M19 8h4m-2-2v4" /></svg>}
           </span>
-          <span className="native-bottom-label">{t(language, "navLoginLabel")}</span>
+          {!isHeaderLoggedIn ? <span className="native-bottom-label">{t(language, "navLoginLabel")}</span> : null}
         </button>
         <button type="button" className={`native-bottom-item native-bottom-tree${route.page === "tree" ? " active" : ""}`} aria-label={t(language, "openFamilyTreeButton")} title={t(language, "openFamilyTreeButton")} onClick={() => navigate({ page: "tree" })}>
           <HomeMenuIcon itemKey="open-tree" /><span className="native-bottom-label">{t(language, "openFamilyTreeButton")}</span>
         </button>
       </nav> : null}
-      {/* Hidden (not unmounted) while the hamburger panel is open, so an in-progress chat isn't
-          lost - the panel's own z-index sits below this widget's, which would otherwise let the
-          floating launcher button cover whatever sits at the bottom of the open panel. */}
-      <div style={mobileNavOpen ? { display: "none" } : undefined}>
-        <SajraChat appName={state.appName} language={language} members={state.members} onOpenMember={(id) => navigate({ page: "member", memberId: id })} onFeedback={submitChatFeedback} />
-      </div>
+      <SajraChat appName={state.appName} language={language} members={state.members} onOpenMember={(id) => navigate({ page: "member", memberId: id })} onFeedback={submitChatFeedback} />
 
       {supabaseConfigured && (syncStatus === "error" || syncStatus === "conflict") ? (
         <p className="footer-note">

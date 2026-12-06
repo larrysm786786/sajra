@@ -2838,7 +2838,9 @@ html[lang="ur"] .select {
   .native-bottom-auth { flex-basis: 20%; }
   .native-bottom-auth::after { display: none; }
   .native-bottom-auth-avatar { display: grid; width: 22px; height: 22px; flex: 0 0 22px; place-items: center; overflow: hidden; border: 0; border-radius: 0; color: inherit; background: transparent; font-size: 9px; font-weight: 750; }
+  .native-bottom-auth-avatar.is-authenticated { width: 34px; height: 34px; flex-basis: 34px; border: 1px solid #b9cbe0; border-radius: 50%; background: #f2f7fc; }
   .native-bottom-auth-avatar img { display: block; width: 22px; height: 22px; object-fit: cover; }
+  .native-bottom-auth-avatar.is-authenticated img { width: 100%; height: 100%; }
   .native-bottom-auth-avatar svg { width: 22px; height: 22px; }
   .native-bottom-label { display: block; max-width: 100%; overflow: hidden; color: inherit; font-size: 9px; font-weight: 650; line-height: 1.1; text-overflow: ellipsis; }
   .native-bottom-item::after { position: absolute; right: 50%; bottom: 1px; width: 18px; height: 2px; border-radius: 2px; background: transparent; content: ""; transform: translateX(50%); }
@@ -2846,8 +2848,10 @@ html[lang="ur"] .select {
   .native-bottom-item.active::after { background: #71d0f6; }
   .native-bottom-item:focus-visible { outline: 2px solid #71d0f6; outline-offset: -2px; }
   .native-bottom-item:active { background: #2e5185; color: #fff; }
+  .native-bottom-item:active .native-bottom-auth-avatar.is-authenticated { border-color: rgba(255, 255, 255, .8); }
   @media (hover: hover) and (pointer: fine) {
     .native-bottom-item:hover { color: #fff; background: #2e5185; }
+    .native-bottom-item:hover .native-bottom-auth-avatar.is-authenticated { border-color: rgba(255, 255, 255, .8); }
   }
   @media (hover: none) and (pointer: coarse) {
     .native-bottom-item:hover:not(:active) { color: #2e5185; background: transparent; }
@@ -3304,7 +3308,8 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .member-profile-auth-actions { display: flex; align-items: center; gap: 6px; }
 .member-profile-auth-actions .responsive-action-button { flex: 0 0 40px; width: 40px; min-width: 40px; height: 40px; padding: 0; justify-content: center; }
 .member-profile-auth-actions .responsive-action-label { display: none; }
-.member-settings-logout { justify-content: flex-end; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
+.member-settings-logout { width: 100%; justify-content: center !important; margin: 20px auto 0; padding-top: 16px; border-top: 1px solid var(--border); }
+.member-settings-logout > button { margin-inline: auto; }
 .member-profile-contact-list { display: grid; gap: 8px; margin-top: 12px; }
 .member-profile-contact-list .member-contact-item { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
 .member-biography { margin-top: 16px; }
