@@ -1888,6 +1888,12 @@ export default function App() {
     navigate({ page: "home" });
   }
 
+  function logoutMemberProfile() {
+    try { sessionStorage.removeItem(MEMBER_PROFILE_SESSION_KEY); } catch { /* Clear app state even when storage is unavailable. */ }
+    setMemberProfileSession(null);
+    navigate({ page: "home" });
+  }
+
   async function handleForgotPasswordSubmit(event: FormEvent) {
     event.preventDefault();
     if (!supabaseConfigured) {
@@ -4412,6 +4418,7 @@ export default function App() {
           {Capacitor.isNativePlatform() ? <AppUpdaterCard language={language} isAdmin={isAdmin} canUseBiometric={isLoggedIn && (isAdmin || userRole === "editor")} canReceiveAdminAlerts={isLoggedIn && (isAdmin || userRole === "editor" || userRole === "contributor")} /> : null}
           {isLoggedIn ? renderAccountSecuritySettings() : null}
           {isMemberLoggedIn && memberProfileSession ? <MemberPasswordSettings language={language} session={memberProfileSession} onSessionChange={setMemberProfileSession} /> : null}
+          {isHeaderLoggedIn ? <div className="actions-row member-settings-logout"><button type="button" className="btn-ghost" onClick={isLoggedIn ? logout : logoutMemberProfile}>{t(language, "logoutButton")}</button></div> : null}
         </section>
       );
     }
@@ -5438,10 +5445,11 @@ export default function App() {
         <button type="button" className={`native-bottom-item${route.page === "settings" ? " active" : ""}`} aria-label={language === "ur" ? "ترتیبات" : "Settings"} title={language === "ur" ? "ترتیبات" : "Settings"} onClick={() => navigate({ page: "settings" })}>
           <SettingsNavIcon /><span className="native-bottom-label">{language === "ur" ? "ترتیبات" : "Settings"}</span>
         </button>
-        <button type="button" className="native-bottom-item native-bottom-auth" aria-label={isHeaderLoggedIn ? t(language, "logoutButton") : t(language, "navLoginLabel")} title={isHeaderLoggedIn ? t(language, "logoutButton") : t(language, "navLoginLabel")} onClick={() => isHeaderLoggedIn ? logout() : navigate({ page: "admin" })}>
+        <button type="button" className="native-bottom-item native-bottom-auth" aria-label={isHeaderLoggedIn ? t(language, "settingsTitle") : t(language, "navLoginLabel")} title={isHeaderLoggedIn ? t(language, "settingsTitle") : t(language, "navLoginLabel")} onClick={() => isHeaderLoggedIn ? navigate({ page: "settings" }) : navigate({ page: "admin" })}>
           <span className="native-bottom-auth-avatar">
             {isHeaderLoggedIn ? (navProfilePhoto ? <img src={photoSrc(navProfilePhoto)} alt="" /> : <span>{initialsOf(navProfileName || t(language, isAdmin ? "adminOption" : isMemberLoggedIn ? "membersLabel" : "editorOption"))}</span>) : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0M19 8h4m-2-2v4" /></svg>}
           </span>
+          <span className="native-bottom-label">{t(language, "navLoginLabel")}</span>
         </button>
         <button type="button" className={`native-bottom-item native-bottom-tree${route.page === "tree" ? " active" : ""}`} aria-label={t(language, "openFamilyTreeButton")} title={t(language, "openFamilyTreeButton")} onClick={() => navigate({ page: "tree" })}>
           <HomeMenuIcon itemKey="open-tree" /><span className="native-bottom-label">{t(language, "openFamilyTreeButton")}</span>
