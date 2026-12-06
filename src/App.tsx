@@ -804,6 +804,7 @@ function ProfessionPhotoBio({ bio, language, onOpen }: { bio: string; language: 
   }, [bio]);
 
   return <div className="profession-photo-bio">
+    <strong className="profession-photo-bio-title">{t(language, "biographyTitle")}</strong>
     <p ref={paragraphRef} className="is-collapsed">{bio}</p>
     {hasMore ? <button type="button" className="profession-photo-read-more" onClick={onOpen}>{`…${t(language, "readMoreLabel")}`}</button> : null}
   </div>;
@@ -898,8 +899,8 @@ function NativeArchiveSlider({ members, language, onOpen }: { members: Member[];
         <p>{t(language, "heroLegacyCopy")}</p>
       </div>
     ) : (
-      <article key={`member-${slide.member.id}`} className="native-archive-member-slide profession-slide-in">
-        <button type="button" className="native-archive-member-photo" onClick={() => onOpen(slide.member.id)} aria-label={`Open ${displayName(slide.member, language)} profile`}>
+      <article key={`member-${slide.member.id}`} className="native-archive-member-slide profession-slide-in" role="link" tabIndex={0} aria-label={`Open ${displayName(slide.member, language)} profile`} onClick={(event) => { if (event.target instanceof Element && event.target.closest("button")) return; onOpen(slide.member.id); }} onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); onOpen(slide.member.id); } }}>
+        <button type="button" className="native-archive-member-photo" onClick={(event) => { event.stopPropagation(); onOpen(slide.member.id); }} aria-label={`Open ${displayName(slide.member, language)} profile`}>
           <img src={photoSrc(slide.member.photo)} alt={displayName(slide.member, language)} decoding="async" />
         </button>
         <div className="native-archive-member-details">
@@ -4851,7 +4852,7 @@ export default function App() {
         {Capacitor.isNativePlatform() ? (
           <section className="native-home-menu section" aria-label={language === "ur" ? "ایپ مینو" : "App menu"}>
             <div className="native-home-menu-grid">
-              {nativeHomeQuickLinks.filter((item) => !["home", "settings", "notifications", "guide", "about"].includes(item.key)).map((item) => (
+              {nativeHomeQuickLinks.filter((item) => !["home", "settings", "notifications", "guide", "about", "auth"].includes(item.key)).map((item) => (
                 <button key={item.key} type="button" className="native-home-menu-item" onClick={item.onClick} aria-label={item.label}>
                   <span className="native-home-menu-icon"><HomeMenuIcon itemKey={item.key} />{item.badge ? <span className="native-home-menu-badge">{item.badge > 99 ? "99+" : formatNumber(item.badge, language)}</span> : null}</span>
                   <span className="native-home-menu-label">{item.label}</span>
@@ -5267,6 +5268,7 @@ export default function App() {
             <div className="native-menu-options">
               <NavLink active={route.page === "guide"} onClick={() => { navigate({ page: "guide" }); setMobileNavOpen(false); }}>{NAV_LABELS[language].guide}</NavLink>
               <NavLink active={route.page === "about"} onClick={() => { navigate({ page: "about" }); setMobileNavOpen(false); }}>{NAV_LABELS[language].about}</NavLink>
+              <NavLink active={route.page === "settings"} badge={appUpdateAvailable ? 1 : 0} language={language} onClick={() => { navigate({ page: "settings" }); setMobileNavOpen(false); }}>{t(language, "navSettingsLabel")}</NavLink>
             </div>
           ) : <>
           {isLoggedIn || isMemberLoggedIn ? (
@@ -5435,6 +5437,14 @@ export default function App() {
         </button>
         <button type="button" className={`native-bottom-item${route.page === "settings" ? " active" : ""}`} aria-label={language === "ur" ? "ترتیبات" : "Settings"} title={language === "ur" ? "ترتیبات" : "Settings"} onClick={() => navigate({ page: "settings" })}>
           <SettingsNavIcon /><span className="native-bottom-label">{language === "ur" ? "ترتیبات" : "Settings"}</span>
+        </button>
+        <button type="button" className="native-bottom-item native-bottom-auth" aria-label={isHeaderLoggedIn ? t(language, "logoutButton") : t(language, "navLoginLabel")} title={isHeaderLoggedIn ? t(language, "logoutButton") : t(language, "navLoginLabel")} onClick={() => isHeaderLoggedIn ? logout() : navigate({ page: "admin" })}>
+          <span className="native-bottom-auth-avatar">
+            {isHeaderLoggedIn ? (navProfilePhoto ? <img src={photoSrc(navProfilePhoto)} alt="" /> : <span>{initialsOf(navProfileName || t(language, isAdmin ? "adminOption" : isMemberLoggedIn ? "membersLabel" : "editorOption"))}</span>) : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0M19 8h4m-2-2v4" /></svg>}
+          </span>
+        </button>
+        <button type="button" className={`native-bottom-item native-bottom-tree${route.page === "tree" ? " active" : ""}`} aria-label={t(language, "openFamilyTreeButton")} title={t(language, "openFamilyTreeButton")} onClick={() => navigate({ page: "tree" })}>
+          <HomeMenuIcon itemKey="open-tree" /><span className="native-bottom-label">{t(language, "openFamilyTreeButton")}</span>
         </button>
       </nav> : null}
       {/* Hidden (not unmounted) while the hamburger panel is open, so an in-progress chat isn't

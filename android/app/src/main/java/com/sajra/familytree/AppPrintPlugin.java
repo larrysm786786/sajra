@@ -33,7 +33,10 @@ public class AppPrintPlugin extends Plugin {
             try {
                 WebView webView = (WebView) getBridge().getWebView();
                 PrintManager printManager = (PrintManager) activity.getSystemService(Context.PRINT_SERVICE);
-                String jobName = getContext().getApplicationInfo().loadLabel(getContext().getPackageManager()) + " Document";
+                String requestedTitle = call.getString("title");
+                String jobName = requestedTitle == null || requestedTitle.trim().isEmpty()
+                    ? getContext().getApplicationInfo().loadLabel(getContext().getPackageManager()) + " Document"
+                    : requestedTitle.trim();
                 PrintAttributes attributes = new PrintAttributes.Builder()
                     .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
                     .setResolution(new PrintAttributes.Resolution("pdf", "pdf", 300, 300))

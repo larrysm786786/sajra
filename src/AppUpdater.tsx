@@ -27,7 +27,7 @@ type AppBiometricPlugin = {
 export const appBiometric = registerPlugin<AppBiometricPlugin>("AppBiometric");
 export const BIOMETRIC_LOCK_STORAGE_KEY = "sajra-biometric-lock-enabled";
 type AppPrintPlugin = {
-  print(): Promise<void>;
+  print(options?: { title?: string }): Promise<void>;
 };
 export const appPrint = registerPlugin<AppPrintPlugin>("AppPrint");
 type AppSpeechPlugin = {

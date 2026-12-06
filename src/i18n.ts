@@ -126,7 +126,7 @@ const STRINGS = {
     sendingSuggestion: "Sending...",
     submitActionFailed: "Could not send this. Please check your connection and try again.",
     sendSuggestionButton: "Send suggestion",
-    suggestEditButton: "Suggest an edit",
+    suggestEditButton: "Suggest Edit",
 
     notificationsEyebrow: "Apna Sajra",
     notificationsTitle: "Notifications",
@@ -142,7 +142,7 @@ const STRINGS = {
     eyebrowDua: "Dua requests",
     duaBoardTitle: "Dua requests",
     duaBoardSubtitle: "When someone is ill or going through a hard time, the family can post here so everyone can pray for them.",
-    postDuaButton: "Post a dua request",
+    postDuaButton: "Dua Request",
     duaSentMessage: "Your dua request has been posted. May Allah make it easy.",
     noDuaRequestsYet: "No dua requests right now, alhamdulillah.",
     duaFulfilledTitle: "Alhamdulillah - fulfilled",
@@ -320,7 +320,7 @@ const STRINGS = {
     heroParagraph: "Sajra keeps our family tree, profiles and old photographs in one place, so every branch of the family stays connected.",
     readMoreLabel: "Read more",
     readLessLabel: "Read less",
-    openFamilyTreeButton: "Open Family Tree",
+    openFamilyTreeButton: "Family Tree",
 
     guideEyebrow: "Getting started",
     guideTitle: "How to use Apna Sajra",
