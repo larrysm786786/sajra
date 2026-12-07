@@ -5992,7 +5992,7 @@ export default function App() {
               <div className="span-12 donation-qr-box">
                 {state.donationSettings.qrCodeImage ? <img src={state.donationSettings.qrCodeImage} alt={t(language, "donationQrAlt")} /> : null}
                 {state.donationSettings.upiId ? <p className="hint">{t(language, "donationUpiIdLabel")}: <strong>{state.donationSettings.upiId}</strong></p> : null}
-                <p className="hint">{t(language, "donationPayThenSubmitHint")}</p>
+                {!Capacitor.isNativePlatform() ? <p className="hint">{t(language, "donationPayThenSubmitHint")}</p> : null}
               </div>
             ) : null}
           </div>

@@ -185,7 +185,7 @@ export function MemberSelfService({
     {!session ? <div><p className="notice">{c.sharedLoginPrompt}</p><button type="button" className="btn" onClick={onRequestLogin}>{c.signIn}</button></div> : setupRequired ? <form className="card member-self-service-form" onSubmit={(event) => void handlePassword(event)}>
       <h2>{setupRequired ? c.setPassword : c.changePassword}</h2><label>{c.newPassword}<input className="field" type="password" autoComplete="new-password" minLength={10} required value={password} onChange={(event) => setPassword(event.target.value)} /></label>
       <label>{c.confirmPassword}<input className="field" type="password" autoComplete="new-password" minLength={10} required value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} /></label>
-      <button className="btn" disabled={busy}>{busy ? "Saving..." : c.savePassword}</button>
+      <button className="btn" disabled={busy}>{busy ? (language === "ur" ? "محفوظ ہو رہا ہے..." : "Saving...") : c.savePassword}</button>
     </form> : sent ? <p className="notice success">{c.sent}{familyPhotoWasSent ? ` ${c.familyPhotoSent}` : ""}</p> : profile ? <div className="member-self-edit-stack"><form className="notice member-self-service-form member-profile-edit-form" onSubmit={(event) => void handleSubmit(event)}>
       <div className="member-self-photo"><img src={photo || "/logo/logo.jpg"} alt="" /><label className="btn-ghost">{c.choosePhoto}<input type="file" accept="image/*" onChange={(event) => void handlePhoto(event)} /></label></div>
       <label><span className="sr-only">{c.name}</span><input className="field" required maxLength={160} value={name} onChange={(event) => setName(event.target.value)} placeholder={c.namePlaceholder} /></label>
@@ -208,7 +208,7 @@ export function MemberSelfService({
         {familyPhotoWasSent ? <p className="notice success">{c.familyPhotoSent}</p> : null}
       </section>
       <SelfPublicationEditor publications={publications} onChange={setPublications} language={language} onBusyChange={setPublicationBusy} />
-      <button className="btn" disabled={busy || publicationBusy}>{busy || publicationBusy ? "…" : c.submit}</button>
+      <button className="btn" disabled={busy || publicationBusy}>{busy ? (language === "ur" ? "جمع ہو رہا ہے..." : "Submitting...") : publicationBusy ? (language === "ur" ? "اپ لوڈ مکمل ہونے کا انتظار کریں..." : "Waiting for upload...") : c.submit}</button>
     </form></div> : null}
   </section>;
 }
@@ -248,6 +248,6 @@ export function MemberPasswordSettings({ language, session, onSessionChange }: {
     <label>{c.confirmPassword}<input className="field" type="password" autoComplete="new-password" minLength={10} required value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} /></label>
     {error ? <p className="notice danger" role="alert">{error}</p> : null}
     {saved ? <p className="notice success">{t(language, "passwordChangedSuccess")}</p> : null}
-    <div className="actions-row"><button className="btn" disabled={busy}>{busy ? "Saving..." : c.savePassword}</button></div>
+    <div className="actions-row"><button className="btn" disabled={busy}>{busy ? (language === "ur" ? "محفوظ ہو رہا ہے..." : "Saving...") : c.savePassword}</button></div>
   </form>;
 }
