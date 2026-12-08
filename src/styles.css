@@ -2130,7 +2130,8 @@ input[type="file"]:not([hidden]):focus-visible {
   display: grid;
   place-items: center;
   padding: 20px;
-  z-index: 50;
+  /* Keep dialogs above the APK's fixed bottom navigation. */
+  z-index: 80;
 }
 
 .modal-card {
@@ -2851,6 +2852,20 @@ html[lang="ur"] .select {
   .native-home-menu-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   @media (hover: hover) and (pointer: fine) { .native-home-menu-item:hover { border-color: var(--accent); background: var(--accent-soft); } }
   .native-app-shell { padding-bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
+  .native-app-shell .modal-backdrop {
+    z-index: 80;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: calc(12px + env(safe-area-inset-top, 0px)) 12px calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+  .native-app-shell .modal-backdrop .modal-card {
+    width: 100%;
+    max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    border-radius: 16px;
+  }
   .native-bottom-bar {
     position: fixed;
     inset: auto 0 0;
