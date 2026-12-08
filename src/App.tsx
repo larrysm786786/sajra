@@ -2147,12 +2147,12 @@ export default function App() {
         <div className="admin-form-narrow">
           <form className="form-stack" onSubmit={handleChangePasswordSubmit}>
             <label>
-              {t(language, "newPasswordLabel")}
-              <PasswordField value={newPassword} onChange={setNewPassword} autoComplete="new-password" language={language} />
+              <span className="sr-only">{t(language, "newPasswordLabel")}</span>
+              <PasswordField value={newPassword} onChange={setNewPassword} autoComplete="new-password" language={language} placeholder={t(language, "newPasswordLabel")} ariaLabel={t(language, "newPasswordLabel")} />
             </label>
             <label>
-              {t(language, "confirmPasswordLabel")}
-              <PasswordField value={confirmPassword} onChange={setConfirmPassword} autoComplete="new-password" language={language} />
+              <span className="sr-only">{t(language, "confirmPasswordLabel")}</span>
+              <PasswordField value={confirmPassword} onChange={setConfirmPassword} autoComplete="new-password" language={language} placeholder={t(language, "confirmPasswordLabel")} ariaLabel={t(language, "confirmPasswordLabel")} />
             </label>
             {passwordChangeError ? <div className="notice danger">{passwordChangeError}</div> : null}
             {passwordChangeSuccess ? <div className="notice">{t(language, "passwordChangedSuccess")}</div> : null}
@@ -2161,9 +2161,7 @@ export default function App() {
 
           {isAdmin ? <div style={{ marginTop: 28, paddingTop: 20, borderTop: "1px solid var(--border)" }}>
             <strong>{t(language, "mfaSectionTitle")}</strong>
-            <p className="hint" style={{ marginTop: 6 }}>
-              {mfaFactors.some((factor) => factor.status === "verified") ? t(language, "mfaSectionSubtitleOn") : t(language, "mfaSectionSubtitleOff")}
-            </p>
+            {mfaFactors.some((factor) => factor.status === "verified") ? <p className="hint" style={{ marginTop: 6 }}>{t(language, "mfaSectionSubtitleOn")}</p> : null}
             {mfaEnrollment ? (
               <div style={{ marginTop: 12 }}>
                 <p className="hint">{t(language, "mfaScanInstruction")}</p>
@@ -5614,10 +5612,6 @@ export default function App() {
               <span className="sr-only">{t(language, "nameLabel")}</span>
               <input className="field" placeholder={t(language, "nameLabel")} value={memberDraft.name} onChange={(e) => setMemberDraft((current) => current ? { ...current, name: e.target.value } : current)} />
             </label>
-            <label className="span-6">
-              <span className="sr-only">{t(language, "urduNameLabel")}</span>
-              <input className="field" placeholder={t(language, "urduNameLabel")} value={memberDraft.nameUr} onChange={(e) => setMemberDraft((current) => current ? { ...current, nameUr: e.target.value } : current)} />
-            </label>
             <label className="span-4">
               <span className="sr-only">{t(language, "genderLabel")}</span>
               <select className="select" aria-label={t(language, "genderLabel")} value={memberDraft.gender} onChange={(e) => setMemberDraft((current) => current ? { ...current, gender: e.target.value as Gender } : current)}>
@@ -5690,7 +5684,7 @@ export default function App() {
                 onChange={(e) => handleMemberPhoto(e.target.files?.[0])}
               />
             </label>
-            {canAddToSlider ? <label className="span-12 hero-slider-admin-toggle"><input type="checkbox" checked={memberDraft.showInHeroSlider} disabled={!memberDraft.showInHeroSlider && !(Boolean(memberDraft.photo.trim()) && isSliderProfession(normalizeProfession(memberDraft.professionChoice === PROFESSION_OTHER ? memberDraft.professionOther : memberDraft.professionChoice)))} onChange={(event) => setMemberDraft((current) => current ? { ...current, showInHeroSlider: event.target.checked } : current)} /><span><strong>{t(language, "heroSliderToggleLabel")}</strong></span></label> : null}
+            {canAddToSlider ? <label className="span-12 hero-slider-admin-toggle"><span><strong>{t(language, "heroSliderToggleLabel")}</strong></span><input type="checkbox" checked={memberDraft.showInHeroSlider} disabled={!memberDraft.showInHeroSlider && !(Boolean(memberDraft.photo.trim()) && isSliderProfession(normalizeProfession(memberDraft.professionChoice === PROFESSION_OTHER ? memberDraft.professionOther : memberDraft.professionChoice)))} onChange={(event) => setMemberDraft((current) => current ? { ...current, showInHeroSlider: event.target.checked } : current)} /></label> : null}
             <label className="span-12">
               <span className="sr-only">{t(language, "bioLabel")}</span>
               <textarea className="textarea" placeholder={t(language, "bioLabel")} value={memberDraft.bio} onChange={(e) => setMemberDraft((current) => current ? { ...current, bio: e.target.value } : current)} />
@@ -5857,7 +5851,7 @@ export default function App() {
               </div>
             </div>
           </div>
-          {!canSaveMember ? <p className="hint" style={{ marginTop: 10 }}>{t(language, memberDraft.id ? "nameRequiredHint" : "nameAndFatherRequiredHint")}</p> : null}
+          {!canSaveMember && memberDraft.id ? <p className="hint" style={{ marginTop: 10 }}>{t(language, "nameRequiredHint")}</p> : null}
           <div className="actions-row" style={{ marginTop: 18 }}>
             <button className="btn" type="button" disabled={!canSaveMember} onClick={saveMember}>{t(language, "saveMemberButton")}</button>
             <button className="btn-ghost" type="button" onClick={closeEditors}>{t(language, "cancelButton")}</button>

@@ -13,7 +13,7 @@ const STRINGS = {
     mfaInvalidCode: "That code didn't work. Please try again.",
     mfaSectionTitle: "Two-step verification",
     mfaSectionSubtitleOn: "Two-step verification is on. An authenticator app code is needed to sign in.",
-    mfaSectionSubtitleOff: "Add a second step at login using an authenticator app (Google Authenticator, Authy, etc.).",
+    mfaSectionSubtitleOff: "",
     mfaEnableButton: "Enable two-step verification",
     mfaDisableButton: "Turn off two-step verification",
     mfaScanInstruction: "Scan this with your authenticator app, then enter the 6-digit code it shows:",
@@ -282,7 +282,7 @@ const STRINGS = {
     liveNotificationFailed: "Posted, but the push notification could not be sent.",
     liveLinkSaved: "Live link saved.",
     liveOrUploadTitle: "Or upload a video",
-    liveOrUploadHint: "Got an important video that isn't on YouTube? Upload it directly (up to 95MB) and it plays the same way.",
+    liveOrUploadHint: "Upload videos up to 95MB.",
     liveVideoTooLarge: "That video is too large (max 95MB).",
     liveVideoUploadFailed: "The video could not be uploaded.",
 
@@ -427,7 +427,7 @@ const STRINGS = {
     motherLabel: "Mother",
     noneOption: "None",
     spousesFieldLabel: "Spouses",
-    nameAndFatherRequiredHint: "To add a new member, please fill in the name and pick the father.",
+    nameAndFatherRequiredHint: "",
     nameRequiredHint: "Please enter a name.",
     duplicateNameConfirmPrefix: "A member named",
     duplicateNameConfirmSuffix: "is already in the tree. Is this a different person?",
@@ -489,7 +489,7 @@ const STRINGS = {
     noDataQualityIssues: "No possible data issues found.",
     savedVersionPrefix: "Saved version:",
     restoreVersionButton: "Restore this version",
-    heroSliderToggleLabel: "Show in homepage professional slider",
+    heroSliderToggleLabel: "Show on homepage slider",
     closeLabel: "Close",
 
     professionLabel: "Profession",
@@ -937,7 +937,7 @@ const STRINGS = {
     liveNotificationFailed: "پوسٹ ہو گیا، لیکن پش اطلاع نہیں بھیجی جا سکی۔",
     liveLinkSaved: "لائیو لنک محفوظ ہو گیا۔",
     liveOrUploadTitle: "یا ویڈیو اپ لوڈ کریں",
-    liveOrUploadHint: "کوئی اہم ویڈیو ہے جو یوٹیوب پر نہیں؟ اسے براہ راست اپ لوڈ کریں (زیادہ سے زیادہ 95MB)، یہ اسی طرح چلے گی۔",
+    liveOrUploadHint: "95MB تک کی ویڈیوز اپ لوڈ کریں۔",
     liveVideoTooLarge: "یہ ویڈیو بہت بڑی ہے (زیادہ سے زیادہ 95MB)۔",
     liveVideoUploadFailed: "ویڈیو اپ لوڈ نہیں ہو سکی۔",
 
@@ -1144,7 +1144,7 @@ const STRINGS = {
     noDataQualityIssues: "کوئی ممکنہ ڈیٹا مسئلہ نہیں ملا۔",
     savedVersionPrefix: "محفوظ شدہ ورژن:",
     restoreVersionButton: "یہ ورژن بحال کریں",
-    heroSliderToggleLabel: "ہوم پیج پروفیشنل سلائیڈر میں دکھائیں",
+    heroSliderToggleLabel: "ہوم پیج سلائیڈر پر دکھائیں",
     closeLabel: "بند کریں",
 
     professionLabel: "پیشہ",
