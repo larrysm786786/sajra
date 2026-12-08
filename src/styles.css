@@ -3208,10 +3208,55 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .feature-form input[type="file"] { width: 100%; padding: 10px; border: 1px dashed var(--accent, #69cbea); border-radius: 12px; }
 .feature-card { display: grid; gap: 12px; margin-block: 14px; padding: 18px; }
 .committee-card { gap: 12px; padding: clamp(16px, 2.2vw, 24px); border: 1px solid var(--border); border-top: 4px solid color-mix(in oklab, var(--accent) 72%, white); border-radius: 18px; background: var(--surface-strong); }
-.committee-card > h2 { margin: 2px 0 0; color: var(--ink); font-family: "Playfair Display", Georgia, serif; font-size: clamp(1.3rem, 2.5vw, 1.75rem); line-height: 1.25; }
-.committee-card > .committee-description { margin: 0; color: var(--muted); line-height: 1.6; }
-.committee-card > .committee-summary { display: flex; align-items: baseline; gap: 5px; margin: 2px 0 0; color: var(--muted); text-transform: capitalize; }
-.committee-card > .committee-summary strong { color: var(--ink); font-size: 1.12rem; }
+.committee-card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; min-width: 0; }
+.committee-card-title { display: grid; justify-items: start; gap: 7px; min-width: 0; }
+.committee-card-title h2 { margin: 0; color: var(--ink); font-family: "Playfair Display", Georgia, serif; font-size: clamp(1.3rem, 2.5vw, 1.75rem); line-height: 1.25; overflow-wrap: anywhere; }
+.committee-status-pill, .committee-count-pill { display: inline-flex; align-items: center; width: fit-content; padding: 4px 9px; border: 1px solid color-mix(in oklab, var(--accent) 36%, var(--border)); border-radius: 999px; color: var(--accent-strong, var(--accent)); background: color-mix(in oklab, var(--accent) 9%, var(--surface-strong)); font-size: .76rem; font-weight: 700; line-height: 1.25; }
+.committee-status-pill.is-paused, .committee-status-pill.is-cancelled { color: var(--muted); background: color-mix(in oklab, var(--muted) 8%, var(--surface-strong)); border-color: var(--border); }
+.committee-status-pill.is-completed { color: var(--success, #267454); background: color-mix(in oklab, var(--success, #267454) 8%, var(--surface-strong)); border-color: color-mix(in oklab, var(--success, #267454) 24%, var(--border)); }
+.committee-monthly-amount { display: grid; flex: 0 0 auto; justify-items: end; gap: 3px; color: var(--muted); font-size: .8rem; text-align: end; }
+.committee-monthly-amount strong { color: var(--ink); font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.committee-card > .committee-description { margin: 0; color: var(--muted); line-height: 1.6; overflow-wrap: anywhere; }
+.committee-member-join, .committee-management-panel, .committee-schedule { display: grid; gap: 12px; min-width: 0; padding: clamp(13px, 1.8vw, 18px); border: 1px solid color-mix(in oklab, var(--accent) 22%, var(--border)); border-radius: 14px; background: color-mix(in oklab, var(--accent) 5%, var(--surface-strong)); }
+.committee-member-join > p, .committee-schedule-heading > .hint { margin: 0; color: var(--muted); line-height: 1.55; }
+.committee-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.committee-section-heading h3, .committee-schedule-heading h3 { margin: 0; color: var(--ink); font-size: 1rem; line-height: 1.35; }
+.committee-schedule-heading h3 { margin-top: 12px; }
+.committee-participant-list, .committee-cycle-list, .committee-contribution-list { display: grid; gap: 10px; min-width: 0; }
+.committee-approved-list { display: grid; gap: 8px; }
+.committee-approved-list h4 { margin: 0; color: var(--ink); font-size: .9rem; }
+.committee-approved-person { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface-strong); }
+.committee-approved-person strong { min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
+.committee-approved-person span { color: var(--muted); font-size: .82rem; white-space: nowrap; }
+.committee-participant-row, .committee-contribution-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-strong); }
+.committee-participant-details, .committee-contribution-person { display: grid; gap: 4px; min-width: 0; color: var(--ink); }
+.committee-participant-details strong, .committee-contribution-person strong { overflow-wrap: anywhere; }
+.committee-participant-details > span, .committee-contribution-person > span { color: var(--muted); font-size: .86rem; }
+.committee-row-actions { display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: 8px; }
+.committee-row-actions .feature-action-stack { align-items: stretch; }
+.committee-lock-action { align-items: flex-start; }
+.committee-lock-action > .hint { margin: 0; }
+.committee-empty-note { margin: 0; padding: 12px; border: 1px dashed var(--border); border-radius: 11px; color: var(--muted); text-align: center; }
+.committee-cycle-card { display: grid; gap: 12px; min-width: 0; padding: clamp(13px, 1.8vw, 18px); border: 1px solid var(--border); border-top: 3px solid color-mix(in oklab, var(--accent) 60%, white); border-radius: 14px; background: var(--surface-strong); }
+.committee-cycle-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; min-width: 0; }
+.committee-cycle-heading > div:first-child { display: grid; gap: 4px; min-width: 0; }
+.committee-cycle-label { color: var(--accent-strong, var(--accent)); font-size: .8rem; font-weight: 750; letter-spacing: .025em; }
+.committee-cycle-heading h4 { margin: 0; color: var(--ink); font-size: 1.05rem; line-height: 1.35; overflow-wrap: anywhere; }
+.committee-cycle-total { display: grid; flex: 0 0 auto; justify-items: end; gap: 3px; color: var(--muted); font-size: .78rem; }
+.committee-cycle-total strong { color: var(--ink); font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.committee-cycle-meta { display: flex; flex-wrap: wrap; gap: 7px 16px; padding-block: 10px; border-block: 1px solid var(--border); color: var(--muted); font-size: .86rem; line-height: 1.45; }
+.committee-cycle-meta strong { color: var(--ink); }
+.committee-cycle-meta .is-complete, .committee-payment-state.is-complete { color: var(--success, #267454); }
+.committee-cycle-meta .is-pending, .committee-payment-state.is-pending { color: var(--muted); }
+.committee-contribution-person { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; width: 100%; }
+.committee-contribution-action { display: flex; flex: 0 0 auto; align-items: center; gap: 10px; }
+.committee-payment-state { color: var(--muted); font-size: .84rem; font-weight: 700; white-space: nowrap; }
+.committee-contribution-action .feature-action-stack { align-items: stretch; }
+.committee-cycle-actions, .committee-admin-controls { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; }
+.committee-cycle-actions > .feature-action-stack, .committee-admin-controls > .feature-action-stack { flex: 0 1 auto; }
+.committee-cycle-actions .hint, .committee-admin-controls > .hint { flex: 1 0 100%; margin: 0; }
+.committee-card-footer { display: grid; justify-items: start; gap: 8px; padding-top: 10px; border-top: 1px solid var(--border); }
+.committee-card-footer > .notice { margin: 0; }
 .competition-card { gap: 10px; padding: clamp(16px, 2.2vw, 24px); border: 1px solid var(--border); border-top: 4px solid color-mix(in oklab, var(--accent) 72%, white); border-radius: 18px; background: var(--surface-strong); color: var(--text); }
 .competition-card-heading { align-items: flex-start; gap: 12px; min-width: 0; }
 .competition-card-heading > div { min-width: 0; }
@@ -3406,7 +3451,23 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
   .feature-card .actions-row { align-items: stretch; flex-wrap: wrap; }
   .feature-card select { min-width: 0; }
   .committee-card { gap: 10px; padding: 16px; }
-  .committee-card > h2 { font-size: 1.3rem; }
+  .committee-card-heading { gap: 10px; }
+  .committee-card-title { gap: 6px; }
+  .committee-card-title h2 { font-size: 1.3rem; }
+  .committee-monthly-amount { font-size: .72rem; }
+  .committee-monthly-amount strong { font-size: 1rem; }
+  .committee-member-join, .committee-management-panel, .committee-schedule { gap: 10px; padding: 12px; }
+  .committee-participant-row { align-items: stretch; flex-direction: column; }
+  .committee-row-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .committee-row-actions .feature-action-stack, .committee-row-actions button { width: 100%; }
+  .committee-cycle-card { gap: 10px; padding: 12px; }
+  .committee-cycle-meta { display: grid; gap: 6px; }
+  .committee-contribution-row { align-items: stretch; flex-direction: column; gap: 9px; }
+  .committee-contribution-action { justify-content: space-between; flex-wrap: wrap; }
+  .committee-contribution-action .feature-action-stack, .committee-contribution-action button { width: 100%; }
+  .committee-cycle-actions, .committee-admin-controls { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .committee-cycle-actions > .feature-action-stack, .committee-admin-controls > .feature-action-stack { width: 100%; }
+  .committee-cycle-actions button, .committee-admin-controls button { width: 100%; justify-content: center; }
   .competition-card { gap: 9px; padding: 16px; }
   .competition-card-heading h2 { font-size: 1.3rem; }
   .competition-card-heading p { margin-top: 5px; font-size: 0.94rem; }
@@ -3434,6 +3495,12 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
   .member-gallery-lightbox .lightbox-toolbar { top: 8px; right: 8px; gap: 5px; }
   .member-gallery-lightbox .lightbox-toolbar .icon-btn { min-width: 34px; height: 34px; padding-inline: 8px; }
   .member-gallery-lightbox .lightbox-nav { width: 36px; height: 44px; }
+}
+@media (max-width: 420px) {
+  .committee-card-heading { flex-direction: column; }
+  .committee-monthly-amount { justify-items: start; text-align: start; }
+  .committee-row-actions { grid-template-columns: minmax(0, 1fr); }
+  .committee-contribution-person { grid-template-columns: minmax(0, 1fr); gap: 2px; }
 }
 
 /* Consistent close controls for popups and image viewers. */
