@@ -36,7 +36,7 @@ Yeh inventory current workspace ke source code aur recent Git history ko dekh ka
 - Dashboard, member management, user management, gallery, suggestions, profile-update review, log history, data-quality checks, backup, analytics and settings.
 - Create/manage staff accounts through Supabase Auth-backed admin function; admin controls role and per-editor permissions.
 - Granular editor capabilities represented in `UserPermissions`: add/edit members, add gallery photos, select homepage slider members, post announcements, manage live stream, review profile updates, manage donations, and manage analytics. Menus are filtered by granted permissions.
-- Admin security settings include password change and multi-factor authentication controls; biometric/device lock is available in the supported Android flow.
+- Admin security settings include password change and multi-factor authentication controls.
 - Pending profile updates, donations and other relevant items can surface navigation badges.
 - Admin announcement and live-stream publishing can send phone push notifications when the required Firebase/Supabase configuration is present.
 

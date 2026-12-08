@@ -176,35 +176,7 @@ export function formatHijriDate(value?: string | null, language: AppState["langu
 }
 
 export function displayName(member: Member, language: AppState["language"] = "en"): string {
-  if (language === "en") return member.name;
-  return member.nameUr?.trim() ? member.nameUr : transliterateNameToUrdu(member.name);
-}
-
-/** A readable Urdu-script fallback for member names that have no manually entered Urdu spelling. */
-function transliterateNameToUrdu(name: string): string {
-  const digraphs: Record<string, string> = {
-    kh: "خ", gh: "غ", sh: "ش", ch: "چ", th: "تھ", dh: "دھ", ph: "ف", bh: "بھ",
-    zh: "ژ", aa: "ا", ee: "ی", oo: "و", ou: "و", ai: "ے", ei: "ے",
-  };
-  const letters: Record<string, string> = {
-    a: "ا", b: "ب", c: "ک", d: "د", e: "ی", f: "ف", g: "گ", h: "ہ", i: "ی",
-    j: "ج", k: "ک", l: "ل", m: "م", n: "ن", o: "و", p: "پ", q: "ق", r: "ر",
-    s: "س", t: "ت", u: "و", v: "و", w: "و", x: "کس", y: "ی", z: "ز",
-  };
-  const input = name.toLowerCase();
-  let output = "";
-  for (let i = 0; i < input.length;) {
-    const pair = input.slice(i, i + 2);
-    if (digraphs[pair]) {
-      output += digraphs[pair];
-      i += 2;
-      continue;
-    }
-    const char = input[i];
-    output += letters[char] ?? char;
-    i += 1;
-  }
-  return output;
+  return member.name;
 }
 
 function uniqueIdNumber(uniqueId?: string | null): number {

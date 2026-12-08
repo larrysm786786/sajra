@@ -109,7 +109,7 @@ import {
 } from "./professions";
 import { t, tGender } from "./i18n";
 import SajraChat from "./SajraChat";
-import AppUpdaterCard, { appBiometric, appNotifications, appPrint, BIOMETRIC_LOCK_STORAGE_KEY, checkForAppUpdate, FingerprintLockControl } from "./AppUpdater";
+import AppUpdaterCard, { appNotifications, appPrint, checkForAppUpdate } from "./AppUpdater";
 import { BranchPage } from "./FamilyTools";
 import { FamilyFeaturePages, MemberGallery, MemberGalleryReview } from "./FamilyFeaturePages";
 import { MemberPasswordSettings, MemberSelfService, MEMBER_PROFILE_SESSION_KEY, readMemberProfileSession } from "./MemberSelfService";
@@ -1047,9 +1047,6 @@ export default function App() {
   const [guestbookError, setGuestbookError] = useState("");
   const [qrCodeMember, setQrCodeMember] = useState<Member | null>(null);
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState("");
-  const [biometricUnlocked, setBiometricUnlocked] = useState(false);
-  const [biometricSetupPrompt, setBiometricSetupPrompt] = useState("");
-  const [biometricSetupError, setBiometricSetupError] = useState("");
   const [seenAnnouncementIds, setSeenAnnouncementIds] = useState<number[]>(() => {
     try { return JSON.parse(localStorage.getItem("sajra-seen-announcements") || "[]") as number[]; } catch { return []; }
   });
@@ -1071,7 +1068,6 @@ export default function App() {
   const [seenLiveStreamUpdatedAt, setSeenLiveStreamUpdatedAt] = useState(() => localStorage.getItem("sajra-seen-live-updated-at") || "");
   const [notificationListOpen, setNotificationListOpen] = useState(false);
   const [appUpdateAvailable, setAppUpdateAvailable] = useState(false);
-  const [biometricUnlockError, setBiometricUnlockError] = useState("");
   const [shareNotice, setShareNotice] = useState("");
   const [myMemberId, setMyMemberId] = useState<number | null>(() => {
     const stored = localStorage.getItem(MY_MEMBER_ID_KEY);
@@ -1125,7 +1121,6 @@ export default function App() {
   const userRole = supabaseSession?.user.app_metadata?.role as Role | undefined;
   // Accounts without a role (e.g. created by hand in the Supabase dashboard) count as admins.
   const isAdmin = isLoggedIn && userRole !== "editor" && userRole !== "contributor";
-  const canUseBiometric = isLoggedIn && (isAdmin || userRole === "editor");
   // Legacy contributor accounts are treated as editors. Their old fixed access remains enabled
   // until an admin changes the corresponding toggles in the Users list.
   const myUser = state.users.find((user) => user.email?.trim().toLowerCase() === supabaseSession?.user.email?.trim().toLowerCase());
@@ -1199,10 +1194,6 @@ export default function App() {
     }, delay);
     return () => window.clearTimeout(timer);
   }, [memberProfileSession]);
-  // Local device lock for the authenticated admin/editor dashboard or member profile.
-  const biometricLockRequired = Capacitor.isNativePlatform()
-    && localStorage.getItem(BIOMETRIC_LOCK_STORAGE_KEY) === "1"
-    && ((canUseBiometric && route.page === "admin") || (isMemberLoggedIn && route.page === "member"));
   const language = state.language;
   // Shown at the top of the hamburger nav for a logged-in admin/editor. The account itself has
   // no photo field - only a linked family-member profile (set via "My Family" in Settings) does,
@@ -1831,7 +1822,6 @@ export default function App() {
           setMemberSetupRequired(true);
           setLoginPassword("");
         } else {
-          offerBiometricSetup(identifier);
           setLoginEmail("");
           setLoginPassword("");
           setMobileNavOpen(false);
@@ -1850,11 +1840,9 @@ export default function App() {
           setMfaError("");
           setMfaCode("");
         } else {
-          offerBiometricSetup(identifier);
           navigate({ page: "admin" });
         }
       } else {
-        offerBiometricSetup(identifier);
         navigate({ page: "admin" });
       }
       setLoginEmail("");
@@ -1866,39 +1854,6 @@ export default function App() {
     } finally {
       setLoginBusy(false);
     }
-  }
-
-  function offerBiometricSetup(identifier: string) {
-    if (!Capacitor.isNativePlatform() || localStorage.getItem(BIOMETRIC_LOCK_STORAGE_KEY) === "1") return;
-    const promptKey = `sajra-biometric-setup-complete:${identifier.trim().toLowerCase()}`;
-    if (!localStorage.getItem(promptKey)) {
-      setBiometricSetupPrompt(promptKey);
-      setBiometricSetupError("");
-    }
-  }
-
-  async function enableBiometricAfterLogin() {
-    setBiometricSetupError("");
-    try {
-      const result = await appBiometric.isAvailable();
-      if (!result.available) {
-        setBiometricSetupError(language === "ur" ? "پہلے فون میں فنگرپرنٹ، چہرہ یا PIN سیٹ اپ کریں۔" : "Set up fingerprint, face unlock, or a device PIN on your phone first.");
-        return;
-      }
-      await appBiometric.authenticate({ title: language === "ur" ? "بایومیٹرک لاگ اِن آن کریں" : "Enable biometric sign-in", subtitle: language === "ur" ? "تصدیق کریں کہ یہ آپ ہیں" : "Confirm it's you" });
-      localStorage.setItem(BIOMETRIC_LOCK_STORAGE_KEY, "1");
-      localStorage.setItem(biometricSetupPrompt, "1");
-      setBiometricUnlocked(true);
-      setBiometricSetupPrompt("");
-    } catch {
-      setBiometricSetupError(language === "ur" ? "تصدیق نہیں ہو سکی۔ دوبارہ کوشش کریں۔" : "Could not verify. Please try again.");
-    }
-  }
-
-  function skipBiometricSetup() {
-    if (biometricSetupPrompt) localStorage.setItem(biometricSetupPrompt, "1");
-    setBiometricSetupPrompt("");
-    setBiometricSetupError("");
   }
 
   async function handleMemberSetupPassword(event: FormEvent) {
@@ -1913,7 +1868,6 @@ export default function App() {
       try { sessionStorage.setItem(MEMBER_PROFILE_SESSION_KEY, JSON.stringify(session)); } catch { /* The active session can still continue. */ }
       setMemberProfileSession(session);
       setMemberSetupRequired(false);
-      offerBiometricSetup(String(session.member.id));
       setMemberSetupPassword("");
       setMemberSetupConfirmPassword("");
       setLoginEmail("");
@@ -1935,7 +1889,6 @@ export default function App() {
       setMfaPending(false);
       setMfaFactorId("");
       setMfaCode("");
-      offerBiometricSetup(supabaseSession?.user.email ?? "admin-editor");
       navigate({ page: "admin" });
     } catch (error) {
       setMfaError(error instanceof Error ? error.message : t(language, "mfaInvalidCode"));
@@ -1950,7 +1903,6 @@ export default function App() {
     setMemberProfileSession(null);
     setMfaPending(false);
     setMfaFactorId("");
-    setBiometricUnlocked(false);
     navigate({ page: "home" });
   }
 
@@ -2160,7 +2112,6 @@ export default function App() {
           </form>
 
           {isAdmin ? <div style={{ marginTop: 28, paddingTop: 20, borderTop: "1px solid var(--border)" }}>
-            <strong>{t(language, "mfaSectionTitle")}</strong>
             {mfaFactors.some((factor) => factor.status === "verified") ? <p className="hint" style={{ marginTop: 6 }}>{t(language, "mfaSectionSubtitleOn")}</p> : null}
             {mfaEnrollment ? (
               <div style={{ marginTop: 12 }}>
@@ -2885,25 +2836,6 @@ export default function App() {
     window.setTimeout(() => setMyFamilyHint(""), 5000);
   }
 
-  async function unlockAdminDashboard() {
-    setBiometricUnlockError("");
-    try {
-      await appBiometric.authenticate({ title: t(language, "unlockAdminButton"), subtitle: t(language, "biometricLockSubtitle") });
-      setBiometricUnlocked(true);
-    } catch {
-      setBiometricUnlockError(t(language, "biometricUnlockFailed"));
-    }
-  }
-
-  // Prompts automatically on arrival, so the user isn't forced to tap a button first - the
-  // button below is only needed if they cancel or the prompt errors.
-  useEffect(() => {
-    if (((isLoggedIn && route.page === "admin") || (isMemberLoggedIn && route.page === "member")) && biometricLockRequired && !biometricUnlocked) {
-      void unlockAdminDashboard();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [route.page, biometricLockRequired, isLoggedIn, isMemberLoggedIn]);
-
   function openLightbox(image: GalleryImage) {
     setLightboxImage(image);
     setZoomLevel(1);
@@ -3423,7 +3355,8 @@ export default function App() {
     const today = new Date().toISOString().slice(0, 10);
     return state.announcements.filter((announcement) => !announcement.expiresAt || announcement.expiresAt >= today);
   }, [state.announcements]);
-  const pendingProfileUpdateCount = canReviewProfileUpdates ? state.memberUpdateRequests.filter((request) => request.status === "pending").length : 0;
+  const pendingProfileUpdateCount = (canReviewProfileUpdates ? state.memberUpdateRequests.filter((request) => request.status === "pending").length : 0)
+    + (canReviewMemberGallery ? pendingMemberPhotoCount : 0);
   const pendingDonationCount = canManageDonations ? pendingDonations.length : 0;
   const unseenAnnouncementCount = activeAnnouncements.filter((announcement) => !seenAnnouncementIds.includes(announcement.id)).length;
   // Clearing a stream also updates its timestamp, but that must not look like a
@@ -3442,15 +3375,15 @@ export default function App() {
   ).length;
   const notificationBadgeCount = unseenAnnouncementCount + pendingProfileUpdateCount + pendingDonationCount;
   const notificationBellBadgeCount = isLoggedIn
-    ? unseenAdminSuggestionCount + unseenChatbotFeedbackCount + unseenGuestbookCommentCount + openDuaRequests.length + pendingDonationCount + pendingProfileUpdateCount + pendingMemberPhotoCount
+    ? unseenAdminSuggestionCount + unseenChatbotFeedbackCount + unseenGuestbookCommentCount + openDuaRequests.length + pendingDonationCount + pendingProfileUpdateCount
     : unseenAnnouncementCount + unseenLiveStreamCount + unseenFamilyEvents.length + unseenDonationCauseCount + (Capacitor.isNativePlatform() && appUpdateAvailable ? 1 : 0);
   const adminNavMenuItems: { key: AdminSection; label: string; badge?: number }[] = isLoggedIn ? [
     { key: "overview", label: t(language, "adminNavOverview") },
     { key: "members", label: t(language, "membersLabel") },
     ...(isAdmin ? [{ key: "users" as const, label: t(language, "usersLabel") }] : []),
-    { key: "gallery", label: t(language, "adminNavGallery"), badge: canReviewMemberGallery ? pendingMemberPhotoCount : undefined },
+    { key: "gallery", label: t(language, "adminNavGallery") },
     { key: "suggestions", label: t(language, "adminNavSuggestions"), badge: unseenChatbotFeedbackCount },
-    ...(canReviewProfileUpdates ? [{ key: "profileUpdates" as const, label: t(language, "adminNavProfileUpdates"), badge: pendingProfileUpdateCount }] : []),
+    ...(canReviewProfileUpdates || canReviewMemberGallery ? [{ key: "profileUpdates" as const, label: t(language, "adminNavProfileUpdates"), badge: pendingProfileUpdateCount }] : []),
     ...(canManageDonations ? [{ key: "donations" as const, label: t(language, "adminNavDonations"), badge: pendingDonationCount }] : []),
     ...(isAdmin ? [{ key: "logs" as const, label: t(language, "adminNavLogs") }] : []),
     { key: "quality", label: t(language, "adminNavQuality") },
@@ -3600,20 +3533,6 @@ export default function App() {
       );
     }
 
-    if (isMemberLoggedIn && route.page === "member" && biometricLockRequired && !biometricUnlocked) {
-      return (
-        <section className="section">
-          <span className="eyebrow">{t(language, "eyebrowSettings")}</span>
-          <h2 className="section-title" style={{ marginTop: 12 }}>{t(language, "biometricLockTitle")}</h2>
-          <p className="section-subtitle" style={{ marginTop: 12 }}>{t(language, "biometricLockSubtitle")}</p>
-          <div className="notice" style={{ marginTop: 18 }}>
-            <button className="btn" type="button" onClick={() => void unlockAdminDashboard()}>{t(language, "unlockAdminButton")}</button>
-            {biometricUnlockError ? <p className="hint" style={{ marginTop: 10 }}>{biometricUnlockError}</p> : null}
-          </div>
-        </section>
-      );
-    }
-
     if (!isLoggedIn && route.page === "admin") {
       return (
         <section className="section">
@@ -3690,11 +3609,9 @@ export default function App() {
                     >
                       {t(language, "forgotPasswordLink")}
                     </button>
-                    <FingerprintLockControl language={language} />
                   </div>
                   {loginError ? <div className="notice danger">{loginError}</div> : null}
                   <button className="btn" type="submit" disabled={loginBusy || !loginEmail.trim() || !loginPassword}>{loginBusy ? t(language, "signingIn") : t(language, "loginButton")}</button>
-                  {Capacitor.isNativePlatform() && localStorage.getItem(BIOMETRIC_LOCK_STORAGE_KEY) === "1" ? <div className="login-biometric-hint">Fingerprint unlock will appear after an Admin or Editor signs in.</div> : null}
                 </form>}
               </Card>
             )}
@@ -3998,24 +3915,6 @@ export default function App() {
       );
     }
 
-    if (isLoggedIn && route.page === "admin" && biometricLockRequired && !biometricUnlocked) {
-      return (
-        <section className="section">
-          <div className="section-head">
-            <div>
-              <span className="eyebrow">{t(language, "eyebrowSettings")}</span>
-              <h2 className="section-title" style={{ marginTop: 12 }}>{t(language, "biometricLockTitle")}</h2>
-              <p className="section-subtitle">{t(language, "biometricLockSubtitle")}</p>
-            </div>
-          </div>
-          <div className="notice" style={{ marginTop: 18 }}>
-            <button className="btn" type="button" onClick={() => void unlockAdminDashboard()}>{t(language, "unlockAdminButton")}</button>
-            {biometricUnlockError ? <p className="hint" style={{ marginTop: 10 }}>{biometricUnlockError}</p> : null}
-          </div>
-        </section>
-      );
-    }
-
     if (route.page === "admin") {
       const sortedUsers = [...state.users].sort((a, b) => a.username.localeCompare(b.username));
       const sectionSubtitles: Record<AdminSection, string> = {
@@ -4104,7 +4003,7 @@ export default function App() {
                 ) : null}
               </div>
             ) : null}
-            {canEditMembers ? <div className="card member-access-tools"><div><strong>Member profile access</strong><p className="hint">Generate expiring one-time setup codes for members who have not received access yet.</p></div><button className="btn-ghost" type="button" disabled={memberAccessBatchBusy} onClick={() => void createMissingMemberSetupCodes()}>{memberAccessBatchBusy ? "Generating…" : "Generate codes for members without access"}</button>{memberAccessBatch?.length ? <div className="member-access-batch-result"><span>{memberAccessBatch.length} setup codes created. Download and share each privately; this list disappears if you refresh.</span><button className="btn" type="button" onClick={downloadMemberSetupCodes}>Download CSV</button><button className="btn-ghost" type="button" onClick={() => setMemberAccessBatch(null)}>Clear</button></div> : null}</div> : null}
+            {canEditMembers ? <div className="card member-access-tools"><div><strong>Member profile access</strong><p className="hint">Generate one-time setup codes for new members.</p></div><button className="btn-ghost" type="button" disabled={memberAccessBatchBusy} onClick={() => void createMissingMemberSetupCodes()}>{memberAccessBatchBusy ? "Generating…" : "Generate codes"}</button>{memberAccessBatch?.length ? <div className="member-access-batch-result"><span>{memberAccessBatch.length} setup codes created. Download and share each privately; this list disappears if you refresh.</span><button className="btn" type="button" onClick={downloadMemberSetupCodes}>Download CSV</button><button className="btn-ghost" type="button" onClick={() => setMemberAccessBatch(null)}>Clear</button></div> : null}</div> : null}
             <input className="field admin-search" placeholder={t(language, "searchMembersPlaceholder")} value={memberQuery} onChange={(e) => setMemberQuery(e.target.value)} />
             {memberAccessCode ? <div className="notice member-setup-code-notice"><strong>{memberAccessCode.name} · {memberAccessCode.uniqueId}</strong><p>One-time setup code (share privately; it will not be shown again):</p><code>{memberAccessCode.setupCode}</code><div className="actions-row"><button className="btn-ghost" type="button" onClick={() => void navigator.clipboard.writeText(`${memberAccessCode.uniqueId}\n${memberAccessCode.setupCode}`)}>Copy ID and code</button><button className="btn-ghost" type="button" onClick={() => setMemberAccessCode(null)}>Close</button></div></div> : null}
             {updateLinkNotice ? <p className="notice danger">{updateLinkNotice}</p> : null}
@@ -4174,7 +4073,6 @@ export default function App() {
         );
       } else if (activeSection.key === "gallery") {
         sectionBody = <>
-          {canReviewMemberGallery ? <div className="member-gallery-review"><h3>Member photo submissions</h3><MemberGalleryReview language={language} /></div> : null}
           {state.gallery.length ? (
           <div className="list">
             {state.gallery.map((image) => (
@@ -4231,7 +4129,9 @@ export default function App() {
           <div className="empty">{t(language, "noSuggestionsYet")}</div>
         );
       } else if (activeSection.key === "profileUpdates") {
-        sectionBody = state.memberUpdateRequests.length ? (
+        sectionBody = <>
+          {canReviewMemberGallery ? <div className="member-gallery-review"><h3>Member photo submissions</h3><MemberGalleryReview language={language} /></div> : null}
+          {canReviewProfileUpdates && state.memberUpdateRequests.length ? (
           <div className="list">
             {state.memberUpdateRequests.map((request) => (
               <div key={request.id} className="card admin-suggestion-card admin-profile-update-card" style={{ opacity: request.status === "pending" ? 1 : 0.6 }}>
@@ -4272,9 +4172,10 @@ export default function App() {
               </div>
             ))}
           </div>
-        ) : (
+          ) : canReviewProfileUpdates ? (
           <div className="empty">{t(language, "noProfileUpdatesYet")}</div>
-        );
+          ) : null}
+        </>;
       } else if (activeSection.key === "donations") {
         sectionBody = (
           <>
@@ -4497,7 +4398,7 @@ export default function App() {
           <span className="eyebrow">{t(language, "eyebrowSettings")}</span>
           <h2 className="section-title" style={{ marginTop: 12 }}>{t(language, "settingsTitle")}</h2>
           <p className="section-subtitle" style={{ marginTop: 12 }}>{Capacitor.isNativePlatform() ? t(language, "settingsSubtitle") : t(language, "changePasswordSubtitle")}</p>
-          {Capacitor.isNativePlatform() ? <AppUpdaterCard language={language} isAdmin={isAdmin} canUseBiometric={isLoggedIn && (isAdmin || userRole === "editor")} canReceiveAdminAlerts={isLoggedIn && (isAdmin || userRole === "editor" || userRole === "contributor")} /> : null}
+          {Capacitor.isNativePlatform() ? <AppUpdaterCard language={language} isAdmin={isAdmin} canReceiveAdminAlerts={isLoggedIn && (isAdmin || userRole === "editor" || userRole === "contributor")} /> : null}
           {isLoggedIn ? renderAccountSecuritySettings() : null}
           {isMemberLoggedIn && memberProfileSession ? <MemberPasswordSettings language={language} session={memberProfileSession} onSessionChange={setMemberProfileSession} /> : null}
           {isHeaderLoggedIn ? <div className="actions-row member-settings-logout"><button type="button" className="btn-ghost" onClick={isLoggedIn ? logout : logoutMemberProfile}>{t(language, "logoutButton")}</button></div> : null}
@@ -5152,7 +5053,7 @@ export default function App() {
     ...(canAddMember || canEditMembers ? [{ key: "members", label: t(language, "addMemberButton"), onClick: () => { navigate({ page: "admin" }); setAdminSection("members"); } }] : []),
     ...(canAddGalleryPhoto || canReviewMemberGallery ? [{ key: "gallery", label: t(language, "addGalleryPhotoButton"), onClick: () => { navigate({ page: "admin" }); setAdminSection("gallery"); } }] : []),
     { key: "suggestions", label: t(language, "adminNavSuggestions"), badge: unseenChatbotFeedbackCount, onClick: () => { navigate({ page: "admin" }); setAdminSection("suggestions"); } },
-    ...(canReviewProfileUpdates ? [{ key: "profileUpdates", label: t(language, "adminNavProfileUpdates"), badge: pendingProfileUpdateCount, onClick: () => { navigate({ page: "admin" }); setAdminSection("profileUpdates"); } }] : []),
+    ...(canReviewProfileUpdates || canReviewMemberGallery ? [{ key: "profileUpdates", label: t(language, "adminNavProfileUpdates"), badge: pendingProfileUpdateCount, onClick: () => { navigate({ page: "admin" }); setAdminSection("profileUpdates"); } }] : []),
     ...(canManageDonations ? [{ key: "donations", label: t(language, "adminNavDonations"), badge: pendingDonationCount, onClick: () => { navigate({ page: "admin" }); setAdminSection("donations"); } }] : []),
     { key: "quality", label: t(language, "adminNavQuality"), onClick: () => { navigate({ page: "admin" }); setAdminSection("quality"); } },
     ...(canManageAnalytics ? [{ key: "analytics", label: t(language, "adminNavAnalytics"), onClick: () => { navigate({ page: "admin" }); setAdminSection("analytics"); } }] : []),
@@ -5203,7 +5104,7 @@ export default function App() {
           id: `profile-update-${request.id}`, title: t(language, "adminNavProfileUpdates"), message: request.memberName,
           createdAt: request.createdAt, onClick: () => { navigate({ page: "admin" }); setAdminSection("profileUpdates"); }
         })) : []),
-        ...(canReviewMemberGallery && pendingMemberPhotoCount ? [{ id: "member-gallery-review", title: t(language, "adminNavGallery"), message: `${pendingMemberPhotoCount} member photo${pendingMemberPhotoCount === 1 ? "" : "s"} waiting for review`, onClick: () => { navigate({ page: "admin" }); setAdminSection("gallery"); } }] : []),
+        ...(canReviewMemberGallery && pendingMemberPhotoCount ? [{ id: "member-gallery-review", title: t(language, "adminNavProfileUpdates"), message: `${pendingMemberPhotoCount} member photo${pendingMemberPhotoCount === 1 ? "" : "s"} waiting for review`, onClick: () => { navigate({ page: "admin" }); setAdminSection("profileUpdates"); } }] : []),
         ...(canManageDonations ? pendingDonations.map((entry) => ({
           id: `donation-${entry.id}`, title: t(language, "donationsTitle"), message: `${entry.donorName} · ${t(language, donationCauseLabelKey(entry.cause))}`,
           createdAt: entry.createdAt, onClick: () => { navigate({ page: "admin" }); setAdminSection("donations"); }
@@ -6027,10 +5928,10 @@ export default function App() {
         <Modal title={t(language, "donateModalTitle")} subtitle={t(language, donationCauseLabelKey(donationDraft.cause))} onClose={closeDonationForm}>
           <div className="form-grid">
             <div className="span-12" style={{ position: "relative" }}>
-              <div className="muted" style={{ marginBottom: 8, fontWeight: 700 }}>{t(language, "donationNameLabel")}</div>
               <input
                 className="field"
                 placeholder={t(language, "donationNamePlaceholder")}
+                aria-label={t(language, "donationNameLabel")}
                 value={donationDraft.memberSearch}
                 onChange={(e) => setDonationDraft((current) => current ? { ...current, memberSearch: e.target.value, memberId: "" } : current)}
               />
@@ -6054,12 +5955,12 @@ export default function App() {
               ) : null}
             </div>
             <label className="span-12" style={{ marginTop: 10 }}>
-              <div className="muted" style={{ marginBottom: 8, fontWeight: 700 }}>{t(language, "donationAmountLabel")}</div>
               <input
                 className="field"
                 type="number"
                 min="1"
                 placeholder={t(language, "donationAmountPlaceholder")}
+                aria-label={t(language, "donationAmountLabel")}
                 value={donationDraft.amount}
                 onChange={(e) => setDonationDraft((current) => current ? { ...current, amount: e.target.value } : current)}
               />
@@ -6186,21 +6087,6 @@ export default function App() {
           ) : null}
         </div>
       ) : null}
-
-      {biometricSetupPrompt ? (
-        <div className="biometric-setup-backdrop" role="presentation">
-          <section className="biometric-setup-dialog" role="dialog" aria-modal="true" aria-labelledby="biometric-setup-title">
-            <h2 id="biometric-setup-title">{language === "ur" ? "فنگرپرنٹ لاگ اِن سیٹ اپ کریں؟" : "Set up fingerprint sign-in?"}</h2>
-            <p>{language === "ur" ? "اس فون پر اگلی بار اپنا سائن اِن سیشن فنگرپرنٹ، چہرے یا PIN سے کھولیں۔ آپ کا اکاؤنٹ پاس ورڈ پھر بھی ضروری رہے گا۔" : "Use your fingerprint, face unlock, or device PIN to unlock your signed-in session on this phone. Your account password is still required to sign in."}</p>
-            {biometricSetupError ? <p className="biometric-setup-error" role="alert">{biometricSetupError}</p> : null}
-            <div className="actions-row">
-              <button className="btn-ghost" type="button" onClick={skipBiometricSetup}>{language === "ur" ? "ابھی نہیں" : "Not now"}</button>
-              <button className="btn" type="button" onClick={() => void enableBiometricAfterLogin()}>{language === "ur" ? "آن کریں" : "Enable"}</button>
-            </div>
-          </section>
-        </div>
-      ) : null}
-
     </div>
   );
 }
