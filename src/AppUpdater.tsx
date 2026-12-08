@@ -52,11 +52,42 @@ export async function checkForAppUpdate(): Promise<boolean> {
   } catch { return false; }
 }
 
-function SwipeSwitch({ checked, onChange, disabled }: { checked: boolean; onChange: (checked: boolean) => void; disabled?: boolean }) {
+function SwipeSwitch({ checked, onChange, disabled, ariaLabel }: { checked: boolean; onChange: (checked: boolean) => void; disabled?: boolean; ariaLabel?: string }) {
   return <label className="swipe-switch">
-    <input type="checkbox" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
+    <input type="checkbox" checked={checked} disabled={disabled} aria-label={ariaLabel} onChange={(event) => onChange(event.target.checked)} />
     <span className="swipe-switch-track" />
   </label>;
+}
+
+export function FingerprintLockControl({ language }: { language: Language }) {
+  const [enabled, setEnabled] = useState(() => localStorage.getItem(BIOMETRIC_LOCK_STORAGE_KEY) === "1");
+  const [message, setMessage] = useState("");
+  async function toggle(checked: boolean) {
+    setMessage("");
+    if (checked) {
+      try {
+        const result = await appBiometric.isAvailable();
+        if (!result.available) { setMessage("Set up fingerprint, face unlock, or a device PIN first."); return; }
+        await appBiometric.authenticate({ title: "Turn on fingerprint lock", subtitle: "Confirm it's you" });
+      } catch { setMessage("Could not verify."); return; }
+    }
+    setEnabled(checked);
+    if (checked) localStorage.setItem(BIOMETRIC_LOCK_STORAGE_KEY, "1");
+    else localStorage.removeItem(BIOMETRIC_LOCK_STORAGE_KEY);
+  }
+  if (!Capacitor.isNativePlatform()) return null;
+  const label = language === "ur" ? "فنگرپرنٹ لاک" : "Fingerprint lock";
+  return <div className="login-security-control" title={label}>
+    <svg className="login-fingerprint-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M2.5 10.5a9.5 9.5 0 0 1 19 0" />
+      <path d="M5 11a7 7 0 0 1 14 0c0 4.1-.7 7.6-2.1 10" />
+      <path d="M8 11a4 4 0 0 1 8 0c0 4.6-.4 7.6-1.3 10" />
+      <path d="M11 11a1 1 0 0 1 2 0c0 4-.2 6.7-.7 9" />
+      <path d="M5.5 14.5c.2 2.1.6 4 1.3 5.7" />
+    </svg>
+    <SwipeSwitch checked={enabled} ariaLabel={label} onChange={(checked) => void toggle(checked)} />
+    {message ? <small className="login-security-message">{message}</small> : null}
+  </div>;
 }
 
 /** One on/off toggle for one FCM topic - used separately for app-update and announcement notifications, so turning one on doesn't mean the other. */
@@ -249,55 +280,23 @@ export default function AppUpdaterCard({ language, isAdmin, canUseBiometric, can
       : <button className="btn-ghost" type="button" disabled={busy} onClick={() => void check()}>{busy ? (ur ? "چیک ہو رہا ہے…" : "Checking…") : (ur ? "اپ ڈیٹ چیک کریں" : "Check for updates")}</button>}
     <div style={{ borderTop: "1px solid var(--border, #ddd)", marginTop: 16, paddingTop: 14 }}>
       <strong style={{ display: "block", marginBottom: 2 }}>{ur ? "نئے فیچرز کی اطلاعات" : "New feature notifications"}</strong>
-      <button
-        className={`btn-ghost notif-toggle-btn${updateNotifications.enabled ? " active" : ""}`}
-        type="button"
-        style={{ marginTop: 10 }}
-        disabled={updateNotifications.busy}
-        onClick={() => void updateNotifications.toggle(ur)}
-      >
-        {updateNotifications.busy ? (ur ? "براہ کرم انتظار کریں…" : "Please wait…") : updateNotifications.enabled ? (ur ? "آن" : "Turn on") : (ur ? "آف" : "Turn off")}
-      </button>
+      <div className="swipe-switch-row" style={{ marginTop: 10 }}><span>{ur ? "نئے فیچرز اور اپ ڈیٹس" : "New features and updates"}</span><SwipeSwitch checked={updateNotifications.enabled} disabled={updateNotifications.busy} ariaLabel="New feature notifications" onChange={() => void updateNotifications.toggle(ur)} /></div>
       {updateNotifications.message ? <small style={{ display: "block", marginTop: 8 }}>{updateNotifications.message}</small> : null}
     </div>
     <div style={{ borderTop: "1px solid var(--border, #ddd)", marginTop: 16, paddingTop: 14 }}>
       <strong style={{ display: "block", marginBottom: 2 }}>{ur ? "خاندانی اعلانات کی اطلاعات" : "Family announcement notifications"}</strong>
-      <button
-        className={`btn-ghost notif-toggle-btn${announcementNotifications.enabled ? " active" : ""}`}
-        type="button"
-        style={{ marginTop: 10 }}
-        disabled={announcementNotifications.busy}
-        onClick={() => void announcementNotifications.toggle(ur)}
-      >
-        {announcementNotifications.busy ? (ur ? "براہ کرم انتظار کریں…" : "Please wait…") : announcementNotifications.enabled ? (ur ? "آن" : "Turn on") : (ur ? "آف" : "Turn off")}
-      </button>
+      <div className="swipe-switch-row" style={{ marginTop: 10 }}><span>{ur ? "خاندانی اعلانات" : "Family announcements"}</span><SwipeSwitch checked={announcementNotifications.enabled} disabled={announcementNotifications.busy} ariaLabel="Family announcement notifications" onChange={() => void announcementNotifications.toggle(ur)} /></div>
       {announcementNotifications.message ? <small style={{ display: "block", marginTop: 8 }}>{announcementNotifications.message}</small> : null}
     </div>
     <div style={{ borderTop: "1px solid var(--border, #ddd)", marginTop: 16, paddingTop: 14 }}>
       <strong style={{ display: "block", marginBottom: 2 }}>{ur ? "سالگرہ اور یادگار دن کی اطلاعات" : "Birthday & remembrance notifications"}</strong>
-      <button
-        className={`btn-ghost notif-toggle-btn${eventNotifications.enabled ? " active" : ""}`}
-        type="button"
-        style={{ marginTop: 10 }}
-        disabled={eventNotifications.busy}
-        onClick={() => void eventNotifications.toggle(ur)}
-      >
-        {eventNotifications.busy ? (ur ? "براہ کرم انتظار کریں…" : "Please wait…") : eventNotifications.enabled ? (ur ? "آن" : "Turn on") : (ur ? "آف" : "Turn off")}
-      </button>
+      <div className="swipe-switch-row" style={{ marginTop: 10 }}><span>{ur ? "سالگرہ اور یادگار دن" : "Birthdays and remembrance days"}</span><SwipeSwitch checked={eventNotifications.enabled} disabled={eventNotifications.busy} ariaLabel="Birthday and remembrance notifications" onChange={() => void eventNotifications.toggle(ur)} /></div>
       {eventNotifications.message ? <small style={{ display: "block", marginTop: 8 }}>{eventNotifications.message}</small> : null}
     </div>
     {showAdminAlertToggle ? (
       <div style={{ borderTop: "1px solid var(--border, #ddd)", marginTop: 16, paddingTop: 14 }}>
         <strong style={{ display: "block", marginBottom: 2 }}>{ur ? "ایڈمن اطلاعات" : "Admin alerts"}</strong>
-        <button
-          className={`btn-ghost notif-toggle-btn${adminAlertNotifications.enabled ? " active" : ""}`}
-          type="button"
-          style={{ marginTop: 10 }}
-          disabled={adminAlertNotifications.busy}
-          onClick={() => void adminAlertNotifications.toggle(ur)}
-        >
-          {adminAlertNotifications.busy ? (ur ? "براہ کرم انتظار کریں…" : "Please wait…") : adminAlertNotifications.enabled ? (ur ? "آن" : "Turn on") : (ur ? "آف" : "Turn off")}
-        </button>
+        <div className="swipe-switch-row" style={{ marginTop: 10 }}><span>{ur ? "وزیٹر سرگرمی کے الرٹس" : "Visitor activity alerts"}</span><SwipeSwitch checked={adminAlertNotifications.enabled} disabled={adminAlertNotifications.busy} ariaLabel="Admin alerts" onChange={() => void adminAlertNotifications.toggle(ur)} /></div>
         {adminAlertNotifications.message ? <small style={{ display: "block", marginTop: 8 }}>{adminAlertNotifications.message}</small> : null}
       </div>
     ) : null}
@@ -326,10 +325,9 @@ export default function AppUpdaterCard({ language, isAdmin, canUseBiometric, can
 
       {deliveryMessage ? <small style={{ display: "block", marginTop: 8 }}>{deliveryMessage}</small> : null}
     </div>
-    {canUseBiometric ? <div className="swipe-switch-row" style={{ borderTop: "1px solid var(--border, #ddd)", marginTop: 16, paddingTop: 14 }}>
+    {false && canUseBiometric ? <div className="swipe-switch-row" style={{ borderTop: "1px solid var(--border, #ddd)", marginTop: 16, paddingTop: 14 }}>
       <strong>{ur ? "ایڈمن/ایڈیٹر کے لیے فنگر پرنٹ لاک" : "Fingerprint lock for Admin/Editor"}</strong>
       <SwipeSwitch checked={biometricLockEnabled} onChange={(checked) => void toggleBiometricLock(checked)} />
     </div> : null}
-    {canUseBiometric && biometricMessage ? <small style={{ display: "block", marginTop: 8 }}>{biometricMessage}</small> : null}
   </div>;
 }

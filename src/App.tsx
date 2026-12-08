@@ -90,6 +90,8 @@ import {
   uploadAccountAvatar,
   uploadDonationQr,
   deleteUploadedMedia,
+  retryPendingAdminAlertNotifications,
+  retryPendingMediaDeletions,
   validateProfileUpdateLink,
   verifyMfaChallenge
 } from "./supabase";
@@ -107,12 +109,12 @@ import {
 } from "./professions";
 import { t, tGender } from "./i18n";
 import SajraChat from "./SajraChat";
-import AppUpdaterCard, { appBiometric, appNotifications, appPrint, BIOMETRIC_LOCK_STORAGE_KEY, checkForAppUpdate } from "./AppUpdater";
+import AppUpdaterCard, { appBiometric, appNotifications, appPrint, BIOMETRIC_LOCK_STORAGE_KEY, checkForAppUpdate, FingerprintLockControl } from "./AppUpdater";
 import { BranchPage } from "./FamilyTools";
 import { FamilyFeaturePages, MemberGallery, MemberGalleryReview } from "./FamilyFeaturePages";
 import { MemberPasswordSettings, MemberSelfService, MEMBER_PROFILE_SESSION_KEY, readMemberProfileSession } from "./MemberSelfService";
 import type { MemberProfileSession } from "./MemberSelfService";
-import { countPendingMemberPhotos, deleteMemberGallery } from "./familyFeatures";
+import { countPendingMemberPhotos, deleteMemberGallery, retryPendingGalleryCleanup } from "./familyFeatures";
 import type { StringKey } from "./i18n";
 
 const NAV_LABELS: Record<Language, { home: string; tree: string; gallery: string; about: string; guide: string; roots: string }> = {
@@ -1046,6 +1048,8 @@ export default function App() {
   const [qrCodeMember, setQrCodeMember] = useState<Member | null>(null);
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState("");
   const [biometricUnlocked, setBiometricUnlocked] = useState(false);
+  const [biometricSetupPrompt, setBiometricSetupPrompt] = useState("");
+  const [biometricSetupError, setBiometricSetupError] = useState("");
   const [seenAnnouncementIds, setSeenAnnouncementIds] = useState<number[]>(() => {
     try { return JSON.parse(localStorage.getItem("sajra-seen-announcements") || "[]") as number[]; } catch { return []; }
   });
@@ -1146,6 +1150,29 @@ export default function App() {
   const canAddMember = editorPermission("addMember", true);
   const canManageFamilyFeatures = editorPermission("manageFamilyFeatures", isAdmin);
   const canReviewMemberGallery = editorPermission("reviewMemberGallery", isAdmin);
+  useEffect(() => {
+    const retry = () => { void retryPendingAdminAlertNotifications(); };
+    retry();
+    const timer = window.setInterval(retry, 60_000);
+    window.addEventListener("online", retry);
+    return () => { window.clearInterval(timer); window.removeEventListener("online", retry); };
+  }, []);
+  useEffect(() => {
+    if (!isLoggedIn || !supabaseConfigured) return;
+    const retry = () => { void retryPendingMediaDeletions(); };
+    retry();
+    const timer = window.setInterval(retry, 5 * 60_000);
+    window.addEventListener("online", retry);
+    return () => { window.clearInterval(timer); window.removeEventListener("online", retry); };
+  }, [isLoggedIn, supabaseConfigured]);
+  useEffect(() => {
+    if (!canReviewMemberGallery) return;
+    const retry = () => { void retryPendingGalleryCleanup(); };
+    retry();
+    const timer = window.setInterval(retry, 5 * 60_000);
+    window.addEventListener("online", retry);
+    return () => { window.clearInterval(timer); window.removeEventListener("online", retry); };
+  }, [canReviewMemberGallery]);
   function broadcastFamilyFeature(message: string, targetPage?: "quiz" | "committees") {
     const current = stateRef.current;
     const announcement: Announcement = { id: nextId(current.announcements), message, authorName: supabaseSession?.user.email ?? "Sajra team", fromAdmin: true, targetPage, createdAt: new Date().toISOString() };
@@ -1172,9 +1199,10 @@ export default function App() {
     }, delay);
     return () => window.clearTimeout(timer);
   }, [memberProfileSession]);
-  // A locally-set preference (see Settings), not synced to other devices - gates the Admin
-  // Dashboard behind the device's own fingerprint/face/PIN prompt, on top of the normal login.
-  const biometricLockRequired = Capacitor.isNativePlatform() && canUseBiometric && localStorage.getItem(BIOMETRIC_LOCK_STORAGE_KEY) === "1";
+  // Local device lock for the authenticated admin/editor dashboard or member profile.
+  const biometricLockRequired = Capacitor.isNativePlatform()
+    && localStorage.getItem(BIOMETRIC_LOCK_STORAGE_KEY) === "1"
+    && ((canUseBiometric && route.page === "admin") || (isMemberLoggedIn && route.page === "member"));
   const language = state.language;
   // Shown at the top of the hamburger nav for a logged-in admin/editor. The account itself has
   // no photo field - only a linked family-member profile (set via "My Family" in Settings) does,
@@ -1803,6 +1831,7 @@ export default function App() {
           setMemberSetupRequired(true);
           setLoginPassword("");
         } else {
+          offerBiometricSetup(identifier);
           setLoginEmail("");
           setLoginPassword("");
           setMobileNavOpen(false);
@@ -1821,9 +1850,11 @@ export default function App() {
           setMfaError("");
           setMfaCode("");
         } else {
+          offerBiometricSetup(identifier);
           navigate({ page: "admin" });
         }
       } else {
+        offerBiometricSetup(identifier);
         navigate({ page: "admin" });
       }
       setLoginEmail("");
@@ -1835,6 +1866,39 @@ export default function App() {
     } finally {
       setLoginBusy(false);
     }
+  }
+
+  function offerBiometricSetup(identifier: string) {
+    if (!Capacitor.isNativePlatform() || localStorage.getItem(BIOMETRIC_LOCK_STORAGE_KEY) === "1") return;
+    const promptKey = `sajra-biometric-setup-complete:${identifier.trim().toLowerCase()}`;
+    if (!localStorage.getItem(promptKey)) {
+      setBiometricSetupPrompt(promptKey);
+      setBiometricSetupError("");
+    }
+  }
+
+  async function enableBiometricAfterLogin() {
+    setBiometricSetupError("");
+    try {
+      const result = await appBiometric.isAvailable();
+      if (!result.available) {
+        setBiometricSetupError(language === "ur" ? "پہلے فون میں فنگرپرنٹ، چہرہ یا PIN سیٹ اپ کریں۔" : "Set up fingerprint, face unlock, or a device PIN on your phone first.");
+        return;
+      }
+      await appBiometric.authenticate({ title: language === "ur" ? "بایومیٹرک لاگ اِن آن کریں" : "Enable biometric sign-in", subtitle: language === "ur" ? "تصدیق کریں کہ یہ آپ ہیں" : "Confirm it's you" });
+      localStorage.setItem(BIOMETRIC_LOCK_STORAGE_KEY, "1");
+      localStorage.setItem(biometricSetupPrompt, "1");
+      setBiometricUnlocked(true);
+      setBiometricSetupPrompt("");
+    } catch {
+      setBiometricSetupError(language === "ur" ? "تصدیق نہیں ہو سکی۔ دوبارہ کوشش کریں۔" : "Could not verify. Please try again.");
+    }
+  }
+
+  function skipBiometricSetup() {
+    if (biometricSetupPrompt) localStorage.setItem(biometricSetupPrompt, "1");
+    setBiometricSetupPrompt("");
+    setBiometricSetupError("");
   }
 
   async function handleMemberSetupPassword(event: FormEvent) {
@@ -1849,6 +1913,7 @@ export default function App() {
       try { sessionStorage.setItem(MEMBER_PROFILE_SESSION_KEY, JSON.stringify(session)); } catch { /* The active session can still continue. */ }
       setMemberProfileSession(session);
       setMemberSetupRequired(false);
+      offerBiometricSetup(String(session.member.id));
       setMemberSetupPassword("");
       setMemberSetupConfirmPassword("");
       setLoginEmail("");
@@ -1870,6 +1935,7 @@ export default function App() {
       setMfaPending(false);
       setMfaFactorId("");
       setMfaCode("");
+      offerBiometricSetup(supabaseSession?.user.email ?? "admin-editor");
       navigate({ page: "admin" });
     } catch (error) {
       setMfaError(error instanceof Error ? error.message : t(language, "mfaInvalidCode"));
@@ -2628,7 +2694,10 @@ export default function App() {
       });
       // Push immediately rather than waiting for the normal debounced autosave, so the
       // announcement reaches everyone else's browser right away instead of after ~600ms.
-      if (supabaseConfigured && publishedState) await persistToSupabase(publishedState);
+      if (supabaseConfigured && publishedState && !(await persistToSupabase(publishedState))) {
+        setAnnouncementNotice(t(language, "saveFailed"));
+        return;
+      }
       closeAnnouncementEditor();
       // The announcement is already saved at this point, so a failure here (e.g. the
       // send-announcement function isn't deployed yet) doesn't undo the post, it just means
@@ -2651,9 +2720,8 @@ export default function App() {
     updateState((current) => ({ ...current, announcements: current.announcements.filter((announcement) => announcement.id !== id) }));
   }
 
-  // Only admins may set the live link - an editor needs the granted live-stream permission.
-  // announcement, but a live family event notification going to literally every install
-  // (see the sajra_live auto-subscribe effect below) needs tighter control than that.
+  // Admins and editors with the live-stream permission can publish. The Edge Function also
+  // checks this permission before sending a push to every app install.
   async function publishLive(url: string, kind: "youtube" | "upload", title: string) {
     setLiveBusy(true);
     setLiveNotice("");
@@ -2667,6 +2735,10 @@ export default function App() {
       });
       if (supabaseConfigured && publishedState) {
         const saved = await persistToSupabase(publishedState);
+        if (!saved) {
+          setLiveNotice(t(language, "saveFailed"));
+          return;
+        }
         if (saved && previousStream?.kind === "upload" && previousStream.url && previousStream.url !== url) {
           try { await deleteUploadedMedia(previousStream.url); }
           catch (error) { console.warn("Sajra could not permanently delete the replaced live video.", error); }
@@ -2828,11 +2900,11 @@ export default function App() {
   // Prompts automatically on arrival, so the user isn't forced to tap a button first - the
   // button below is only needed if they cancel or the prompt errors.
   useEffect(() => {
-    if (isLoggedIn && route.page === "admin" && biometricLockRequired && !biometricUnlocked) {
+    if (((isLoggedIn && route.page === "admin") || (isMemberLoggedIn && route.page === "member")) && biometricLockRequired && !biometricUnlocked) {
       void unlockAdminDashboard();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [route.page, biometricLockRequired, isLoggedIn]);
+  }, [route.page, biometricLockRequired, isLoggedIn, isMemberLoggedIn]);
 
   function openLightbox(image: GalleryImage) {
     setLightboxImage(image);
@@ -3530,6 +3602,20 @@ export default function App() {
       );
     }
 
+    if (isMemberLoggedIn && route.page === "member" && biometricLockRequired && !biometricUnlocked) {
+      return (
+        <section className="section">
+          <span className="eyebrow">{t(language, "eyebrowSettings")}</span>
+          <h2 className="section-title" style={{ marginTop: 12 }}>{t(language, "biometricLockTitle")}</h2>
+          <p className="section-subtitle" style={{ marginTop: 12 }}>{t(language, "biometricLockSubtitle")}</p>
+          <div className="notice" style={{ marginTop: 18 }}>
+            <button className="btn" type="button" onClick={() => void unlockAdminDashboard()}>{t(language, "unlockAdminButton")}</button>
+            {biometricUnlockError ? <p className="hint" style={{ marginTop: 10 }}>{biometricUnlockError}</p> : null}
+          </div>
+        </section>
+      );
+    }
+
     if (!isLoggedIn && route.page === "admin") {
       return (
         <section className="section">
@@ -3598,13 +3684,16 @@ export default function App() {
                     <strong>Password</strong>
                     <PasswordField value={loginPassword} onChange={setLoginPassword} autoComplete="current-password" language={language} placeholder={t(language, "loginPasswordPlaceholder")} ariaLabel={t(language, "loginPasswordPlaceholder")} />
                   </label>
-                  <button
-                    className="link-btn"
-                    type="button"
-                    onClick={() => { setForgotPasswordOpen(true); setForgotEmail(loginEmail.includes("@") ? loginEmail : ""); setForgotError(""); setForgotMessage(""); }}
-                  >
-                    {t(language, "forgotPasswordLink")}
-                  </button>
+                  <div className="login-credential-actions">
+                    <button
+                      className="link-btn"
+                      type="button"
+                      onClick={() => { setForgotPasswordOpen(true); setForgotEmail(loginEmail.includes("@") ? loginEmail : ""); setForgotError(""); setForgotMessage(""); }}
+                    >
+                      {t(language, "forgotPasswordLink")}
+                    </button>
+                    <FingerprintLockControl language={language} />
+                  </div>
                   {loginError ? <div className="notice danger">{loginError}</div> : null}
                   <button className="btn" type="submit" disabled={loginBusy || !loginEmail.trim() || !loginPassword}>{loginBusy ? t(language, "signingIn") : t(language, "loginButton")}</button>
                   {Capacitor.isNativePlatform() && localStorage.getItem(BIOMETRIC_LOCK_STORAGE_KEY) === "1" ? <div className="login-biometric-hint">Fingerprint unlock will appear after an Admin or Editor signs in.</div> : null}
@@ -6101,6 +6190,20 @@ export default function App() {
           {lightboxImage.caption ? (
             <div className="lightbox-caption" onClick={(e) => e.stopPropagation()}>{lightboxImage.caption}</div>
           ) : null}
+        </div>
+      ) : null}
+
+      {biometricSetupPrompt ? (
+        <div className="biometric-setup-backdrop" role="presentation">
+          <section className="biometric-setup-dialog" role="dialog" aria-modal="true" aria-labelledby="biometric-setup-title">
+            <h2 id="biometric-setup-title">{language === "ur" ? "فنگرپرنٹ لاگ اِن سیٹ اپ کریں؟" : "Set up fingerprint sign-in?"}</h2>
+            <p>{language === "ur" ? "اس فون پر اگلی بار اپنا سائن اِن سیشن فنگرپرنٹ، چہرے یا PIN سے کھولیں۔ آپ کا اکاؤنٹ پاس ورڈ پھر بھی ضروری رہے گا۔" : "Use your fingerprint, face unlock, or device PIN to unlock your signed-in session on this phone. Your account password is still required to sign in."}</p>
+            {biometricSetupError ? <p className="biometric-setup-error" role="alert">{biometricSetupError}</p> : null}
+            <div className="actions-row">
+              <button className="btn-ghost" type="button" onClick={skipBiometricSetup}>{language === "ur" ? "ابھی نہیں" : "Not now"}</button>
+              <button className="btn" type="button" onClick={() => void enableBiometricAfterLogin()}>{language === "ur" ? "آن کریں" : "Enable"}</button>
+            </div>
+          </section>
         </div>
       ) : null}
 

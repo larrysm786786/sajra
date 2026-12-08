@@ -104,6 +104,23 @@ Deno.serve(async (req) => {
     return Boolean(data?.some((file) => file.name === path.slice(slash + 1)));
   }
 
+  async function removeStoredObject(storageBucket: string, path: string): Promise<string | null> {
+    const slash = path.lastIndexOf("/");
+    const folder = slash >= 0 ? path.slice(0, slash) : "";
+    const name = path.slice(slash + 1);
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const { data: files, error: listError } = await admin.storage.from(storageBucket).list(folder, { search: name, limit: 2 });
+      if (listError) return "Could not verify whether the media file still exists.";
+      if (!files?.some((file) => file.name === name)) return null;
+      const { error } = await admin.storage.from(storageBucket).remove([path]);
+      if (!error) return null;
+    }
+    // A successful delete whose HTTP response was lost is safe to retry: confirm absence once.
+    const { data: remaining, error: verifyError } = await admin.storage.from(storageBucket).list(folder, { search: name, limit: 2 });
+    if (!verifyError && !remaining?.some((file) => file.name === name)) return null;
+    return "Could not permanently delete this media file yet.";
+  }
+
   if (action === "delete_media") {
     const requestedBucket = text(body.bucket, 80), path = text(body.path, 500);
     const isPrivate = requestedBucket === bucket;
@@ -144,8 +161,8 @@ Deno.serve(async (req) => {
       if (capsuleError || galleryError) return fail("Could not confirm whether this media is still in use; the file was kept.", 500);
       if (capsuleRows?.length || galleryRows?.length) return fail("This media is still attached to a family record.", 409);
     }
-    const { error } = await admin.storage.from(requestedBucket).remove([path]);
-    if (error) return fail("Could not permanently delete this media file.", 500);
+    const removalError = await removeStoredObject(requestedBucket, path);
+    if (removalError) return fail(removalError, 500);
     await audit(actor, "media", path, "permanently_deleted", { bucket: requestedBucket });
     return respond({ deleted: true });
   }
@@ -277,15 +294,25 @@ Deno.serve(async (req) => {
     const actor = await staff("reviewMemberGallery"); if (actor instanceof Response) return actor;
     const id = body.id, decision = body.decision;
     if (!uuid(id) || !["approved", "rejected"].includes(String(decision))) return fail("Invalid review decision.");
-    const { data: submission, error: submissionError } = await admin.from("member_gallery_submissions").select("media_path").eq("id", id).eq("status", "pending").maybeSingle();
+    const { data: submission, error: submissionError } = await admin.from("member_gallery_submissions").select("id,media_path,status").eq("id", id).maybeSingle();
     if (submissionError) return fail("Could not load the photo review.", 500);
-    if (!submission) return fail("This photo is no longer waiting for review.", 404);
-    if (decision === "rejected" && submission.media_path) {
-      const { error: storageError } = await admin.storage.from(bucket).remove([submission.media_path]);
-      if (storageError) return fail("Could not permanently delete the rejected photo. It remains pending for retry.", 500);
+    if (!submission || (decision === "approved" ? submission.status !== "pending" : !["pending", "rejected"].includes(submission.status))) return fail("This photo is no longer waiting for review.", 404);
+    if (decision === "rejected") {
+      if (submission.status === "pending") {
+        const { data: hidden, error } = await admin.from("member_gallery_submissions").update({ status: "rejected", reviewed_by: actor.user.id, reviewed_at: new Date().toISOString() }).eq("id", id).eq("status", "pending").select("id").maybeSingle();
+        if (error || !hidden) return fail("Could not hide the rejected photo before cleanup.", 500);
+      }
+      if (submission.media_path) {
+        const removalError = await removeStoredObject(bucket, submission.media_path);
+        if (removalError) return fail("The photo is hidden from the gallery; permanent file cleanup is queued for retry.", 500);
+      }
+      const { error } = await admin.from("member_gallery_submissions").update({ media_path: null, reviewed_by: actor.user.id, reviewed_at: new Date().toISOString() }).eq("id", id).eq("status", "rejected");
+      if (error) return fail("The photo file is deleted or hidden, but its review record still needs cleanup.", 500);
+      await audit(actor, "member_gallery", String(id), "rejected");
+      return respond({ ok: true });
     }
-    const { error } = await admin.from("member_gallery_submissions").update({ status: decision, media_path: decision === "rejected" ? null : submission.media_path, reviewed_by: actor.user.id, reviewed_at: new Date().toISOString() }).eq("id", id).eq("status", "pending");
-    if (error) return fail(decision === "rejected" ? "The photo file was deleted, but its review record could not be updated." : "Could not save the photo review.", 500);
+    const { error } = await admin.from("member_gallery_submissions").update({ status: "approved", reviewed_by: actor.user.id, reviewed_at: new Date().toISOString() }).eq("id", id).eq("status", "pending");
+    if (error) return fail("Could not save the photo review.", 500);
     await audit(actor, "member_gallery", String(id), String(decision));
     return respond({ ok: true });
   }
@@ -296,12 +323,20 @@ Deno.serve(async (req) => {
     if (!uuid(id)) return fail("Invalid member photo.");
     const { data: photo, error: photoError } = await admin.from("member_gallery_submissions").select("id,member_id,media_path,status").eq("id", id).maybeSingle();
     if (photoError) return fail("Could not load the member photo.", 500);
-    if (!photo || photo.status !== "approved") return fail("This approved photo was not found.", 404);
+    // Idempotent success lets a persisted client retry queue clear after a lost response.
+    if (!photo) return respond({ ok: true, deleted: true });
+    if (!["approved", "rejected"].includes(photo.status)) return fail("This approved photo was not found.", 404);
     const mediaPath = text(photo.media_path, 300);
-    if (!mediaPath.startsWith(`member-gallery/${photo.member_id}/`)) return fail("The photo storage path is invalid.", 400);
-    const { error: storageError } = await admin.storage.from(bucket).remove([mediaPath]);
-    if (storageError) return fail("Could not permanently delete the photo file. It has been kept in the gallery.", 500);
-    const { error: deleteError } = await admin.from("member_gallery_submissions").delete().eq("id", id).eq("status", "approved");
+    if (mediaPath && !mediaPath.startsWith(`member-gallery/${photo.member_id}/`)) return fail("The photo storage path is invalid.", 400);
+    if (photo.status === "approved") {
+      const { data: hidden, error } = await admin.from("member_gallery_submissions").update({ status: "rejected", reviewed_by: actor.user.id, reviewed_at: new Date().toISOString() }).eq("id", id).eq("status", "approved").select("id").maybeSingle();
+      if (error || !hidden) return fail("Could not hide the photo before deleting it.", 500);
+    }
+    if (mediaPath) {
+      const removalError = await removeStoredObject(bucket, mediaPath);
+      if (removalError) return fail("The photo is hidden from the gallery; permanent file cleanup is queued for retry.", 500);
+    }
+    const { error: deleteError } = await admin.from("member_gallery_submissions").delete().eq("id", id).eq("status", "rejected");
     if (deleteError) return fail("The photo file was deleted, but its gallery record could not be removed.", 500);
     await audit(actor, "member_gallery", String(id), "permanently_deleted", { memberId: photo.member_id });
     return respond({ ok: true, deleted: true });

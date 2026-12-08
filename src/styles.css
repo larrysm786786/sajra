@@ -344,6 +344,66 @@ button {
   font-size: 0.88rem;
 }
 
+.login-credential-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 34px;
+}
+
+.login-credential-actions > .link-btn { justify-self: auto; text-align: left; }
+.login-security-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.login-fingerprint-icon { width: 21px; height: 21px; color: var(--accent-strong); flex: 0 0 auto; }
+.login-security-message {
+  position: absolute;
+  margin-top: 54px;
+  max-width: min(70vw, 280px);
+  color: var(--danger, #b42318);
+  font-size: 0.72rem;
+  white-space: normal;
+}
+
+.biometric-setup-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(22, 43, 72, 0.58);
+  backdrop-filter: blur(3px);
+}
+.biometric-setup-dialog {
+  width: min(100%, 460px);
+  padding: 24px;
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--accent-light);
+  border-radius: 18px;
+  background: var(--surface-strong);
+  color: var(--text);
+  box-shadow: var(--shadow-lg, 0 18px 48px rgba(0, 0, 0, 0.24));
+}
+.biometric-setup-dialog h2 { margin: 0; color: var(--ink); font: 700 1.35rem/1.25 var(--serif, Georgia, serif); }
+.biometric-setup-dialog p { margin: 12px 0 18px; color: var(--muted); line-height: 1.55; }
+.biometric-setup-dialog .actions-row { justify-content: flex-end; }
+.biometric-setup-error { color: var(--danger, #b42318) !important; font-size: 0.9rem; }
+
+@media (max-width: 420px) {
+  .login-credential-actions { gap: 8px; }
+  .login-credential-actions > .link-btn,
+  .login-security-control { font-size: 0.76rem; }
+}
+
 .navlink:hover,
 .chip:hover,
 .toggle:hover,

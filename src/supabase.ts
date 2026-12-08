@@ -415,6 +415,30 @@ export async function uploadLiveVideo(file: File): Promise<string> {
   return data.publicUrl;
 }
 
+const PENDING_MEDIA_DELETIONS_KEY = "sajra-pending-media-deletions-v1";
+const PENDING_ADMIN_ALERTS_KEY = "sajra-pending-admin-alerts-v1";
+type PendingAdminAlert = { id: string; kind: "suggestion" | "guestbook" | "dua" | "donation" | "profile_update" | "member_gallery" | "committee_join"; message: string; authorName: string | null };
+
+function readLocalQueue<T>(key: string): T[] {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(key) || "[]");
+    return Array.isArray(value) ? value as T[] : [];
+  } catch { return []; }
+}
+
+function writeLocalQueue<T>(key: string, value: T[]) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* Storage can be unavailable in private browsing. */ }
+}
+
+function removeQueuedValue<T>(key: string, predicate: (item: T) => boolean) {
+  writeLocalQueue(key, readLocalQueue<T>(key).filter((item) => !predicate(item)));
+}
+
+function queueMediaDeletion(publicUrl: string) {
+  const queue = readLocalQueue<string>(PENDING_MEDIA_DELETIONS_KEY);
+  if (!queue.includes(publicUrl)) writeLocalQueue(PENDING_MEDIA_DELETIONS_KEY, [...queue, publicUrl].slice(-100));
+}
+
 /** Permanently removes a Supabase-hosted media object after its archive reference was saved away. */
 export async function deleteUploadedMedia(publicUrl: string): Promise<boolean> {
   const supabase = getSupabaseClient();
@@ -426,33 +450,74 @@ export async function deleteUploadedMedia(publicUrl: string): Promise<boolean> {
     const source = new URL(publicUrl);
     const project = new URL(projectUrl);
     const prefix = "/storage/v1/object/public/sajra-videos/";
-    if (source.origin !== project.origin || !source.pathname.startsWith(prefix)) return false;
+    if (source.origin !== project.origin || !source.pathname.startsWith(prefix)) {
+      removeQueuedValue<string>(PENDING_MEDIA_DELETIONS_KEY, (item) => item === publicUrl);
+      return false;
+    }
     path = decodeURIComponent(source.pathname.slice(prefix.length));
   } catch { throw new Error("The Supabase media URL is invalid; the file was not deleted."); }
   if (!path || path.includes("..")) throw new Error("The Supabase media path is invalid; the file was not deleted.");
-  const { data, error } = await supabase.functions.invoke("sajra-family-features", {
-    body: { action: "delete_media", bucket: "sajra-videos", path }
-  });
-  if (error) throw new Error(error.message);
-  if (data?.error) throw new Error(String(data.error));
-  if (data?.deleted !== true) throw new Error("Supabase did not confirm media deletion.");
-  return true;
+  try {
+    const { data, error } = await supabase.functions.invoke("sajra-family-features", {
+      body: { action: "delete_media", bucket: "sajra-videos", path }
+    });
+    if (error) throw new Error(error.message);
+    if (data?.error) throw new Error(String(data.error));
+    if (data?.deleted !== true) throw new Error("Supabase did not confirm media deletion.");
+    removeQueuedValue<string>(PENDING_MEDIA_DELETIONS_KEY, (item) => item === publicUrl);
+    return true;
+  } catch (error) {
+    queueMediaDeletion(publicUrl);
+    throw error;
+  }
+}
+
+/** Retry media removals that failed after the family archive had already been updated. */
+export async function retryPendingMediaDeletions(): Promise<void> {
+  for (const publicUrl of readLocalQueue<string>(PENDING_MEDIA_DELETIONS_KEY).slice(0, 10)) {
+    try { await deleteUploadedMedia(publicUrl); }
+    catch (error) { console.warn("Sajra still has a queued media deletion to retry.", error); }
+  }
 }
 
 /**
  * Best-effort notification to admins through the `send-admin-alert` Edge Function when a visitor
  * (not signed in) submits a Suggestion, Guestbook message, Dua request, Donation, or profile
  * update request - things that previously only surfaced if an admin happened to open that
- * section. Callers should not block the actual submission on this; it's a convenience, not
- * something the submission depends on succeeding.
+ * section. Failed pushes are retained locally and retried while the app is open or when it
+ * reconnects; the underlying visitor submission still succeeds independently.
  */
 export async function sendAdminAlertNotification(kind: "suggestion" | "guestbook" | "dua" | "donation" | "profile_update" | "member_gallery" | "committee_join", message: string, authorName: string | null): Promise<void> {
   const supabase = getSupabaseClient();
   if (!supabase) return;
+  const pending: PendingAdminAlert = { id: crypto.randomUUID(), kind, message, authorName };
+  const queue = readLocalQueue<PendingAdminAlert>(PENDING_ADMIN_ALERTS_KEY);
+  writeLocalQueue(PENDING_ADMIN_ALERTS_KEY, [...queue, pending].slice(-100));
   try {
-    await supabase.functions.invoke("send-admin-alert", { body: { kind, message, authorName } });
-  } catch {
-    // Best-effort only - the suggestion/comment itself is already saved either way.
+    const { data, error } = await supabase.functions.invoke("send-admin-alert", { body: { kind, message, authorName } });
+    if (error) throw new Error(error.message);
+    if (data?.error) throw new Error(String(data.error));
+    removeQueuedValue<PendingAdminAlert>(PENDING_ADMIN_ALERTS_KEY, (item) => item.id === pending.id);
+  } catch (error) {
+    console.warn("Sajra saved the visitor submission, but its admin push is queued for retry.", error);
+  }
+}
+
+/** Retry push alerts kept locally when the FCM or Supabase function was temporarily unavailable. */
+export async function retryPendingAdminAlertNotifications(): Promise<void> {
+  const supabase = getSupabaseClient();
+  if (!supabase) return;
+  for (const pending of readLocalQueue<PendingAdminAlert>(PENDING_ADMIN_ALERTS_KEY).slice(0, 10)) {
+    try {
+      const { data, error } = await supabase.functions.invoke("send-admin-alert", {
+        body: { kind: pending.kind, message: pending.message, authorName: pending.authorName }
+      });
+      if (error) throw new Error(error.message);
+      if (data?.error) throw new Error(String(data.error));
+      removeQueuedValue<PendingAdminAlert>(PENDING_ADMIN_ALERTS_KEY, (item) => item.id === pending.id);
+    } catch (error) {
+      console.warn("Sajra still has an admin push alert queued for retry.", error);
+    }
   }
 }
 

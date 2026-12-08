@@ -109,8 +109,9 @@ Deno.serve(async (req) => {
 
   const url = Deno.env.get("SUPABASE_URL");
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   const serviceAccountJson = Deno.env.get("FIREBASE_SERVICE_ACCOUNT_JSON");
-  if (!url || !anonKey || !serviceAccountJson) return fail("Function is not configured.", 500);
+  if (!url || !anonKey || !serviceRoleKey || !serviceAccountJson) return fail("Function is not configured.", 500);
 
   // Who is calling? Use the caller's own token, never trust the request body.
   const caller = createClient(url, anonKey, {
@@ -119,11 +120,20 @@ Deno.serve(async (req) => {
   const { data: callerData, error: callerError } = await caller.auth.getUser();
   const me = callerData?.user;
   if (callerError || !me) return fail("You must be signed in.", 401);
-  // Admin-only server-side used to be the enforcement point, but an admin can now grant specific
-  // editor accounts the "Add live streaming" permission (see the Users admin section) - that
-  // grant lives in the app's own state data, which this function has no way to check, so the
-  // real enforcement point is the client-side gate on who even sees the publish form. Any
-  // signed-in caller is accepted here, matching send-announcement's existing pattern.
+  // Enforce the same admin/editor permission on the server; hiding the form in the client is
+  // not an authorization boundary. Read the editor directory with service role so RLS cannot
+  // accidentally turn a missing row into an authorization bypass.
+  const directory = createClient(url, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
+  const { data: archive, error: archiveError } = await directory.from("sajra_state").select("state").eq("id", "main").maybeSingle();
+  if (archiveError || !archive?.state || !me.email) return fail("Could not verify live-stream permissions.", 500);
+  const email = me.email.trim().toLowerCase();
+  const appRole = String(me.app_metadata?.role ?? "").trim().toLowerCase();
+  const directoryUser = (archive.state.users ?? []).find((entry: { email?: string }) => entry.email?.trim().toLowerCase() === email);
+  const directoryRole = String(directoryUser?.role ?? "").trim().toLowerCase();
+  const isEditor = appRole === "editor" || appRole === "contributor" || (!appRole && (directoryRole === "editor" || directoryRole === "contributor"));
+  if (isEditor && directoryUser?.permissions?.addLiveStreaming !== true) {
+    return fail("This account is not allowed to send live-stream notifications.", 403);
+  }
 
   let body: RequestBody;
   try {

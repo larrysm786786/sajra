@@ -44,8 +44,39 @@ export async function listMemberPhotos(memberId: number) { return (await invoke(
 export async function submitMemberPhoto(input: { memberId: number; caption: string; mediaPath: string }) { return (await invoke("submit_member_photo", input)).submission as MemberPhotoSubmission; }
 export async function listPendingMemberPhotos() { return (await invoke("list_pending_member_photos")).photos as MemberPhotoSubmission[]; }
 export async function countPendingMemberPhotos() { return Number((await invoke("count_pending_member_photos")).count ?? 0); }
-export async function reviewMemberPhoto(id: string, decision: "approved" | "rejected") { await invoke("review_member_photo", { id, decision }); }
-export async function deleteMemberPhoto(id: string) { await invoke("delete_member_photo", { id }); }
+const PENDING_GALLERY_CLEANUP_KEY = "sajra-pending-gallery-cleanup-v1";
+type PendingGalleryCleanup = { action: "review_member_photo" | "delete_member_photo"; id: string; decision?: "rejected" };
+function readPendingGalleryCleanup(): PendingGalleryCleanup[] {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(PENDING_GALLERY_CLEANUP_KEY) || "[]");
+    return Array.isArray(value) ? value as PendingGalleryCleanup[] : [];
+  } catch { return []; }
+}
+function queueGalleryCleanup(item: PendingGalleryCleanup) {
+  const current = readPendingGalleryCleanup();
+  if (!current.some((entry) => entry.action === item.action && entry.id === item.id)) {
+    try { localStorage.setItem(PENDING_GALLERY_CLEANUP_KEY, JSON.stringify([...current, item].slice(-100))); } catch { /* Storage may be unavailable in private browsing. */ }
+  }
+}
+function clearGalleryCleanup(item: PendingGalleryCleanup) {
+  try { localStorage.setItem(PENDING_GALLERY_CLEANUP_KEY, JSON.stringify(readPendingGalleryCleanup().filter((entry) => entry.action !== item.action || entry.id !== item.id))); } catch { /* Best effort. */ }
+}
+export async function reviewMemberPhoto(id: string, decision: "approved" | "rejected") {
+  const pending = { action: "review_member_photo" as const, id, ...(decision === "rejected" ? { decision } : {}) };
+  try { await invoke("review_member_photo", { id, decision }); clearGalleryCleanup(pending); }
+  catch (error) { if (decision === "rejected") queueGalleryCleanup(pending); throw error; }
+}
+export async function deleteMemberPhoto(id: string) {
+  const pending: PendingGalleryCleanup = { action: "delete_member_photo", id };
+  try { await invoke("delete_member_photo", { id }); clearGalleryCleanup(pending); }
+  catch (error) { queueGalleryCleanup(pending); throw error; }
+}
+export async function retryPendingGalleryCleanup() {
+  for (const pending of readPendingGalleryCleanup().slice(0, 10)) {
+    try { await invoke(pending.action, { id: pending.id, ...(pending.decision ? { decision: pending.decision } : {}) }); clearGalleryCleanup(pending); }
+    catch (error) { console.warn("Sajra still has a gallery media cleanup queued for retry.", error); }
+  }
+}
 export async function deleteMemberGallery(memberId: number) { await invoke("delete_member_gallery", { memberId }); }
 
 const QUIZ_GUEST_TOKEN_KEY = "sajra-quiz-guest-token";
