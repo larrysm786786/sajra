@@ -3394,7 +3394,7 @@ export default function App() {
   const nativeHomeQuickLinks: { key: string; label: string; badge?: number; onClick: () => void }[] = [
     ...(isLoggedIn ? adminNavMenuItems.map((item) => ({
       key: `admin-${item.key}`,
-      label: item.key === "members" ? t(language, "addMemberButton") : item.key === "users" ? t(language, "addUserButton") : item.key === "gallery" ? t(language, "addGalleryPhotoButton") : item.label,
+      label: item.key === "overview" ? t(language, "navDashboardLabel") : item.key === "members" ? t(language, "addMemberButton") : item.key === "users" ? t(language, "addUserButton") : item.key === "gallery" ? t(language, "addGalleryPhotoButton") : item.key === "donations" ? "Add Donations" : item.label,
       badge: item.badge,
       onClick: () => { navigate({ page: "admin" }); setAdminSection(item.key); setPasswordChangeError(""); setPasswordChangeSuccess(false); }
     })) : []),
@@ -3407,11 +3407,11 @@ export default function App() {
       else goToMyFamily();
     } },
     { key: "roots", label: NAV_LABELS[language].roots, onClick: () => navigate({ page: "roots" }) },
-    { key: "gallery", label: NAV_LABELS[language].gallery, onClick: () => navigate({ page: "gallery" }) },
+    ...(!isLoggedIn ? [{ key: "gallery", label: NAV_LABELS[language].gallery, onClick: () => navigate({ page: "gallery" }) }] : []),
     { key: "quiz", label: canManageFamilyFeatures ? "Add Inami muqabla" : "Inami muqabla", onClick: () => navigate({ page: "quiz" }) },
-    { key: "committee", label: "Family Committee", onClick: () => navigate({ page: "committees" }) },
+    { key: "committee", label: isLoggedIn ? "Add Committee" : "Family Committee", onClick: () => navigate({ page: "committees" }) },
     { key: "notifications", label: isLoggedIn ? t(language, "postAnnouncementButton") : t(language, "navNotificationsLabel"), badge: notificationBadgeCount, onClick: () => navigate({ page: "notifications" }) },
-    ...(state.donationSettings.activeCauses.length ? [{ key: "donations", label: t(language, "navDonationsLabel"), onClick: () => navigate({ page: "donations" }) }] : []),
+    ...(!isLoggedIn && state.donationSettings.activeCauses.length ? [{ key: "donations", label: t(language, "navDonationsLabel"), onClick: () => navigate({ page: "donations" }) }] : []),
     { key: "live", label: isLoggedIn && canAddLiveStreaming ? t(language, "addLiveStreamingLabel") : t(language, "navLiveLabel"), badge: unseenLiveStreamCount, onClick: () => navigate({ page: "live" }) },
     { key: "guide", label: NAV_LABELS[language].guide, onClick: () => navigate({ page: "guide" }) },
     { key: "about", label: NAV_LABELS[language].about, onClick: () => navigate({ page: "about" }) },
@@ -3421,6 +3421,11 @@ export default function App() {
     { key: "theme", label: state.theme === "dark" ? (language === "ur" ? "لائٹ موڈ" : "Light mode") : (language === "ur" ? "ڈارک موڈ" : "Dark mode"), onClick: () => setState((current) => ({ ...current, theme: current.theme === "dark" ? "light" : "dark" })) },
     { key: "auth", label: isHeaderLoggedIn ? t(language, "logoutButton") : t(language, "navLoginLabel"), onClick: () => isHeaderLoggedIn ? logout() : navigate({ page: "admin" }) }
   ];
+  if (isLoggedIn && Capacitor.isNativePlatform()) {
+    const adminHomeOrder = ["admin-overview", "admin-members", "admin-users", "admin-gallery", "admin-suggestions", "admin-profileUpdates", "admin-quality", "admin-logs", "admin-donations", "quiz", "committee", "live", "open-tree", "my-family-link", "roots", "suggest-edit", "admin-analytics", "calendar", "language", "theme", "admin-backup"];
+    const orderIndex = new Map(adminHomeOrder.map((key, index) => [key, index]));
+    nativeHomeQuickLinks.sort((left, right) => (orderIndex.get(left.key) ?? Number.MAX_SAFE_INTEGER) - (orderIndex.get(right.key) ?? Number.MAX_SAFE_INTEGER));
+  }
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
@@ -5063,24 +5068,34 @@ export default function App() {
     { key: "settings", label: t(language, "navSettingsLabel"), badge: isNativeApp && appUpdateAvailable ? 1 : 0, onClick: () => navigate({ page: "settings" }) }
   ] : [];
   const desktopAdminMenuLinks: { key: string; label: string; badge?: number; onClick: () => void }[] = isDesktopAdminUser ? [
-    { key: "overview", label: t(language, "navDashboardLabel"), onClick: () => { navigate({ page: "admin" }); setAdminSection("overview"); } },
-    { key: "members", label: t(language, "addMemberButton"), onClick: () => { navigate({ page: "admin" }); setAdminSection("members"); } },
-    { key: "users", label: t(language, "addUserButton"), onClick: () => { navigate({ page: "admin" }); setAdminSection("users"); } },
-    { key: "gallery", label: t(language, "addGalleryPhotoButton"), onClick: () => { navigate({ page: "admin" }); setAdminSection("gallery"); } },
+    { key: "overview", label: "Dashboard", onClick: () => { navigate({ page: "admin" }); setAdminSection("overview"); } },
+    { key: "members", label: "Add Members", onClick: () => { navigate({ page: "admin" }); setAdminSection("members"); } },
+    { key: "users", label: "Add Users", onClick: () => { navigate({ page: "admin" }); setAdminSection("users"); } },
+    { key: "gallery", label: "Add Photos", onClick: () => { navigate({ page: "admin" }); setAdminSection("gallery"); } },
     { key: "suggestions", label: t(language, "adminNavSuggestions"), badge: unseenChatbotFeedbackCount, onClick: () => { navigate({ page: "admin" }); setAdminSection("suggestions"); } },
     { key: "profileUpdates", label: t(language, "adminNavProfileUpdates"), badge: pendingProfileUpdateCount, onClick: () => { navigate({ page: "admin" }); setAdminSection("profileUpdates"); } },
-    { key: "donations", label: t(language, "adminNavDonations"), badge: pendingDonationCount, onClick: () => { navigate({ page: "admin" }); setAdminSection("donations"); } },
-    { key: "logs", label: t(language, "adminNavLogs"), onClick: () => { navigate({ page: "admin" }); setAdminSection("logs"); } },
-    { key: "quality", label: t(language, "adminNavQuality"), onClick: () => { navigate({ page: "admin" }); setAdminSection("quality"); } },
-    { key: "backup", label: t(language, "backupCardTitle"), onClick: () => { navigate({ page: "admin" }); setAdminSection("backup"); } },
-    { key: "analytics", label: t(language, "adminNavAnalytics"), onClick: () => { navigate({ page: "admin" }); setAdminSection("analytics"); } },
+    { key: "quality", label: "Data quality", onClick: () => { navigate({ page: "admin" }); setAdminSection("quality"); } },
+    { key: "logs", label: "Log History", onClick: () => { navigate({ page: "admin" }); setAdminSection("logs"); } },
+    { key: "donations", label: "Add Donations", badge: pendingDonationCount, onClick: () => { navigate({ page: "admin" }); setAdminSection("donations"); } },
     { key: "family-quiz", label: "Add Inami muqabla", onClick: () => navigate({ page: "quiz" }) },
-    { key: "family-committee", label: language === "ur" ? "خاندانی کمیٹی" : "Family committee", onClick: () => navigate({ page: "committees" }) },
-    { key: "announcement", label: t(language, "postAnnouncementButton"), badge: notificationBadgeCount, onClick: () => navigate({ page: "notifications" }) },
-    { key: "live", label: t(language, "addLiveStreamingLabel"), badge: unseenLiveStreamCount, onClick: () => navigate({ page: "live" }) },
-    { key: "settings", label: t(language, "navSettingsLabel"), badge: isNativeApp && appUpdateAvailable ? 1 : 0, onClick: () => navigate({ page: "settings" }) }
+    { key: "family-committee", label: "Add Committee", onClick: () => navigate({ page: "committees" }) },
+    { key: "live", label: "Add Live Streaming", badge: unseenLiveStreamCount, onClick: () => navigate({ page: "live" }) },
+    { key: "tree", label: "Family Tree", onClick: () => navigate({ page: "tree" }) },
+    { key: "my-family", label: "My Family", onClick: () => {
+      if (isMemberLoggedIn && memberProfileSession) navigate({ page: "member", memberId: Number(memberProfileSession.member.id) });
+      else goToMyFamily();
+    } },
+    { key: "roots", label: NAV_LABELS[language].roots, onClick: () => navigate({ page: "roots" }) },
+    { key: "suggest-edit", label: "Suggest Edit", onClick: () => openSuggestionEditor() },
+    { key: "analytics", label: "Analytics", onClick: () => { navigate({ page: "admin" }); setAdminSection("analytics"); } },
+    { key: "calendar", label: "Hijri Calendar", onClick: () => { setHijriCalendarDate(new Date()); setHijriCalendarOpen(true); } },
+    { key: "language", label: "Language", onClick: () => setState((current) => ({ ...current, language: current.language === "ur" ? "en" : "ur" })) },
+    { key: "theme", label: "Theme", onClick: () => setState((current) => ({ ...current, theme: current.theme === "dark" ? "light" : "dark" })) },
+    { key: "backup", label: t(language, "backupCardTitle"), onClick: () => { navigate({ page: "admin" }); setAdminSection("backup"); } }
   ] : [];
-  const mobileAdminLinks: { key: string; label: string; onClick: () => void; badge?: number }[] = isLoggedIn
+  const mobileAdminLinks: { key: string; label: string; onClick: () => void; badge?: number }[] = isDesktopAdminUser
+    ? desktopAdminMenuLinks
+    : isLoggedIn
     ? [
         ...adminNavMenuItems.map((item) => ({
           key: `admin-${item.key}`,

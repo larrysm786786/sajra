@@ -7,7 +7,8 @@ export type PublicQuizQuestion = { id: string; prompt: string; choices: string[]
 export type QuizAnswerReview = { question: string; choices: string[]; selectedAnswer: string; isCorrect: boolean };
 export type QuizEntry = { id: string; memberId: number | null; memberName: string; memberUniqueId?: string | null; participantFatherName?: string | null; score: number | null; submittedAt: string | null; participantContact?: string | null };
 export type QuizWinnerRecord = { id: string; sourceCompetitionId: string; title: string; prize: string; winnerName: string; winnerScore: number | null; winnerParticipantType?: "member" | "guest"; winnerUniqueId?: string | null; winnerFatherName?: string | null; answerKey?: Array<{ question: string; choices: string[]; correctAnswer: string }>; prizeHandoverStatus: "pending" | "contacted" | "handed_over"; participants: Array<{ id: string; memberName: string; score: number | null; participantType?: "member" | "guest"; memberUniqueId?: string | null; participantFatherName?: string | null }>; createdAt: string };
-export type SavingsCommittee = { id: string; title: string; description: string | null; installmentAmount: number; startsOn: string; status: "enrolling" | "active" | "completed" | "paused" | "cancelled"; participants: Array<{ memberId: number; memberName: string; status: string; drawNumber: number | null }>; cycle: Array<{ cycleNumber: number; memberId: number; memberName: string; amount: number; paid: boolean; payoutPaid: boolean; contributions: Array<{memberId:number;amount:number;received:boolean}> }> };
+export type SavingsCommitteeParticipant = { participantId: string; participantType: "member" | "guest"; memberId: number | null; memberName: string; fatherName?: string | null; phone?: string | null; status: string; drawNumber: number | null };
+export type SavingsCommittee = { id: string; title: string; description: string | null; installmentAmount: number; startsOn: string; status: "enrolling" | "active" | "completed" | "paused" | "cancelled"; participants: SavingsCommitteeParticipant[]; cycle: Array<{ cycleNumber: number; participantId: string; participantType: "member" | "guest"; memberId: number | null; memberName: string; fatherName?: string | null; phone?: string | null; amount: number; paid: boolean; payoutPaid: boolean; contributions: Array<{participantId:string;participantType:"member"|"guest";memberId:number|null;memberName:string;amount:number;received:boolean}> }> };
 
 async function invoke(action: string, payload: Record<string, unknown> = {}) {
   const supabase = getSupabaseClient();
@@ -123,9 +124,9 @@ export async function createCommittee(input: { title: string; description: strin
   return (await invoke("create_committee", input)).committee as SavingsCommittee;
 }
 export async function deleteCommittee(committeeId: string) { await invoke("delete_committee", { committeeId }); }
-export async function joinCommittee(input: { committeeId: string; memberId: number; memberToken: string }) { await invoke("join_committee", input); }
-export async function reviewCommitteeMember(input: { committeeId: string; memberId: number; decision: "approved" | "rejected" }) { await invoke("review_committee_member", input); }
+export async function joinCommittee(input: { committeeId: string; participantType: "member"; memberId: number; memberToken: string } | { committeeId: string; participantType: "guest"; guestName: string; guestFatherName: string; guestPhone: string }) { await invoke("join_committee", input); }
+export async function reviewCommitteeMember(input: { committeeId: string; participantId: string; decision: "approved" | "rejected" }) { await invoke("review_committee_member", input); }
 export async function lockCommittee(committeeId: string) { await invoke("lock_committee", { committeeId }); }
 export async function setCommitteeStatus(committeeId: string, status: "active" | "paused" | "completed" | "cancelled") { await invoke("set_committee_status", { committeeId, status }); }
-export async function markCommitteeContribution(input: { committeeId: string; memberId: number; cycleNumber: number; received: boolean }) { await invoke("mark_committee_contribution", input); }
+export async function markCommitteeContribution(input: { committeeId: string; participantId: string; cycleNumber: number; received: boolean }) { await invoke("mark_committee_contribution", input); }
 export async function markCommitteePayout(input: { committeeId: string; cycleNumber: number; paid: boolean }) { await invoke("mark_committee_payout", input); }

@@ -620,23 +620,47 @@ Deno.serve(async (req) => {
   }
 
   if (action === "join_committee") {
-    const id = body.committeeId, memberId = Number(body.memberId);
-    if (!uuid(id) || !Number.isSafeInteger(memberId) || memberId <= 0) return fail("Choose your Sajra member profile.");
-    if (!await verifyMemberSession(memberId, body.memberToken)) return fail("Log in to your Sajra member profile before requesting to join.", 401);
-    const [committee, member] = await Promise.all([admin.from("savings_committees").select("status").eq("id", id).maybeSingle(), getMember(memberId)]);
-    if (!committee.data || committee.data.status !== "enrolling" || !member) return fail("This committee is not accepting participants.");
-    const { error } = await admin.from("savings_committee_members").insert({ committee_id: id, member_id: memberId, member_name: member.name });
-    if (error) return fail(error.code === "23505" ? "This member has already joined." : "Could not join the committee.", error.code === "23505" ? 409 : 500);
+    const id = body.committeeId, participantType = body.participantType === "guest" ? "guest" : "member";
+    if (!uuid(id)) return fail("Choose a valid committee.");
+    const { data: committee } = await admin.from("savings_committees").select("status,title").eq("id", id).maybeSingle();
+    if (!committee || committee.status !== "enrolling") return fail("This committee is not accepting participants.");
+
+    if (participantType === "member") {
+      const memberId = Number(body.memberId);
+      if (!Number.isSafeInteger(memberId) || memberId <= 0) return fail("Choose your Sajra member profile.");
+      if (!await verifyMemberSession(memberId, body.memberToken)) return fail("Log in to your Sajra member profile before requesting to join.", 401);
+      const member = await getMember(memberId);
+      if (!member) return fail("Could not find that Sajra member.", 404);
+      const { error } = await admin.from("savings_committee_members").insert({ committee_id: id, member_id: memberId, member_name: member.name, participant_type: "member" });
+      if (error) return fail(error.code === "23505" ? "This member has already joined." : "Could not join the committee.", error.code === "23505" ? 409 : 500);
+      return respond({ ok: true });
+    }
+
+    const guestName = text(body.guestName, 120);
+    const guestFatherName = text(body.guestFatherName, 120);
+    const guestPhone = text(body.guestPhone, 24).replace(/[\s()-]/g, "");
+    if (guestName.length < 2 || guestFatherName.length < 2) return fail("Enter the guest's name and father's name.");
+    if (!/^\+?[0-9]{10,15}$/.test(guestPhone)) return fail("Enter a valid phone number with country code.");
+    const { error } = await admin.from("savings_committee_members").insert({
+      committee_id: id,
+      participant_type: "guest",
+      member_id: null,
+      member_name: guestName,
+      guest_name: guestName,
+      guest_father_name: guestFatherName,
+      guest_phone: guestPhone
+    });
+    if (error) return fail(error.code === "23505" ? "This phone number already has a request for this committee." : "Could not send the guest request.", error.code === "23505" ? 409 : 500);
     return respond({ ok: true });
   }
 
   if (action === "review_committee_member") {
     const actor = await staff(); if (actor instanceof Response) return actor;
-    const id = body.committeeId, memberId = Number(body.memberId), decision = body.decision;
-    if (!uuid(id) || !Number.isSafeInteger(memberId) || !["approved", "rejected"].includes(String(decision))) return fail("Invalid participant review.");
-    const { error } = await admin.from("savings_committee_members").update({ status: decision }).eq("committee_id", id).eq("member_id", memberId).is("draw_number", null);
+    const id = body.committeeId, participantId = body.participantId, decision = body.decision;
+    if (!uuid(id) || !uuid(participantId) || !["approved", "rejected"].includes(String(decision))) return fail("Invalid participant review.");
+    const { error } = await admin.from("savings_committee_members").update({ status: decision }).eq("committee_id", id).eq("id", participantId).eq("status", "pending").is("draw_number", null);
     if (error) return fail("Could not update the participant.", 500);
-    await audit(actor, "committee", String(id), `participant_${decision}`, { memberId });
+    await audit(actor, "committee", String(id), `participant_${decision}`, { participantId });
     return respond({ ok: true });
   }
 
@@ -684,11 +708,11 @@ Deno.serve(async (req) => {
 
   if (action === "mark_committee_contribution") {
     const actor = await staff(); if (actor instanceof Response) return actor;
-    const id = body.committeeId, memberId = Number(body.memberId), cycle = Number(body.cycleNumber), received = body.received === true;
-    if (!uuid(id) || !Number.isSafeInteger(memberId) || !Number.isInteger(cycle) || cycle < 1) return fail("Invalid contribution record.");
-    const { error } = await admin.from("savings_committee_contributions").update({ status: received ? "received" : "pending", received_at: received ? new Date().toISOString() : null, confirmed_by: received ? actor.user.id : null }).eq("committee_id", id).eq("member_id", memberId).eq("cycle_number", cycle);
+    const id = body.committeeId, participantId = body.participantId, cycle = Number(body.cycleNumber), received = body.received === true;
+    if (!uuid(id) || !uuid(participantId) || !Number.isInteger(cycle) || cycle < 1) return fail("Invalid contribution record.");
+    const { error } = await admin.from("savings_committee_contributions").update({ status: received ? "received" : "pending", received_at: received ? new Date().toISOString() : null, confirmed_by: received ? actor.user.id : null }).eq("committee_id", id).eq("participant_id", participantId).eq("cycle_number", cycle);
     if (error) return fail("Could not update the contribution.", 500);
-    await audit(actor, "committee", String(id), received ? "contribution_received" : "contribution_reopened", { memberId, cycle });
+    await audit(actor, "committee", String(id), received ? "contribution_received" : "contribution_reopened", { participantId, cycle });
     return respond({ ok: true });
   }
 
@@ -716,16 +740,42 @@ Deno.serve(async (req) => {
     const { data, error } = await query;
     if (error) return fail("Could not load committees.", 500);
     const committees = await Promise.all((data ?? []).map(async (row) => {
-      const { data: participants } = await admin.from("savings_committee_members").select("member_id,member_name,status,draw_number").eq("committee_id", row.id).order("draw_number", { ascending: true, nullsFirst: true });
+      const { data: participants } = await admin.from("savings_committee_members").select("id,member_id,member_name,participant_type,guest_name,guest_father_name,guest_phone,status,draw_number").eq("committee_id", row.id).order("draw_number", { ascending: true, nullsFirst: true });
       const approvedParticipants = (participants ?? []).filter((p) => p.status === "approved");
-      const safeParticipants = isStaff ? (participants ?? []).map((p) => ({ memberId: p.member_id, memberName: p.member_name, status: p.status, drawNumber: p.draw_number })) : [];
+      const safeParticipants = isStaff ? (participants ?? []).map((p) => ({ participantId: p.id, memberId: p.member_id, memberName: p.member_name, participantType: p.participant_type, fatherName: p.guest_father_name, phone: p.guest_phone, status: p.status, drawNumber: p.draw_number })) : [];
       let cycle: SavingsCommittee["cycle"] = [];
       if (isStaff && row.status !== "enrolling") {
         const [{ data: contributions }, { data: payouts }] = await Promise.all([
-          admin.from("savings_committee_contributions").select("member_id,cycle_number,amount,status").eq("committee_id", row.id),
-          admin.from("savings_committee_payouts").select("member_id,member_name,cycle_number,status").eq("committee_id", row.id)
+          admin.from("savings_committee_contributions").select("participant_id,member_id,cycle_number,amount,status").eq("committee_id", row.id),
+          admin.from("savings_committee_payouts").select("participant_id,member_id,member_name,cycle_number,amount,status").eq("committee_id", row.id)
         ]);
-        cycle = (payouts ?? []).map((p) => ({ cycleNumber: p.cycle_number, memberId: p.member_id, memberName: p.member_name, amount: Number(p.amount), paid: (contributions ?? []).filter((c) => c.cycle_number === p.cycle_number).length === approvedParticipants.length && (contributions ?? []).filter((c) => c.cycle_number === p.cycle_number).every((c) => c.status === "received"), payoutPaid: p.status === "paid", contributions: (contributions ?? []).filter((c) => c.cycle_number === p.cycle_number).map((c) => ({ memberId: c.member_id, amount: Number(c.amount), received: c.status === "received" })) }));
+        cycle = (payouts ?? []).map((p) => {
+          const recipient = participants?.find((participant) => participant.id === p.participant_id);
+          const cycleContributions = (contributions ?? []).filter((c) => c.cycle_number === p.cycle_number);
+          return {
+            cycleNumber: p.cycle_number,
+            participantId: p.participant_id,
+            participantType: recipient?.participant_type ?? "member",
+            memberId: p.member_id,
+            memberName: p.member_name,
+            fatherName: recipient?.guest_father_name ?? null,
+            phone: recipient?.guest_phone ?? null,
+            amount: Number(p.amount),
+            paid: cycleContributions.length === approvedParticipants.length && cycleContributions.every((c) => c.status === "received"),
+            payoutPaid: p.status === "paid",
+            contributions: cycleContributions.map((c) => {
+              const participant = participants?.find((item) => item.id === c.participant_id);
+              return {
+                participantId: c.participant_id,
+                participantType: participant?.participant_type ?? "member",
+                memberId: c.member_id,
+                memberName: participant?.member_name ?? "Participant",
+                amount: Number(c.amount),
+                received: c.status === "received"
+              };
+            })
+          };
+        });
       }
       return { id: row.id, title: row.title, description: row.description, installmentAmount: Number(row.installment_amount), startsOn: row.starts_on, status: row.status, participants: safeParticipants, cycle };
     }));
