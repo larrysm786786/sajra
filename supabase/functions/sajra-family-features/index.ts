@@ -640,7 +640,7 @@ Deno.serve(async (req) => {
     const guestFatherName = text(body.guestFatherName, 120);
     const guestPhone = text(body.guestPhone, 24).replace(/[\s()-]/g, "");
     if (guestName.length < 2 || guestFatherName.length < 2) return fail("Enter the guest's name and father's name.");
-    if (!/^\+?[0-9]{10,15}$/.test(guestPhone)) return fail("Enter a valid phone number with country code.");
+    if (guestPhone && !/^\+[1-9][0-9]{7,14}$/.test(guestPhone)) return fail("Enter a valid phone number with country code, or leave it blank.");
     const { error } = await admin.from("savings_committee_members").insert({
       committee_id: id,
       participant_type: "guest",
@@ -648,7 +648,7 @@ Deno.serve(async (req) => {
       member_name: guestName,
       guest_name: guestName,
       guest_father_name: guestFatherName,
-      guest_phone: guestPhone
+      guest_phone: guestPhone || null
     });
     if (error) return fail(error.code === "23505" ? "This phone number already has a request for this committee." : "Could not send the guest request.", error.code === "23505" ? 409 : 500);
     return respond({ ok: true });

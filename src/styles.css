@@ -3223,6 +3223,8 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .committee-member-join > p, .committee-schedule-heading > .hint { margin: 0; color: var(--muted); line-height: 1.55; }
 .committee-guest-join-form { display: grid; gap: 10px; min-width: 0; padding-top: 12px; border-top: 1px solid var(--border); }
 .committee-guest-join-form > label { display: grid; gap: 6px; color: var(--ink); font-size: .9rem; font-weight: 650; }
+.committee-participant-type { display: grid; gap: 6px; color: var(--ink); font-size: .9rem; font-weight: 650; }
+.committee-participant-type .field { width: 100%; min-width: 0; min-height: 44px; }
 .committee-guest-join-form .field { width: 100%; min-width: 0; min-height: 44px; }
 .committee-guest-join-form .feature-action-stack { align-items: flex-start; }
 .committee-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }

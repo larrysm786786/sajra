@@ -13,7 +13,7 @@ alter table public.savings_committee_members
   add constraint savings_committee_members_participant_identity_check check (
     (participant_type = 'member' and member_id is not null and guest_name is null and guest_father_name is null and guest_phone is null)
     or
-    (participant_type = 'guest' and member_id is null and nullif(btrim(guest_name), '') is not null and nullif(btrim(guest_father_name), '') is not null and nullif(btrim(guest_phone), '') is not null)
+    (participant_type = 'guest' and member_id is null and nullif(btrim(guest_name), '') is not null and nullif(btrim(guest_father_name), '') is not null)
   );
 alter table public.savings_committee_members
   drop constraint if exists savings_committee_members_participant_type_check;
@@ -22,7 +22,7 @@ alter table public.savings_committee_members
 
 create unique index if not exists savings_committee_guest_phone_unique
   on public.savings_committee_members (committee_id, guest_phone)
-  where participant_type = 'guest';
+  where participant_type = 'guest' and guest_phone is not null;
 
 alter table public.savings_committee_contributions
   alter column member_id drop not null,
