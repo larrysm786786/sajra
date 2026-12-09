@@ -3260,6 +3260,18 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .committee-contribution-person { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; width: 100%; }
 .committee-contribution-action { display: flex; flex: 0 0 auto; align-items: center; gap: 10px; }
 .committee-payment-state { color: var(--muted); font-size: .84rem; font-weight: 700; white-space: nowrap; }
+.committee-recipient-upi, .committee-payment-report { display: flex; align-items: end; gap: 10px; flex-wrap: wrap; margin: 12px 0; }
+.committee-recipient-upi label, .committee-payment-report label { flex: 1 1 220px; min-width: 0; }
+.committee-recipient-upi label > span { display: block; margin-bottom: 5px; color: var(--muted); font-size: .82rem; font-weight: 700; }
+.committee-payment-report .field { min-width: 0; }
+.committee-payment-reference { color: var(--muted); font-size: .82rem; overflow-wrap: anywhere; }
+.committee-pay-upi { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; white-space: nowrap; }
+.committee-payment-report { margin: 6px 0 0; }
+.committee-payment-report .feature-action-feedback { flex-basis: 100%; margin: 0; }
+@media (max-width: 600px) {
+  .committee-recipient-upi, .committee-payment-report { align-items: stretch; flex-direction: column; }
+  .committee-recipient-upi .btn-ghost, .committee-payment-report .btn-ghost, .committee-pay-upi { width: 100%; }
+}
 .committee-contribution-action .feature-action-stack { align-items: stretch; }
 .committee-cycle-actions, .committee-admin-controls { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; }
 .committee-cycle-actions > .feature-action-stack, .committee-admin-controls > .feature-action-stack { flex: 0 1 auto; }

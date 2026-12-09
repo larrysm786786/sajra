@@ -706,6 +706,37 @@ Deno.serve(async (req) => {
     return respond({ ok: true });
   }
 
+  if (action === "set_committee_payout_upi") {
+    const actor = await staff(); if (actor instanceof Response) return actor;
+    const id = body.committeeId, cycle = Number(body.cycleNumber), upiId = text(body.upiId, 120);
+    if (!uuid(id) || !Number.isInteger(cycle) || cycle < 1 || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,80}@[A-Za-z][A-Za-z0-9]{1,30}$/.test(upiId)) return fail("Enter a valid recipient UPI ID.");
+    const { data: committee } = await admin.from("savings_committees").select("status").eq("id", id).maybeSingle();
+    if (!committee || committee.status !== "active") return fail("UPI details can only be changed for an active committee.", 409);
+    const { data: payout } = await admin.from("savings_committee_payouts").select("status").eq("committee_id", id).eq("cycle_number", cycle).maybeSingle();
+    const { count: reports } = await admin.from("savings_committee_contributions").select("id", { count: "exact", head: true }).eq("committee_id", id).eq("cycle_number", cycle).neq("status", "pending");
+    if (!payout || payout.status !== "pending" || (reports ?? 0) > 0) return fail("Recipient UPI details are locked after payments are reported or the payout is complete.", 409);
+    const { error } = await admin.from("savings_committee_payouts").update({ recipient_upi_id: upiId }).eq("committee_id", id).eq("cycle_number", cycle).eq("status", "pending");
+    if (error) return fail("Could not save the payout recipient's UPI ID.", 500);
+    await audit(actor, "committee", String(id), "payout_upi_updated", { cycle });
+    return respond({ ok: true });
+  }
+
+  if (action === "submit_committee_payment") {
+    const id = body.committeeId, participantId = body.participantId, cycle = Number(body.cycleNumber), paymentReference = text(body.paymentReference, 50);
+    if (!uuid(id) || !uuid(participantId) || !Number.isInteger(cycle) || cycle < 1 || !/^[A-Za-z0-9/-]{6,50}$/.test(paymentReference)) return fail("Enter the UTR or payment reference shown by your UPI app.");
+    const { data: committee } = await admin.from("savings_committees").select("status").eq("id", id).maybeSingle();
+    if (!committee || committee.status !== "active") return fail("This committee is not accepting payment reports.", 409);
+    const [{ data: payout }, { data: contribution }] = await Promise.all([
+      admin.from("savings_committee_payouts").select("recipient_upi_id,status").eq("committee_id", id).eq("cycle_number", cycle).maybeSingle(),
+      admin.from("savings_committee_contributions").select("status").eq("committee_id", id).eq("participant_id", participantId).eq("cycle_number", cycle).maybeSingle()
+    ]);
+    if (!payout?.recipient_upi_id) return fail("The admin/editor has not added the payout recipient's UPI ID yet.", 409);
+    if (!contribution || contribution.status === "received") return fail("This contribution is already recorded as received or is unavailable.", 409);
+    const { error } = await admin.from("savings_committee_contributions").update({ status: "submitted", payment_reference: paymentReference, payment_submitted_at: new Date().toISOString() }).eq("committee_id", id).eq("participant_id", participantId).eq("cycle_number", cycle).neq("status", "received");
+    if (error) return fail(error.code === "23505" ? "This payment reference has already been submitted for this committee." : "Could not submit the payment reference.", error.code === "23505" ? 409 : 500);
+    return respond({ ok: true });
+  }
+
   if (action === "mark_committee_contribution") {
     const actor = await staff(); if (actor instanceof Response) return actor;
     const id = body.committeeId, participantId = body.participantId, cycle = Number(body.cycleNumber), received = body.received === true;
@@ -736,18 +767,22 @@ Deno.serve(async (req) => {
   if (action === "list_committees") {
     const actor = await staff().catch(() => null); const isStaff = actor && !(actor instanceof Response);
     let query = admin.from("savings_committees").select("id,title,description,installment_amount,starts_on,status").order("created_at", { ascending: false });
-    if (!isStaff) query = query.in("status", ["enrolling", "active", "completed"]);
+    if (!isStaff) query = query.in("status", ["enrolling", "active", "paused", "completed"]);
     const { data, error } = await query;
     if (error) return fail("Could not load committees.", 500);
     const committees = await Promise.all((data ?? []).map(async (row) => {
       const { data: participants } = await admin.from("savings_committee_members").select("id,member_id,member_name,participant_type,guest_name,guest_father_name,guest_phone,status,draw_number").eq("committee_id", row.id).order("draw_number", { ascending: true, nullsFirst: true });
       const approvedParticipants = (participants ?? []).filter((p) => p.status === "approved");
-      const safeParticipants = isStaff ? (participants ?? []).map((p) => ({ participantId: p.id, memberId: p.member_id, memberName: p.member_name, participantType: p.participant_type, fatherName: p.guest_father_name, phone: p.guest_phone, status: p.status, drawNumber: p.draw_number })) : [];
+      // Public visitors can see only approved participants and the published draw order.
+      // Keep guest contact details and pending requests private.
+      const safeParticipants = (participants ?? [])
+        .filter((p) => isStaff || (row.status !== "enrolling" && p.status === "approved"))
+        .map((p) => ({ participantId: p.id, memberId: p.member_id, memberName: p.member_name, participantType: p.participant_type, ...(isStaff ? { fatherName: p.guest_father_name, phone: p.guest_phone } : {}), status: p.status, drawNumber: p.draw_number }));
       let cycle: SavingsCommittee["cycle"] = [];
-      if (isStaff && row.status !== "enrolling") {
+      if (row.status !== "enrolling") {
         const [{ data: contributions }, { data: payouts }] = await Promise.all([
-          admin.from("savings_committee_contributions").select("participant_id,member_id,cycle_number,amount,status").eq("committee_id", row.id),
-          admin.from("savings_committee_payouts").select("participant_id,member_id,member_name,cycle_number,amount,status").eq("committee_id", row.id)
+          admin.from("savings_committee_contributions").select("participant_id,member_id,cycle_number,amount,status,payment_reference").eq("committee_id", row.id),
+          admin.from("savings_committee_payouts").select("participant_id,member_id,member_name,cycle_number,amount,status,recipient_upi_id").eq("committee_id", row.id)
         ]);
         cycle = (payouts ?? []).map((p) => {
           const recipient = participants?.find((participant) => participant.id === p.participant_id);
@@ -758,8 +793,8 @@ Deno.serve(async (req) => {
             participantType: recipient?.participant_type ?? "member",
             memberId: p.member_id,
             memberName: p.member_name,
-            fatherName: recipient?.guest_father_name ?? null,
-            phone: recipient?.guest_phone ?? null,
+            ...(isStaff ? { fatherName: recipient?.guest_father_name ?? null, phone: recipient?.guest_phone ?? null } : {}),
+            upiId: p.recipient_upi_id,
             amount: Number(p.amount),
             paid: cycleContributions.length === approvedParticipants.length && cycleContributions.every((c) => c.status === "received"),
             payoutPaid: p.status === "paid",
@@ -771,7 +806,9 @@ Deno.serve(async (req) => {
                 memberId: c.member_id,
                 memberName: participant?.member_name ?? "Participant",
                 amount: Number(c.amount),
-                received: c.status === "received"
+                received: c.status === "received",
+                paymentSubmitted: c.status === "submitted",
+                ...(isStaff ? { paymentReference: c.payment_reference } : {})
               };
             })
           };
