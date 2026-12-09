@@ -22,6 +22,7 @@ Yeh inventory current workspace ke source code aur recent Git history ko dekh ka
 - Donations for five configurable causes: sick member, masjid, madarsa, iftari and sehri. Visitors can submit a claimed payment using configured UPI/QR details; an admin/editor confirms it. Sajra records donations and does not process or independently verify UPI payments.
 - Live-stream page for the current family stream.
 - Prize quiz: after an admin/editor selects the winner, Sajra posts a winner announcement for all visitors and sends it through the existing family-announcement push channel (for app users subscribed to announcements).
+- Sajra Daily: a separate, non-prize daily activity page for short family-history/Islamic quizzes and family polls. Admin/editor content includes answer options, explanation/reference and response deadline; visitors can respond once per device, see quiz feedback after answering, and see poll results after voting. Islamic knowledge questions should include a reliable reference.
 - Homepage banner to download the Android app.
 
 ## Chat, language and presentation
@@ -61,6 +62,7 @@ Migrations currently present:
 
 - `20261105090000_secure_profile_updates.sql` — secure profile-update/public submission policies.
 - `20261118090000_donations.sql` — donation data support.
+- `20261209100000_sajra_daily.sql` — Sajra Daily quiz, poll and per-device response records. Deploy the migration and updated `sajra-family-features` function before using this feature on the live site.
 
 ## Recent additions and fixes in Git history
 

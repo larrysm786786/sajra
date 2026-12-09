@@ -112,6 +112,7 @@ import SajraChat from "./SajraChat";
 import AppUpdaterCard, { appNotifications, appPrint, checkForAppUpdate } from "./AppUpdater";
 import { BranchPage } from "./FamilyTools";
 import { FamilyFeaturePages, MemberGallery, MemberGalleryReview } from "./FamilyFeaturePages";
+import { SajraDaily, SajraDailyPreview } from "./SajraDaily";
 import { MemberPasswordSettings, MemberSelfService, MEMBER_PROFILE_SESSION_KEY, readMemberProfileSession } from "./MemberSelfService";
 import type { MemberProfileSession } from "./MemberSelfService";
 import { countPendingMemberPhotos, deleteMemberGallery, retryPendingGalleryCleanup } from "./familyFeatures";
@@ -268,7 +269,7 @@ function parseRoute(): RouteState {
   // Keep old shared links working while the public route now uses its accurate name.
   const page = routePage === "calendar" ? "notifications" : routePage;
   if ((page === "member" || page === "branch" || page === "update") && id) return { page, memberId: Number(id) || undefined, ...(page === "update" ? { updateToken: new URLSearchParams(query).get("token") ?? undefined } : {}) };
-  if (page === "home" || page === "tree" || page === "gallery" || page === "admin" || page === "about" || page === "guide" || page === "roots" || page === "notifications" || page === "settings" || page === "live" || page === "memory" || page === "dua" || page === "update" || page === "memberProfile" || page === "familyBook" || page === "donations" || page === "quiz" || page === "committees") {
+  if (page === "home" || page === "tree" || page === "gallery" || page === "admin" || page === "about" || page === "guide" || page === "roots" || page === "notifications" || page === "settings" || page === "live" || page === "memory" || page === "dua" || page === "update" || page === "memberProfile" || page === "familyBook" || page === "donations" || page === "quiz" || page === "committees" || page === "sajraDaily") {
     return { page };
   }
   return { page: "home" };
@@ -623,6 +624,7 @@ function HomeMenuIcon({ itemKey }: { itemKey: string }) {
     roots: <><path d="M12 21V10m0 5c-4 0-7-3-7-7 4 0 7 3 7 7Zm0-3c0-4 3-7 7-7 0 4-3 7-7 7Z" /></>,
     gallery: <><rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="8.5" cy="8.5" r="1.5" /><path d="m21 15-5-5L5 21" /></>,
     quiz: <><circle cx="12" cy="12" r="9" /><path d="M9.5 9a2.5 2.5 0 1 1 4.2 1.8c-1 .9-1.7 1.3-1.7 2.7M12 17h.01" /></>,
+    sajraDaily: <><path d="M4 5h16M4 12h16M4 19h16" /><circle cx="8" cy="5" r="1.5" /><circle cx="15" cy="12" r="1.5" /><circle cx="10" cy="19" r="1.5" /></>,
     committee: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2M5.6 5.6l2 2m8.8 8.8 2 2" /></>,
     notifications: <><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></>,
     donations: <><path d="M20.8 8.8c0 5-8.8 11-8.8 11s-8.8-6-8.8-11a4.5 4.5 0 0 1 8.8-1.2 4.5 4.5 0 0 1 8.8 1.2Z" /></>,
@@ -636,7 +638,7 @@ function HomeMenuIcon({ itemKey }: { itemKey: string }) {
     auth: <><path d="M10 17l5-5-5-5M15 12H3" /><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6" /></>,
     settings: <><path d="M4 6h6m4 0h6M4 12h2m4 0h10M4 18h8m4 0h4" /><circle cx="12" cy="6" r="2" /><circle cx="8" cy="12" r="2" /><circle cx="14" cy="18" r="2" /></>
   };
-  const normalizedKey = itemKey === "my-family" || itemKey === "my-family-link" ? "family" : itemKey === "open-tree" ? "tree" : itemKey === "family-quiz" || itemKey === "quiz" ? "quiz" : itemKey === "family-committee" || itemKey === "committee" ? "committee" : itemKey === "announcement" ? "notifications" : itemKey;
+  const normalizedKey = itemKey === "my-family" || itemKey === "my-family-link" ? "family" : itemKey === "open-tree" ? "tree" : itemKey === "family-quiz" || itemKey === "quiz" ? "quiz" : itemKey === "family-committee" || itemKey === "committee" ? "committee" : itemKey === "announcement" ? "notifications" : itemKey === "sajra-daily" ? "sajraDaily" : itemKey;
   return <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[normalizedKey] ?? <><circle cx="12" cy="12" r="9" /><path d="M8 12h8m-4-4v8" /></>}</svg>;
 }
 
@@ -3409,6 +3411,7 @@ export default function App() {
     { key: "roots", label: NAV_LABELS[language].roots, onClick: () => navigate({ page: "roots" }) },
     ...(!isLoggedIn ? [{ key: "gallery", label: NAV_LABELS[language].gallery, onClick: () => navigate({ page: "gallery" }) }] : []),
     { key: "quiz", label: canManageFamilyFeatures ? "Add Inami muqabla" : "Inami muqabla", onClick: () => navigate({ page: "quiz" }) },
+    { key: "sajraDaily", label: "Sajra Daily", onClick: () => navigate({ page: "sajraDaily" }) },
     { key: "committee", label: isLoggedIn ? "Add Committee" : "Family Committee", onClick: () => navigate({ page: "committees" }) },
     { key: "notifications", label: isLoggedIn ? t(language, "postAnnouncementButton") : t(language, "navNotificationsLabel"), badge: notificationBadgeCount, onClick: () => navigate({ page: "notifications" }) },
     ...(!isLoggedIn && state.donationSettings.activeCauses.length ? [{ key: "donations", label: t(language, "navDonationsLabel"), onClick: () => navigate({ page: "donations" }) }] : []),
@@ -3422,7 +3425,7 @@ export default function App() {
     { key: "auth", label: isHeaderLoggedIn ? t(language, "logoutButton") : t(language, "navLoginLabel"), onClick: () => isHeaderLoggedIn ? logout() : navigate({ page: "admin" }) }
   ];
   if (isLoggedIn && Capacitor.isNativePlatform()) {
-    const adminHomeOrder = ["admin-overview", "admin-members", "admin-users", "admin-gallery", "admin-suggestions", "admin-profileUpdates", "admin-quality", "admin-logs", "admin-donations", "quiz", "committee", "live", "open-tree", "my-family-link", "roots", "suggest-edit", "admin-analytics", "calendar", "language", "theme", "admin-backup"];
+    const adminHomeOrder = ["admin-overview", "admin-members", "admin-users", "admin-gallery", "admin-suggestions", "admin-profileUpdates", "admin-quality", "admin-logs", "admin-donations", "quiz", "sajraDaily", "committee", "live", "open-tree", "my-family-link", "roots", "suggest-edit", "admin-analytics", "calendar", "language", "theme", "admin-backup"];
     const orderIndex = new Map(adminHomeOrder.map((key, index) => [key, index]));
     nativeHomeQuickLinks.sort((left, right) => (orderIndex.get(left.key) ?? Number.MAX_SAFE_INTEGER) - (orderIndex.get(right.key) ?? Number.MAX_SAFE_INTEGER));
   }
@@ -4562,6 +4565,10 @@ export default function App() {
       );
     }
 
+    if (route.page === "sajraDaily") {
+      return <SajraDaily isStaff={canManageFamilyFeatures} language={language} />;
+    }
+
     if (route.page === "quiz" || route.page === "committees") {
       return <FamilyFeaturePages page={route.page} members={state.members} isStaff={canManageFamilyFeatures} canManage={canManageFamilyFeatures} memberId={isMemberLoggedIn && !memberProfileSession?.setupRequired ? Number(memberProfileSession?.member.id) : undefined} memberToken={isMemberLoggedIn && !memberProfileSession?.setupRequired ? memberProfileSession?.token : undefined} language={language} onBroadcast={broadcastFamilyFeature} onAdminAlert={(message) => void sendAdminAlertNotification("committee_join", message, null)} />;
     }
@@ -4844,6 +4851,8 @@ export default function App() {
           </>}
         </section>
 
+        <SajraDailyPreview language={language} onOpen={() => navigate({ page: "sajraDaily" })} />
+
         {Capacitor.isNativePlatform() ? (
           <section className="native-home-menu section" aria-label={language === "ur" ? "ایپ مینو" : "App menu"}>
             <div className="native-home-menu-grid">
@@ -5063,6 +5072,7 @@ export default function App() {
     { key: "quality", label: t(language, "adminNavQuality"), onClick: () => { navigate({ page: "admin" }); setAdminSection("quality"); } },
     ...(canManageAnalytics ? [{ key: "analytics", label: t(language, "adminNavAnalytics"), onClick: () => { navigate({ page: "admin" }); setAdminSection("analytics"); } }] : []),
     ...(canManageFamilyFeatures ? [{ key: "family-quiz", label: "Add Inami muqabla", onClick: () => navigate({ page: "quiz" }) }, { key: "family-committee", label: "Family committee", onClick: () => navigate({ page: "committees" }) }] : []),
+    { key: "sajra-daily", label: "Sajra Daily", onClick: () => navigate({ page: "sajraDaily" }) },
     ...(canAddAnnouncement ? [{ key: "announcement", label: t(language, "postAnnouncementButton"), badge: notificationBadgeCount, onClick: () => navigate({ page: "notifications" }) }] : []),
     { key: "live", label: t(language, "navLiveLabel"), badge: unseenLiveStreamCount, onClick: () => navigate({ page: "live" }) },
     { key: "settings", label: t(language, "navSettingsLabel"), badge: isNativeApp && appUpdateAvailable ? 1 : 0, onClick: () => navigate({ page: "settings" }) }
@@ -5078,6 +5088,7 @@ export default function App() {
     { key: "logs", label: "Log History", onClick: () => { navigate({ page: "admin" }); setAdminSection("logs"); } },
     { key: "donations", label: "Add Donations", badge: pendingDonationCount, onClick: () => { navigate({ page: "admin" }); setAdminSection("donations"); } },
     { key: "family-quiz", label: "Add Inami muqabla", onClick: () => navigate({ page: "quiz" }) },
+    { key: "sajra-daily", label: "Sajra Daily", onClick: () => navigate({ page: "sajraDaily" }) },
     { key: "family-committee", label: "Add Committee", onClick: () => navigate({ page: "committees" }) },
     { key: "live", label: "Add Live Streaming", badge: unseenLiveStreamCount, onClick: () => navigate({ page: "live" }) },
     { key: "tree", label: "Family Tree", onClick: () => navigate({ page: "tree" }) },
@@ -5105,6 +5116,7 @@ export default function App() {
         })),
         ...(canManageFamilyFeatures ? [
     { key: "family-quiz", label: "Add Inami muqabla", onClick: () => navigate({ page: "quiz" }) },
+    { key: "sajra-daily", label: "Sajra Daily", onClick: () => navigate({ page: "sajraDaily" }) },
           { key: "family-committee", label: language === "ur" ? "خاندانی کمیٹی" : "Family Committee", onClick: () => navigate({ page: "committees" }) },
         ] : []),
         { key: "notifications", label: t(language, "postAnnouncementButton"), badge: notificationBadgeCount, onClick: () => navigate({ page: "notifications" }) },
@@ -5365,6 +5377,7 @@ export default function App() {
             <NavLink active={route.page === "roots"} onClick={() => navigate({ page: "roots" })}>{NAV_LABELS[language].roots}</NavLink>
             <NavLink active={route.page === "gallery"} onClick={() => navigate({ page: "gallery" })}>{NAV_LABELS[language].gallery}</NavLink>
             <NavLink active={route.page === "quiz"} onClick={() => navigate({ page: "quiz" })}>{canManageFamilyFeatures ? "Add Inami muqabla" : "Inami muqabla"}</NavLink>
+            <NavLink active={route.page === "sajraDaily"} onClick={() => navigate({ page: "sajraDaily" })}>Sajra Daily</NavLink>
             <NavLink active={route.page === "committees"} onClick={() => navigate({ page: "committees" })}>{language === "ur" ? "Committee" : "Committee"}</NavLink>
             <NavLink active={route.page === "notifications"} badge={notificationBadgeCount} language={language} onClick={() => navigate({ page: "notifications" })}>{t(language, "navNotificationsLabel")}</NavLink>
             {state.donationSettings.activeCauses.length ? <NavLink active={route.page === "donations"} onClick={() => navigate({ page: "donations" })}>{t(language, "navDonationsLabel")}</NavLink> : null}

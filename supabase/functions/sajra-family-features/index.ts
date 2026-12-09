@@ -167,6 +167,92 @@ Deno.serve(async (req) => {
     return respond({ deleted: true });
   }
 
+  if (action === "list_daily_activities") {
+    let privileged = false;
+    if (caller) {
+      const { data: { user }, error: authError } = await caller.auth.getUser();
+      if (!authError && user?.email) {
+        const actor = await staff();
+        if (actor instanceof Response) return actor;
+        privileged = true;
+      }
+    }
+    const rawToken = body.participantToken;
+    if (typeof rawToken !== "string" || rawToken.length < 64 || rawToken.length > 128 || !/^[a-zA-Z0-9-]+$/.test(rawToken)) return fail("Could not verify this device. Refresh and try again.", 400);
+    const participantHash = await hashToken(rawToken);
+    let query = admin.from("sajra_daily_activities").select("id,kind,title,prompt,options,correct_index,explanation,reference,starts_at,ends_at,created_at,is_published").order("created_at", { ascending: false }).limit(30);
+    if (!privileged) query = query.eq("is_published", true).lte("starts_at", new Date().toISOString()).gte("ends_at", new Date(Date.now() - 7 * 86400000).toISOString());
+    const { data: activities, error } = await query;
+    if (error) return fail("Could not load Sajra Daily activities.", 500);
+    const ids = (activities ?? []).map((item) => item.id);
+    const [{ data: responses, error: responseError }, { data: mine, error: mineError }] = ids.length ? await Promise.all([
+      admin.from("sajra_daily_responses").select("activity_id,answer_index,is_correct").in("activity_id", ids),
+      admin.from("sajra_daily_responses").select("activity_id,answer_index,is_correct").in("activity_id", ids).eq("participant_hash", participantHash)
+    ]) : [{ data: [], error: null }, { data: [], error: null }];
+    if (responseError || mineError) return fail("Could not load activity results.", 500);
+    const output = (activities ?? []).map((item) => {
+      const list = (responses ?? []).filter((entry) => entry.activity_id === item.id);
+      const own = (mine ?? []).find((entry) => entry.activity_id === item.id);
+      const options = Array.isArray(item.options) ? item.options : [];
+      const pollResultsVisible = item.kind === "poll" && (Boolean(own) || Date.now() >= Date.parse(item.ends_at));
+      const counts = pollResultsVisible ? options.map((_, index) => list.filter((entry) => entry.answer_index === index).length) : options.map(() => 0);
+      const base = {
+        id: item.id, kind: item.kind, title: item.title, prompt: item.prompt, options,
+        explanation: item.explanation, reference: item.reference, startsAt: item.starts_at, endsAt: item.ends_at,
+        createdAt: item.created_at, responseCount: list.length, counts, answered: Boolean(own),
+        ...(own ? { answerIndex: own.answer_index, correct: own.is_correct, ...(item.kind === "quiz" ? { correctIndex: item.correct_index } : {}) } : {}),
+        ...(privileged ? { correctIndex: item.correct_index } : {})
+      };
+      return base;
+    });
+    return respond({ activities: output });
+  }
+
+  if (action === "create_daily_activity") {
+    const actor = await staff(); if (actor instanceof Response) return actor;
+    const kind = text(body.kind, 12), title = text(body.title, 90), prompt = text(body.prompt, 500);
+    const options = Array.isArray(body.options) ? body.options.map((option) => text(option, 160)).filter(Boolean).slice(0, 6) : [];
+    const correctIndex = body.correctIndex;
+    const explanation = text(body.explanation, 500), reference = text(body.reference, 240);
+    const endDate = typeof body.endsAt === "string" ? Date.parse(body.endsAt) : NaN;
+    if (!(kind === "quiz" || kind === "poll") || !title || !prompt || options.length < 2 || options.length > 5 || !Number.isFinite(endDate) || endDate <= Date.now() || endDate > Date.now() + 90 * 86400000) return fail("Add a title, question, 2 to 5 options, and a deadline within the next 90 days.");
+    if (kind === "quiz" && (!Number.isInteger(correctIndex) || Number(correctIndex) < 0 || Number(correctIndex) >= options.length)) return fail("Choose the correct answer before publishing.");
+    if (kind === "poll" && correctIndex !== null) return fail("Polls do not have a correct answer.");
+    const { data, error } = await admin.from("sajra_daily_activities").insert({ kind, title, prompt, options, correct_index: kind === "quiz" ? correctIndex : null, explanation: explanation || null, reference: reference || null, starts_at: new Date().toISOString(), ends_at: new Date(endDate).toISOString(), is_published: true, created_by: actor.user.id }).select("id").single();
+    if (error || !data) return fail("Could not publish this Sajra Daily activity.", 500);
+    await audit(actor, "sajra_daily", data.id, "published", { kind, title });
+    return respond({ published: true, id: data.id });
+  }
+
+  if (action === "submit_daily_response") {
+    const activityId = body.activityId, answerIndex = body.answerIndex, rawToken = body.participantToken;
+    if (!uuid(activityId) || !Number.isInteger(answerIndex) || Number(answerIndex) < 0) return fail("Select one answer to continue.");
+    if (typeof rawToken !== "string" || rawToken.length < 64 || rawToken.length > 128 || !/^[a-zA-Z0-9-]+$/.test(rawToken)) return fail("Could not verify this device. Refresh and try again.", 400);
+    const participantHash = await hashToken(rawToken);
+    const { data: item, error: itemError } = await admin.from("sajra_daily_activities").select("id,kind,options,correct_index,explanation,reference,starts_at,ends_at,is_published").eq("id", activityId).maybeSingle();
+    if (itemError || !item) return fail("This activity is no longer available.", 404);
+    if (!item.is_published || Date.now() < Date.parse(item.starts_at) || Date.now() > Date.parse(item.ends_at)) return fail("The response period for this activity is closed.", 409);
+    if (!Array.isArray(item.options) || Number(answerIndex) >= item.options.length) return fail("Choose a valid answer.");
+    const isCorrect = item.kind === "quiz" ? Number(answerIndex) === item.correct_index : null;
+    const { error: saveError } = await admin.from("sajra_daily_responses").insert({ activity_id: activityId, participant_hash: participantHash, answer_index: answerIndex, is_correct: isCorrect });
+    if (saveError?.code === "23505") return fail("You have already responded to this activity on this device.", 409);
+    if (saveError) return fail("Could not save your response.", 500);
+    const { count, error: countError } = await admin.from("sajra_daily_responses").select("id", { count: "exact", head: true }).eq("activity_id", activityId);
+    if (countError) return fail("Your response was saved, but the results could not be refreshed.", 500);
+    const response = { accepted: true, correct: isCorrect, correctIndex: item.kind === "quiz" ? item.correct_index : null, explanation: item.explanation, reference: item.reference, responseCount: count ?? 0 };
+    return respond(response);
+  }
+
+  if (action === "delete_daily_activity") {
+    const actor = await staff(); if (actor instanceof Response) return actor;
+    const id = body.activityId;
+    if (!uuid(id)) return fail("Invalid activity.");
+    const { error } = await admin.from("sajra_daily_activities").delete().eq("id", id);
+    if (error) return fail("Could not delete this daily activity.", 500);
+    await audit(actor, "sajra_daily", id, "permanently_deleted");
+    return respond({ deleted: true });
+  }
+
   if (action === "delete_member_gallery") {
     const actor = await staff("editMember"); if (actor instanceof Response) return actor;
     const memberId = Number(body.memberId);
