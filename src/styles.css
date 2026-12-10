@@ -3252,6 +3252,9 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .sajra-daily-feedback.is-error { margin: 0; }
 .sajra-daily-quiz-complete { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 13px 15px; border: 1px solid color-mix(in oklab, var(--accent) 24%, var(--border)); border-radius: 12px; color: var(--ink); background: color-mix(in oklab, var(--accent) 8%, var(--surface-strong)); }
 .sajra-daily-quiz-complete span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.sajra-daily-congratulations { display: grid; gap: 4px; min-width: 0; }
+.sajra-daily-congratulations strong { color: var(--ink); font-family: "Playfair Display", Georgia, serif; font-size: 1.08rem; }
+.sajra-daily-congratulations p { margin: 0; color: var(--muted); line-height: 1.5; }
 @keyframes sajra-daily-question-in { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: translateX(0); } }
 @keyframes sajra-daily-feedback { 0% { opacity: 0; transform: translateY(3px); } 12%, 70% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; transform: translateY(-3px); } }
 .sajra-daily-preview > div { min-width: 0; }
