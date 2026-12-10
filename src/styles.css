@@ -3232,7 +3232,7 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .sajra-daily-feedback.is-correct { border-color: color-mix(in oklab, var(--success, #267454) 32%, var(--border)); background: color-mix(in oklab, var(--success, #267454) 8%, var(--surface-strong)); }
 .sajra-daily-submit { justify-self: start; }
 .sajra-daily-page[dir="rtl"] .sajra-daily-submit { justify-self: start; }
-.sajra-daily-preview-section { padding-block: 16px; }
+.sajra-daily-preview-section { padding-block: 26px; }
 .sajra-daily-preview { display: grid; gap: 12px; min-width: 0; padding: clamp(15px, 2.2vw, 22px); border-top: 3px solid color-mix(in oklab, var(--accent) 72%, white); }
 .sajra-daily-preview-content { min-width: 0; }
 .sajra-daily-runner { display: grid; gap: 10px; min-width: 0; }
