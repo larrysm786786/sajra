@@ -3245,7 +3245,7 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .sajra-daily-answer { width: 100%; text-align: start; font: inherit; }
 .sajra-daily-answer:disabled { cursor: default; opacity: .8; }
 .sajra-daily-answer.is-selected { border-color: var(--accent); background: color-mix(in oklab, var(--accent) 10%, var(--surface-strong)); }
-.sajra-daily-answer-mark { display: grid; flex: 0 0 20px; width: 20px; height: 20px; place-items: center; border: 1px solid color-mix(in oklab, var(--accent) 42%, var(--border)); border-radius: 50%; color: var(--accent-strong, var(--accent)); font-size: .75rem; font-weight: 800; }
+.sajra-daily-option .sajra-daily-answer-mark { display: grid; flex: 0 0 20px; width: 20px; min-width: 20px; height: 20px; box-sizing: border-box; place-items: center; border: 1px solid color-mix(in oklab, var(--accent) 42%, var(--border)); border-radius: 50%; color: var(--accent-strong, var(--accent)); font-size: .75rem; font-weight: 800; }
 .sajra-daily-feedback-toast { animation: sajra-daily-feedback 1.4s ease both; }
 .sajra-daily-feedback.is-wrong { border-color: color-mix(in oklab, #b74747 35%, var(--border)); background: color-mix(in oklab, #b74747 8%, var(--surface-strong)); }
 .sajra-daily-feedback.is-error { margin: 0; }
