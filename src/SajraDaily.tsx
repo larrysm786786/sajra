@@ -153,7 +153,7 @@ export function SajraDaily({ isStaff, language }: { isStaff: boolean; language: 
     </div>
   </section>;
 }
-function DailyQuizRunner({ activity, language, isClosed = false }: { activity: DailyItem; language: Language; isClosed?: boolean }) {
+function DailyQuizRunner({ activity, language, isClosed = false, onCompleted }: { activity: DailyItem; language: Language; isClosed?: boolean; onCompleted?: () => void }) {
   const ur = language === "ur";
   const questions = activity.questions?.length ? activity.questions : [{ prompt: activity.prompt, options: activity.options }];
   const saved = activity.myAnswers ?? [];
@@ -166,6 +166,11 @@ function DailyQuizRunner({ activity, language, isClosed = false }: { activity: D
   const [feedback, setFeedback] = useState<{ correct: boolean; correctAnswer: string } | { error: string } | null>(null);
   const timer = useRef<number | null>(null);
   useEffect(() => () => { if (timer.current !== null) window.clearTimeout(timer.current); }, []);
+  useEffect(() => {
+    if (index < questions.length || !onCompleted) return;
+    const hideTimer = window.setTimeout(onCompleted, 5000);
+    return () => window.clearTimeout(hideTimer);
+  }, [index, questions.length, onCompleted]);
 
   async function choose(answerIndex: number) {
     if (busy || feedback || !questions[index] || isClosed) return;
@@ -203,21 +208,32 @@ function DailyQuizRunner({ activity, language, isClosed = false }: { activity: D
 
 export function SajraDailyPreview({ language, onOpen }: { language: Language; onOpen: () => void }) {
   const [activity, setActivity] = useState<DailyItem | null>(null);
+  const [dismissedKey, setDismissedKey] = useState(() => { try { return localStorage.getItem("sajra-daily-dismissed-challenge-v1") ?? ""; } catch { return ""; } });
   useEffect(() => {
     let active = true;
-    void callDaily("list_daily_activities").then((data) => {
+    const load = () => void callDaily("list_daily_activities").then((data) => {
       const list = Array.isArray(data.activities) ? data.activities as DailyItem[] : [];
       const current = list.find((item) => Date.parse(item.startsAt) <= Date.now() && Date.parse(item.endsAt) > Date.now());
       if (active) setActivity(current ?? null);
-    }).catch(() => { if (active) setActivity(null); });
-    return () => { active = false; };
+    }).catch(() => {});
+    void load();
+    const poll = window.setInterval(load, 30000);
+    window.addEventListener("focus", load);
+    return () => { active = false; window.clearInterval(poll); window.removeEventListener("focus", load); };
   }, []);
+  const challengeKey = activity ? `${activity.id}:${JSON.stringify(activity.questions?.length ? activity.questions : [{ prompt: activity.prompt, options: activity.options }])}` : "";
+  const handleCompleted = useCallback(() => {
+    if (!challengeKey) return;
+    setDismissedKey(challengeKey);
+    try { localStorage.setItem("sajra-daily-dismissed-challenge-v1", challengeKey); } catch { /* keep this visit's state even when storage is unavailable */ }
+  }, [challengeKey]);
   if (!activity) return null;
+  if (dismissedKey === challengeKey) return null;
   const ur = language === "ur";
   return <section className="section sajra-daily-preview-section">
     <article className="card sajra-daily-preview">
       <div className="sajra-daily-preview-content"><span className="eyebrow">{ur ? "TODAY'S SAJRA CHALLENGE" : "TODAY'S SAJRA CHALLENGE"}</span><h2>{activity.title}</h2></div>
-      {activity.kind === "quiz" ? <DailyQuizRunner activity={activity} language={language} /> : <><p>{activity.prompt}</p><button className="btn" type="button" onClick={onOpen}>{ur ? "Take part" : "Take part"}</button></>}
+      {activity.kind === "quiz" ? <DailyQuizRunner key={challengeKey} activity={activity} language={language} onCompleted={handleCompleted} /> : <><p>{activity.prompt}</p><button className="btn" type="button" onClick={onOpen}>{ur ? "Take part" : "Take part"}</button></>}
     </article>
   </section>;
 }
