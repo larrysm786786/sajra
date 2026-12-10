@@ -182,11 +182,12 @@ function DailyQuizRunner({ activity, language, isClosed = false }: { activity: D
     }
   }
 
-  if (isClosed) return <p className="sajra-daily-result">{ur ? "Quiz is closed." : "This quiz is closed."}</p>;
   if (index >= questions.length) return <div className="sajra-daily-quiz-complete" dir={ur ? "rtl" : "ltr"} role="status">
-    <div className="sajra-daily-congratulations"><strong>{ur ? "مبارک ہو!" : "Congratulations!"}</strong><p>{ur ? "آپ نے آج کا سجرا چیلنج مکمل کر لیا۔" : "You completed today's Sajra challenge."}</p></div>
-    <span>{ur ? `اسکور: ${score} / ${questions.length}` : `Score: ${score} / ${questions.length}`}</span>
+    <span className="sajra-daily-celebration" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /><i /></span>
+    <div className="sajra-daily-congratulations"><strong>{ur ? "\u0645\u0628\u0627\u0631\u06a9 \u06c1\u0648!" : "Congratulations!"}</strong><p>{ur ? "\u0622\u067e \u0646\u06d2 \u0622\u062c \u06a9\u0627 \u0633\u062c\u0631\u0627 \u0686\u06cc\u0644\u0646\u062c \u0645\u06a9\u0645\u0644 \u06a9\u0631 \u0644\u06cc\u0627\u06d4" : "You completed today's Sajra challenge."}</p></div>
+    <span>{ur ? `\u0627\u0633\u06a9\u0648\u0631: ${score} / ${questions.length}` : `Score: ${score} / ${questions.length}`}</span>
   </div>;
+  if (isClosed) return <p className="sajra-daily-result">{ur ? "Quiz is closed." : "This quiz is closed."}</p>;
   const question = questions[index];
   return <div className="sajra-daily-runner" aria-live="polite">
     <div className="sajra-daily-progress-head"><span>{ur ? `Question ${index + 1} / ${questions.length}` : `Question ${index + 1} of ${questions.length}`}</span><strong>{score} / {questions.length}</strong></div>
