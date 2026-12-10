@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { getSupabaseClient } from "./supabase";
 import type { Language } from "./types";
@@ -8,6 +8,8 @@ type DailyItem = {
   id: string; kind: DailyKind; title: string; prompt: string; options: string[]; explanation: string | null;
   reference: string | null; startsAt: string; endsAt: string; createdAt: string; responseCount: number;
   counts: number[]; answered: boolean; answerIndex?: number | null; correctIndex?: number | null; correct?: boolean | null;
+  questions?: Array<{ prompt: string; options: string[]; correctIndex?: number }>;
+  myAnswers?: Array<{ questionIndex: number; answerIndex: number; correct: boolean }>;
 };
 const TOKEN_KEY = "sajra-daily-participant-v1";
 function participantToken() {
@@ -41,15 +43,15 @@ export function SajraDaily({ isStaff, language }: { isStaff: boolean; language: 
   const [kind, setKind] = useState<DailyKind>("quiz");
   const [title, setTitle] = useState("");
   const [prompt, setPrompt] = useState("");
+  const [quizQuestionLine, setQuizQuestionLine] = useState("");
   const [optionsText, setOptionsText] = useState("");
-  const [correctIndex, setCorrectIndex] = useState(0);
-  const [explanation, setExplanation] = useState("");
-  const [reference, setReference] = useState("");
   const now = new Date();
   const [endsAt, setEndsAt] = useState(() => { const end = new Date(now.getTime() + 24 * 60 * 60 * 1000); return localDateTime(end); });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [publishError, setPublishError] = useState("");
+  const [publishNotice, setPublishNotice] = useState("");
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [actionId, setActionId] = useState("");
   const [tick, setTick] = useState(Date.now());
@@ -66,16 +68,33 @@ export function SajraDaily({ isStaff, language }: { isStaff: boolean; language: 
   useEffect(() => { const interval = window.setInterval(() => setTick(Date.now()), 30_000); return () => window.clearInterval(interval); }, []);
 
   async function publish(event: FormEvent) {
-    event.preventDefault(); setBusy(true); setError(""); setNotice("");
-    const choices = optionsText.split(/\r?\n/).map((value) => value.trim()).filter(Boolean);
-    if (choices.length < 2 || choices.length > 5) { setBusy(false); setError(labels.optionsError); return; }
+    event.preventDefault(); setBusy(true); setPublishError(""); setPublishNotice("");
+    let activityPrompt = prompt.trim();
+    let choices = optionsText.split(/\r?\n/).map((value) => value.trim()).filter(Boolean);
+    let activityCorrectIndex: number | null = null;
+    let quizQuestions: Array<{ prompt: string; options: string[]; correctIndex: number }> = [];
+    if (kind === "quiz") {
+      const lines = quizQuestionLine.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+      if (!lines.length || lines.length > 20) { setBusy(false); setPublishError("Enter 1 to 20 questions, one question per line."); return; }
+      for (const line of lines) {
+        const parts = line.split("|").map((value) => value.trim());
+        const correctNumber = Number(parts[parts.length - 1]);
+        const questionPrompt = parts[0] ?? "";
+        const questionOptions = parts.slice(1, -1);
+        if (!questionPrompt || questionOptions.length < 2 || questionOptions.length > 5 || !Number.isInteger(correctNumber) || correctNumber < 1 || correctNumber > questionOptions.length || questionOptions.some((choice) => !choice)) {
+          setBusy(false); setPublishError("Each line: Question | Option 1 | Option 2 | Correct # (use the correct option number)."); return;
+        }
+        quizQuestions.push({ prompt: questionPrompt, options: questionOptions, correctIndex: correctNumber - 1 });
+      }
+      activityPrompt = quizQuestions[0].prompt; choices = quizQuestions[0].options; activityCorrectIndex = quizQuestions[0].correctIndex;
+    } else if (choices.length < 2 || choices.length > 5) { setBusy(false); setPublishError(labels.optionsError); return; }
     const end = new Date(endsAt);
-    if (Number.isNaN(end.getTime()) || end.getTime() <= Date.now()) { setBusy(false); setError("Choose a future response deadline."); return; }
+    if (Number.isNaN(end.getTime()) || end.getTime() <= Date.now()) { setBusy(false); setPublishError("Choose a future response deadline."); return; }
     try {
-      await callDaily("create_daily_activity", { kind, title, prompt, options: choices, correctIndex: kind === "quiz" ? correctIndex : null, explanation, reference, endsAt: end.toISOString() });
-      setTitle(""); setPrompt(""); setOptionsText(""); setExplanation(""); setReference(""); setNotice("Activity published. Visitors can answer until the deadline.");
+      await callDaily("create_daily_activity", { kind, title, prompt: activityPrompt, options: choices, correctIndex: activityCorrectIndex, questions: quizQuestions, explanation: "", reference: "", endsAt: end.toISOString() });
+      setTitle(""); setPrompt(""); setQuizQuestionLine(""); setOptionsText(""); setPublishNotice("Activity published. Visitors can answer until the deadline.");
       await refresh();
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not publish this activity."); }
+    } catch (reason) { setPublishError(reason instanceof Error ? reason.message : "Could not publish this activity."); }
     finally { setBusy(false); }
   }
   async function answer(item: DailyItem) {
@@ -96,23 +115,23 @@ export function SajraDaily({ isStaff, language }: { isStaff: boolean; language: 
     finally { setBusy(false); setActionId(""); }
   }
 
-  return <section className="section sajra-daily-page" dir={ur ? "rtl" : "ltr"}>
+  return <section className="section family-feature-page sajra-daily-page" dir={ur ? "rtl" : "ltr"}>
     <div className="section-head"><div><span className="eyebrow">{labels.eyebrow}</span><h2 className="section-title" style={{ marginTop: 12 }}>{labels.title}</h2><p className="section-subtitle">{labels.intro}</p></div></div>
     {error ? <p className="notice danger" role="alert">{error}</p> : null}{notice ? <p className="notice success" role="status">{notice}</p> : null}
-    {isStaff ? <form className="feature-form sajra-daily-create" onSubmit={(event) => void publish(event)}>
-      <h2>{ur ? "روزانہ سرگرمی شائع کریں" : "Create a daily activity"}</h2>
-      <label>{ur ? "سرگرمی کی قسم" : "Activity type"}<select value={kind} onChange={(event) => setKind(event.target.value as DailyKind)}><option value="quiz">{labels.quiz}</option><option value="poll">{labels.familyPoll}</option></select></label>
-      <label>{labels.titleLabel}<input required maxLength={90} value={title} onChange={(event) => setTitle(event.target.value)} placeholder={ur ? "مثلاً آج کا خاندانی سوال" : "For example: Today's family question"} /></label>
-      <label>{kind === "quiz" ? labels.question : labels.pollQuestion}<textarea required maxLength={500} value={prompt} onChange={(event) => setPrompt(event.target.value)} placeholder={ur ? "سوال لکھیں" : "Write a clear, short question"} /></label>
-      <label>{labels.choices}<textarea required value={optionsText} onChange={(event) => setOptionsText(event.target.value)} placeholder={ur ? "پہلا جواب\nدوسرا جواب" : "First answer\nSecond answer\nThird answer"} /></label>
-      {kind === "quiz" ? <>
-      <label>{labels.correct}<select value={correctIndex} onChange={(event) => setCorrectIndex(Number(event.target.value))}>{optionsText.split(/\r?\n/).map((option) => option.trim()).filter(Boolean).map((option, index) => <option key={`${index}-${option}`} value={index}>{option}</option>)}</select></label>
-        <label>{labels.explanation}<textarea maxLength={500} value={explanation} onChange={(event) => setExplanation(event.target.value)} placeholder={ur ? "جواب کی مختصر وضاحت" : "Explain the answer in one or two lines"} /></label>
-        <p className="hint sajra-daily-source-help">{labels.sourceHelp}</p>
-      </> : null}
-      <label>{labels.reference}<input maxLength={240} value={reference} onChange={(event) => setReference(event.target.value)} placeholder={ur ? "مثلاً کتاب یا خاندانی ریکارڈ" : "For example: family archive or book title"} /></label>
-      <label>{labels.closes}<input required type="datetime-local" value={endsAt} onChange={(event) => setEndsAt(event.target.value)} /></label>
-      <div className="feature-action-stack"><button className="btn" type="submit" disabled={busy}>{busy ? labels.publishing : labels.publish}</button></div>
+    {isStaff ? <form className="notice feature-form quiz-setup-form sajra-daily-create" onSubmit={(event) => void publish(event)}>
+      <strong className="feature-form-title">{ur ? "روزانہ سرگرمی شائع کریں" : "Create a daily activity"}</strong>
+      <div className="form-grid feature-form-grid">
+        <label className="span-12"><span className="sr-only">Activity type</span><select className="field" value={kind} onChange={(event) => setKind(event.target.value as DailyKind)}><option value="quiz">{labels.quiz}</option><option value="poll">{labels.familyPoll}</option></select></label>
+        <label className="span-12"><span className="sr-only">{labels.titleLabel}</span><input className="field" required maxLength={90} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="For example: Today's family question" /></label>
+        {kind === "quiz" ? <label className="span-12"><span className="sr-only">Question, options and correct answer</span><textarea className="field textarea" required rows={5} maxLength={12000} value={quizQuestionLine} onChange={(event) => setQuizQuestionLine(event.target.value)} placeholder={"Question 1 | Option 1 | Option 2 | Option 3 | Correct #\nQuestion 2 | Option 1 | Option 2 | Option 3 | Correct #\nQuestion 3 | Option 1 | Option 2 | Option 3 | Correct #"} /></label> : <>
+          <label className="span-12"><span className="sr-only">{labels.pollQuestion}</span><textarea className="field textarea" required maxLength={500} value={prompt} onChange={(event) => setPrompt(event.target.value)} placeholder="Briefly describe today's poll question" /></label>
+          <label className="span-12"><span className="sr-only">{labels.choices}</span><textarea className="field textarea" required rows={4} value={optionsText} onChange={(event) => setOptionsText(event.target.value)} placeholder={"First answer\nSecond answer\nThird answer"} /></label>
+        </>}
+        <label className="span-12">{labels.closes}<input className="field" required type="datetime-local" value={endsAt} onChange={(event) => setEndsAt(event.target.value)} /></label>
+      </div>
+      <div className="actions-row"><button className="btn" type="submit" disabled={busy}>{busy ? labels.publishing : labels.publish}</button></div>
+      {publishError ? <p className="notice danger" role="alert">{publishError}</p> : null}
+      {publishNotice ? <p className="notice success" role="status">{publishNotice}</p> : null}
     </form> : null}
     <div className="sajra-daily-list">
       {items.length ? items.map((item) => {
@@ -122,17 +141,59 @@ export function SajraDaily({ isStaff, language }: { isStaff: boolean; language: 
         const total = item.responseCount || counts.reduce((sum, count) => sum + count, 0);
         const deadline = new Date(item.endsAt).toLocaleString(ur ? "ur-IN" : "en-IN", { dateStyle: "medium", timeStyle: "short" });
         return <article className="card sajra-daily-card" key={item.id}>
-          <div className="sajra-daily-card-head"><div><span className="eyebrow">{item.kind === "quiz" ? labels.dailyQuiz : labels.poll}</span><h3>{item.title}</h3></div>{isStaff ? <button className="btn-ghost" type="button" disabled={busy} onClick={() => void remove(item)}>{actionId === `delete-${item.id}` ? "Deleting…" : labels.delete}</button> : null}</div>
-          <p className="sajra-daily-prompt">{item.prompt}</p>
-          <fieldset className="sajra-daily-options" disabled={answered || busy}><legend className="sr-only">{item.prompt}</legend>{item.options.map((option, index) => <label className={`sajra-daily-option${item.correctIndex === index && item.answered ? " is-correct" : ""}`} key={`${item.id}-${index}`}><input type="radio" name={`daily-${item.id}`} checked={answers[item.id] === index || item.answerIndex === index} onChange={() => setAnswers((current) => ({ ...current, [item.id]: index }))} /><span>{option}</span>{answered && item.kind === "poll" ? <strong>{total ? Math.round((counts[index] / total) * 100) : 0}%</strong> : null}</label>)}</fieldset>
-          <div className="sajra-daily-meta"><span>{closed ? labels.expired : `${labels.closesAt}: ${deadline}`}</span>{item.reference ? <span>{labels.reference}: {item.reference}</span> : null}</div>
-          {item.kind === "quiz" && item.answered ? <div className={`sajra-daily-feedback${item.correct ? " is-correct" : ""}`}><strong>{item.correct ? labels.right : labels.wrong}</strong>{item.explanation ? <p>{item.explanation}</p> : null}{item.reference ? <small>{labels.reference}: {item.reference}</small> : null}</div> : null}
-          {item.kind === "poll" && answered ? <p className="sajra-daily-result">{labels.result}: {total} {ur ? "ووٹ" : total === 1 ? "vote" : "votes"}</p> : null}
-          {!answered ? <button className="btn sajra-daily-submit" type="button" disabled={busy || !Number.isInteger(answers[item.id])} onClick={() => void answer(item)}>{busy && actionId === item.id ? "Saving…" : item.kind === "quiz" ? labels.submit : labels.pollSubmit}</button> : null}
+          <div className="sajra-daily-card-head"><div><span className="eyebrow">{item.kind === "quiz" ? labels.dailyQuiz : labels.poll}</span><h3>{item.title}</h3></div>{isStaff ? <button className="btn-ghost" type="button" disabled={busy} onClick={() => void remove(item)}>{actionId === `delete-${item.id}` ? "Deleting..." : labels.delete}</button> : null}</div>
+          {item.kind === "quiz" ? <DailyQuizRunner activity={item} language={language} isClosed={closed} /> : <>
+            <p className="sajra-daily-prompt">{item.prompt}</p>
+            <fieldset className="sajra-daily-options" disabled={answered || busy}><legend className="sr-only">{item.prompt}</legend>{item.options.map((option, index) => <label className="sajra-daily-option" key={`${item.id}-${index}`}><input type="radio" name={`daily-${item.id}`} checked={answers[item.id] === index || item.answerIndex === index} onChange={() => setAnswers((current) => ({ ...current, [item.id]: index }))} /><span>{option}</span>{answered ? <strong>{total ? Math.round((counts[index] / total) * 100) : 0}%</strong> : null}</label>)}</fieldset>
+            <div className="sajra-daily-meta"><span>{closed ? labels.expired : `${labels.closesAt}: ${deadline}`}</span></div>
+            {answered ? <p className="sajra-daily-result">{labels.result}: {total} votes</p> : <button className="btn sajra-daily-submit" type="button" disabled={busy || !Number.isInteger(answers[item.id])} onClick={() => void answer(item)}>{busy && actionId === item.id ? "Saving..." : labels.pollSubmit}</button>}
+          </>}
         </article>;
       }) : <div className="empty">{labels.noItems}</div>}
     </div>
   </section>;
+}
+function DailyQuizRunner({ activity, language, isClosed = false }: { activity: DailyItem; language: Language; isClosed?: boolean }) {
+  const ur = language === "ur";
+  const questions = activity.questions?.length ? activity.questions : [{ prompt: activity.prompt, options: activity.options }];
+  const saved = activity.myAnswers ?? [];
+  const firstUnanswered = questions.findIndex((_, questionIndex) => !saved.some((entry) => entry.questionIndex === questionIndex));
+  const initialIndex = firstUnanswered < 0 ? questions.length : firstUnanswered;
+  const [index, setIndex] = useState(initialIndex);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [score, setScore] = useState(() => saved.filter((entry) => entry.correct).length);
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState<{ correct: boolean; correctAnswer: string } | { error: string } | null>(null);
+  const timer = useRef<number | null>(null);
+  useEffect(() => () => { if (timer.current !== null) window.clearTimeout(timer.current); }, []);
+
+  async function choose(answerIndex: number) {
+    if (busy || feedback || !questions[index] || isClosed) return;
+    setBusy(true); setSelected(answerIndex);
+    try {
+      const result = await callDaily("submit_daily_question_response", { activityId: activity.id, questionIndex: index, answerIndex });
+      const correct = result.correct === true;
+      setFeedback({ correct, correctAnswer: String(result.correctAnswer ?? "") });
+      if (correct) setScore((current) => current + 1);
+      timer.current = window.setTimeout(() => { setFeedback(null); setSelected(null); setBusy(false); setIndex((current) => current + 1); }, 1450);
+    } catch (reason) {
+      setFeedback({ error: reason instanceof Error ? reason.message : "Could not save your answer." });
+      timer.current = window.setTimeout(() => { setFeedback(null); setSelected(null); setBusy(false); }, 1800);
+    }
+  }
+
+  if (isClosed) return <p className="sajra-daily-result">{ur ? "Quiz is closed." : "This quiz is closed."}</p>;
+  if (index >= questions.length) return <div className="sajra-daily-quiz-complete" role="status"><strong>Quiz complete</strong><span>Score: {score} / {questions.length}</span></div>;
+  const question = questions[index];
+  return <div className="sajra-daily-runner" aria-live="polite">
+    <div className="sajra-daily-progress-head"><span>{ur ? `Question ${index + 1} / ${questions.length}` : `Question ${index + 1} of ${questions.length}`}</span><strong>{score} / {questions.length}</strong></div>
+    <div className="sajra-daily-progress"><span style={{ width: `${((index + 1) / questions.length) * 100}%` }} /></div>
+    <div className="sajra-daily-question-step" key={`${activity.id}-${index}`}>
+      <h4>{question.prompt}</h4>
+      <div className="sajra-daily-options">{question.options.map((option, choiceIndex) => <button className={`sajra-daily-option sajra-daily-answer${selected === choiceIndex ? " is-selected" : ""}`} key={`${index}-${choiceIndex}`} type="button" disabled={busy} onClick={() => void choose(choiceIndex)}><span className="sajra-daily-answer-mark" aria-hidden="true">{selected === choiceIndex ? "✓" : ""}</span><span>{option}</span></button>)}</div>
+      {feedback ? "error" in feedback ? <p className="sajra-daily-feedback is-error" role="alert">{feedback.error}</p> : <p className={`sajra-daily-feedback sajra-daily-feedback-toast${feedback.correct ? " is-correct" : " is-wrong"}`} role="status">{feedback.correct ? "Correct answer!" : `Wrong answer. Correct answer: ${feedback.correctAnswer}`}</p> : null}
+    </div>
+  </div>;
 }
 
 export function SajraDailyPreview({ language, onOpen }: { language: Language; onOpen: () => void }) {
@@ -150,8 +211,8 @@ export function SajraDailyPreview({ language, onOpen }: { language: Language; on
   const ur = language === "ur";
   return <section className="section sajra-daily-preview-section">
     <article className="card sajra-daily-preview">
-      <div><span className="eyebrow">{ur ? "آج کا سجرا چیلنج" : "TODAY'S SAJRA CHALLENGE"}</span><h2>{activity.title}</h2><p>{activity.prompt}</p></div>
-      <button className="btn" type="button" onClick={onOpen}>{ur ? "حصہ لیں" : "Take part"}</button>
+      <div className="sajra-daily-preview-content"><span className="eyebrow">{ur ? "TODAY'S SAJRA CHALLENGE" : "TODAY'S SAJRA CHALLENGE"}</span><h2>{activity.title}</h2></div>
+      {activity.kind === "quiz" ? <DailyQuizRunner activity={activity} language={language} /> : <><p>{activity.prompt}</p><button className="btn" type="button" onClick={onOpen}>{ur ? "Take part" : "Take part"}</button></>}
     </article>
   </section>;
 }
