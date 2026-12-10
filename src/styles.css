@@ -3250,9 +3250,9 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .sajra-daily-feedback-toast { animation: sajra-daily-feedback 1.4s ease both; }
 .sajra-daily-feedback.is-wrong { border-color: color-mix(in oklab, #b74747 35%, var(--border)); background: color-mix(in oklab, #b74747 8%, var(--surface-strong)); }
 .sajra-daily-feedback.is-error { margin: 0; }
-.sajra-daily-quiz-complete { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; overflow: hidden; padding: 13px 15px; border: 1px solid color-mix(in oklab, var(--accent) 24%, var(--border)); border-radius: 12px; color: var(--ink); background: color-mix(in oklab, var(--accent) 8%, var(--surface-strong)); animation: sajra-daily-celebration-in 420ms cubic-bezier(.2,.8,.25,1.2) both; }
-.sajra-daily-celebration { position: absolute; z-index: 0; inset: 0 0 auto; height: 34px; overflow: hidden; pointer-events: none; }
-.sajra-daily-celebration i { position: absolute; top: -10px; left: calc(8% + var(--confetti-x, 0%)); width: 6px; height: 9px; border-radius: 2px; background: var(--confetti-color, #73cde5); opacity: 0; animation: sajra-daily-confetti 1.2s ease-out both; }
+.sajra-daily-quiz-complete { position: relative; display: flex; min-height: 250px; box-sizing: border-box; flex-direction: column; align-items: center; justify-content: center; gap: 10px; overflow: hidden; padding: 30px 18px; border: 1px solid color-mix(in oklab, var(--accent) 38%, var(--border)); border-radius: 16px; color: var(--ink); text-align: center; background: radial-gradient(ellipse at 50% 0%, color-mix(in oklab, #fff 76%, transparent), transparent 62%), linear-gradient(145deg, color-mix(in oklab, var(--accent) 18%, var(--surface-strong)), color-mix(in oklab, #75d4ec 18%, var(--surface-strong))); box-shadow: 0 8px 24px color-mix(in oklab, var(--accent) 12%, transparent); animation: sajra-daily-celebration-in 520ms cubic-bezier(.2,.8,.25,1.2) both; }
+.sajra-daily-celebration { position: absolute; z-index: 0; inset: 0; overflow: hidden; pointer-events: none; }
+.sajra-daily-celebration i { position: absolute; top: -12px; left: calc(4% + var(--confetti-x, 0%)); width: 7px; height: 11px; border-radius: 2px; background: var(--confetti-color, #73cde5); opacity: 0; animation: sajra-daily-confetti 1.8s ease-out both; }
 .sajra-daily-celebration i:nth-child(1) { --confetti-x: 0%; --confetti-color: #73cde5; animation-delay: 0ms; }
 .sajra-daily-celebration i:nth-child(2) { --confetti-x: 10%; --confetti-color: #31588e; animation-delay: 35ms; }
 .sajra-daily-celebration i:nth-child(3) { --confetti-x: 22%; --confetti-color: #e9bf62; animation-delay: 70ms; }
@@ -3261,16 +3261,19 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .sajra-daily-celebration i:nth-child(6) { --confetti-x: 62%; --confetti-color: #e9bf62; animation-delay: 175ms; }
 .sajra-daily-celebration i:nth-child(7) { --confetti-x: 76%; --confetti-color: #73cde5; animation-delay: 210ms; }
 .sajra-daily-celebration i:nth-child(8) { --confetti-x: 88%; --confetti-color: #31588e; animation-delay: 245ms; }
-.sajra-daily-congratulations, .sajra-daily-quiz-complete > span { position: relative; z-index: 1; }
-.sajra-daily-quiz-complete span { color: var(--muted); font-variant-numeric: tabular-nums; }
-.sajra-daily-congratulations { display: grid; gap: 4px; min-width: 0; }
-.sajra-daily-congratulations strong { color: var(--ink); font-family: "Playfair Display", Georgia, serif; font-size: 1.08rem; }
+.sajra-daily-celebration-medal { position: relative; z-index: 1; display: grid; width: 64px; height: 64px; place-items: center; border: 1px solid color-mix(in oklab, var(--accent) 24%, white); border-radius: 50%; color: var(--accent-strong, var(--accent)); background: color-mix(in oklab, white 82%, var(--surface-strong)); box-shadow: 0 5px 16px color-mix(in oklab, var(--accent) 18%, transparent); animation: sajra-daily-medal-pop 600ms 120ms cubic-bezier(.2,.8,.25,1.35) both; }
+.sajra-daily-celebration-medal svg { width: 38px; height: 38px; }
+.sajra-daily-congratulations { position: relative; z-index: 1; display: grid; gap: 6px; min-width: 0; }
+.sajra-daily-congratulations strong { color: var(--accent-strong, var(--accent)); font-family: "Playfair Display", Georgia, serif; font-size: clamp(1.45rem, 4vw, 1.9rem); line-height: 1.2; }
 .sajra-daily-congratulations p { margin: 0; color: var(--muted); line-height: 1.5; }
+.sajra-daily-score-badge { position: relative; z-index: 1; padding: 6px 14px; border: 1px solid color-mix(in oklab, var(--accent) 28%, var(--border)); border-radius: 999px; color: var(--accent-strong, var(--accent)); background: color-mix(in oklab, white 82%, var(--surface-strong)); font-size: .9rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 @keyframes sajra-daily-question-in { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: translateX(0); } }
 @keyframes sajra-daily-celebration-in { from { opacity: 0; transform: scale(.96) translateY(5px); } to { opacity: 1; transform: scale(1) translateY(0); } }
-@keyframes sajra-daily-confetti { 0% { opacity: 0; transform: translateY(0) rotate(0); } 14% { opacity: 1; } 100% { opacity: 0; transform: translateY(38px) rotate(150deg); } }
+@keyframes sajra-daily-medal-pop { from { opacity: 0; transform: scale(.45) rotate(-18deg); } to { opacity: 1; transform: scale(1) rotate(0); } }
+@keyframes sajra-daily-confetti { 0% { opacity: 0; transform: translateY(0) rotate(0); } 12% { opacity: 1; } 100% { opacity: 0; transform: translateY(190px) rotate(190deg); } }
 @keyframes sajra-daily-feedback { 0% { opacity: 0; transform: translateY(3px); } 12%, 70% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; transform: translateY(-3px); } }
-@media (prefers-reduced-motion: reduce) { .sajra-daily-quiz-complete, .sajra-daily-celebration i { animation: none; } }
+@media (max-width: 600px) { .sajra-daily-quiz-complete { min-height: 230px; padding: 24px 14px; } }
+@media (prefers-reduced-motion: reduce) { .sajra-daily-quiz-complete, .sajra-daily-celebration i, .sajra-daily-celebration-medal { animation: none; } }
 .sajra-daily-preview > div { min-width: 0; }
 .sajra-daily-preview h2 { margin: 12px 0 6px; color: var(--ink); font-family: "Playfair Display", Georgia, serif; font-size: clamp(1.15rem, 2vw, 1.45rem); line-height: 1.3; overflow-wrap: anywhere; }
 .sajra-daily-preview p { margin: 0; color: var(--muted); line-height: 1.55; overflow-wrap: anywhere; }

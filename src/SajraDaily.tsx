@@ -184,8 +184,9 @@ function DailyQuizRunner({ activity, language, isClosed = false }: { activity: D
 
   if (index >= questions.length) return <div className="sajra-daily-quiz-complete" dir={ur ? "rtl" : "ltr"} role="status">
     <span className="sajra-daily-celebration" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /><i /></span>
+    <span className="sajra-daily-celebration-medal" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path d="M15 7h18v10a9 9 0 0 1-18 0V7Z" stroke="currentColor" strokeWidth="2.5"/><path d="M15 11H8v4a9 9 0 0 0 8 9M33 11h7v4a9 9 0 0 1-8 9M24 26v8m-7 7h14l-2-7h-10l-2 7Z" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/><path d="m24 10 1.5 3 3.5.5-2.5 2.5.6 3.5-3.1-1.7-3.1 1.7.6-3.5-2.5-2.5 3.5-.5L24 10Z" fill="currentColor"/></svg></span>
     <div className="sajra-daily-congratulations"><strong>{ur ? "\u0645\u0628\u0627\u0631\u06a9 \u06c1\u0648!" : "Congratulations!"}</strong><p>{ur ? "\u0622\u067e \u0646\u06d2 \u0622\u062c \u06a9\u0627 \u0633\u062c\u0631\u0627 \u0686\u06cc\u0644\u0646\u062c \u0645\u06a9\u0645\u0644 \u06a9\u0631 \u0644\u06cc\u0627\u06d4" : "You completed today's Sajra challenge."}</p></div>
-    <span>{ur ? `\u0627\u0633\u06a9\u0648\u0631: ${score} / ${questions.length}` : `Score: ${score} / ${questions.length}`}</span>
+    <span className="sajra-daily-score-badge">{ur ? `\u0627\u0633\u06a9\u0648\u0631: ${score} / ${questions.length}` : `Your score: ${score} / ${questions.length}`}</span>
   </div>;
   if (isClosed) return <p className="sajra-daily-result">{ur ? "Quiz is closed." : "This quiz is closed."}</p>;
   const question = questions[index];
