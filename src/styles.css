@@ -3282,13 +3282,14 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .sajra-daily-participants-head h4 { margin: 0; color: var(--ink); font-family: "Playfair Display", Georgia, serif; font-size: 1.05rem; }
 .sajra-daily-participants-head > span { display: inline-grid; min-width: 24px; height: 24px; padding-inline: 5px; place-items: center; border-radius: 999px; color: var(--accent-strong, var(--accent)); background: color-mix(in oklab, var(--accent) 12%, var(--surface-strong)); font-size: .78rem; font-weight: 700; }
 .sajra-daily-participants ol { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.sajra-daily-participants li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 11px; background: color-mix(in oklab, var(--surface-strong) 96%, var(--accent-soft)); }
-.sajra-daily-participant-rank { display: inline-grid; flex: 0 0 34px; min-height: 34px; place-items: center; border-radius: 50%; color: var(--muted); background: color-mix(in oklab, var(--surface-strong) 80%, var(--border)); font-size: .78rem; font-weight: 800; }
-.sajra-daily-participant-rank.has-medal { background: transparent; font-size: 1.45rem; line-height: 1; animation: sajra-daily-medal-pop .28s ease-out both; }
+.sajra-daily-participants li { display: flex; align-items: center; justify-content: flex-start; gap: 12px; min-width: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 11px; background: color-mix(in oklab, var(--surface-strong) 96%, var(--accent-soft)); }
+.sajra-daily-participant-rank { display: inline-flex; flex: 0 0 64px; align-items: center; justify-content: flex-start; gap: 5px; color: var(--accent-strong, var(--accent)); font-size: .9rem; white-space: nowrap; }
+.sajra-daily-participant-rank strong { min-width: 22px; text-align: right; }
+.sajra-daily-participant-rank.has-medal > span { font-size: 1.35rem; line-height: 1; animation: sajra-daily-medal-pop .28s ease-out both; }
 .sajra-daily-participants li.is-rank-1 { border-color: color-mix(in oklab, #d6a72c 52%, var(--border)); background: color-mix(in oklab, #f3cf68 10%, var(--surface-strong)); }
 .sajra-daily-participants li.is-rank-2 { border-color: color-mix(in oklab, #8997a8 48%, var(--border)); background: color-mix(in oklab, #aeb9c6 10%, var(--surface-strong)); }
 .sajra-daily-participants li.is-rank-3 { border-color: color-mix(in oklab, #b87342 48%, var(--border)); background: color-mix(in oklab, #cf8b58 10%, var(--surface-strong)); }
-.sajra-daily-participant-info { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; overflow-wrap: anywhere; }
+.sajra-daily-participant-info { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; overflow-wrap: anywhere; }
 .sajra-daily-participant-info strong { color: var(--ink); }
 .sajra-daily-participant-info small, .sajra-daily-member-id, .sajra-daily-guest-tag { color: var(--muted); font-size: .82rem; }
 .sajra-daily-participant-delete { flex: 0 0 auto; }

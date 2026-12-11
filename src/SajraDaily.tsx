@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { getSupabaseClient } from "./supabase";
+import { FeatureModal } from "./Modal";
 import type { Language } from "./types";
 
 type DailyKind = "quiz" | "poll";
@@ -68,6 +69,7 @@ const localDateTime = (date: Date) => {
 
 export function SajraDaily({ isStaff, language, member }: { isStaff: boolean; language: Language; member?: DailyMemberIdentity }) {
   const ur = language === "ur";
+  const [setupOpen, setSetupOpen] = useState(false);
   const [items, setItems] = useState<DailyItem[]>([]);
   const [kind, setKind] = useState<DailyKind>("quiz");
   const [title, setTitle] = useState("");
@@ -158,9 +160,9 @@ export function SajraDaily({ isStaff, language, member }: { isStaff: boolean; la
   }
 
   return <section className="section family-feature-page sajra-daily-page" dir={ur ? "rtl" : "ltr"}>
-    <div className="section-head"><div><span className="eyebrow">{labels.eyebrow}</span><h2 className="section-title" style={{ marginTop: 12 }}>{labels.title}</h2><p className="section-subtitle">{labels.intro}</p></div></div>
+    <div className="section-head"><div><span className="eyebrow">{labels.eyebrow}</span><h2 className="section-title" style={{ marginTop: 12 }}>{labels.title}</h2><p className="section-subtitle">{labels.intro}</p></div>{isStaff ? <button className="btn" type="button" onClick={() => { setSetupOpen(true); setPublishError(""); setPublishNotice(""); }}>{ur ? "سرگرمی شامل کریں" : "Add activity"}</button> : null}</div>
     {error ? <p className="notice danger" role="alert">{error}</p> : null}{notice ? <p className="notice success" role="status">{notice}</p> : null}
-    {isStaff ? <form className="notice feature-form quiz-setup-form sajra-daily-create" onSubmit={(event) => void publish(event)}>
+    {isStaff && setupOpen ? <FeatureModal title={ur ? "روزانہ سرگرمی بنائیں" : "Create a daily activity"} onClose={() => setSetupOpen(false)}><form className="notice feature-form quiz-setup-form sajra-daily-create" onSubmit={(event) => void publish(event)}>
       <strong className="feature-form-title">{ur ? "روزانہ سرگرمی شائع کریں" : "Create a daily activity"}</strong>
       <div className="form-grid feature-form-grid">
         <label className="span-12"><span className="sr-only">Activity type</span><select className="field" value={kind} onChange={(event) => setKind(event.target.value as DailyKind)}><option value="quiz">{labels.quiz}</option><option value="poll">{labels.familyPoll}</option></select></label>
@@ -174,7 +176,7 @@ export function SajraDaily({ isStaff, language, member }: { isStaff: boolean; la
       <div className="actions-row"><button className="btn" type="submit" disabled={busy}>{busy ? labels.publishing : labels.publish}</button></div>
       {publishError ? <p className="notice danger" role="alert">{publishError}</p> : null}
       {publishNotice ? <p className="notice success" role="status">{publishNotice}</p> : null}
-    </form> : null}
+    </form></FeatureModal> : null}
     <div className="sajra-daily-list">
       {items.length ? items.map((item) => {
         const closed = Date.parse(item.endsAt) <= tick;
@@ -297,7 +299,7 @@ function DailyParticipantList({ participants, isStaff, busyId, onDelete }: { par
       const medal = currentRank === 1 ? "🥇" : currentRank === 2 ? "🥈" : currentRank === 3 ? "🥉" : null;
       const rankLabel = currentRank === 1 ? "1st place, Gold" : currentRank === 2 ? "2nd place, Silver" : currentRank === 3 ? "3rd place, Bronze" : `Position ${currentRank}`;
       return <li className={currentRank <= 3 ? `is-top-rank is-rank-${currentRank}` : undefined} key={participant.id}>
-      <span className={`sajra-daily-participant-rank${medal ? " has-medal" : ""}`} aria-label={rankLabel}>{medal ?? `#${currentRank}`}</span>
+      <span className={`sajra-daily-participant-rank${medal ? " has-medal" : ""}`} aria-label={rankLabel}><strong>{currentRank}.</strong>{medal ? <span aria-hidden="true">{medal}</span> : null}</span>
       <div className="sajra-daily-participant-info"><strong>{participant.displayName}</strong>{participant.uniqueId ? <span className="sajra-daily-member-id">Sajra ID: {participant.uniqueId}</span> : <span className="sajra-daily-guest-tag">Guest</span>}<small>Score: {participant.score} / {participant.questionCount}</small></div>
       {isStaff ? <button className="btn-ghost sajra-daily-participant-delete" type="button" disabled={busyId === participant.id} onClick={() => onDelete(participant)}>{busyId === participant.id ? "Deleting..." : "Delete"}</button> : null}
     </li>;

@@ -1034,6 +1034,7 @@ export default function App() {
   const [donationDetailsBusy, setDonationDetailsBusy] = useState(false);
   const [donationDetailsMessage, setDonationDetailsMessage] = useState("");
   const [donationDetailsError, setDonationDetailsError] = useState(false);
+  const [donationDetailsOpen, setDonationDetailsOpen] = useState(false);
   const [updateRequestDraft, setUpdateRequestDraft] = useState<{ memberId: number; photo: string; bio: string; contact: string; professionChoice: string; professionOther: string; publications: BookPublication[] } | null>(null);
   const [updateRequestBusy, setUpdateRequestBusy] = useState(false);
   const [updateRequestSent, setUpdateRequestSent] = useState(false);
@@ -1043,6 +1044,7 @@ export default function App() {
   const [liveTitleInput, setLiveTitleInput] = useState("");
   const [liveBusy, setLiveBusy] = useState(false);
   const [liveNotice, setLiveNotice] = useState("");
+  const [liveSetupOpen, setLiveSetupOpen] = useState(false);
   const [guestbookMessage, setGuestbookMessage] = useState("");
   const [guestbookAuthorName, setGuestbookAuthorName] = useState("");
   const [guestbookBusy, setGuestbookBusy] = useState(false);
@@ -3954,6 +3956,8 @@ export default function App() {
         ) : null;
       } else if (activeSection.key === "users") {
         sectionActions = <button className="btn" type="button" onClick={() => openUserEditor()}>{t(language, "addUserButton")}</button>;
+      } else if (activeSection.key === "donations" && canManageDonations) {
+        sectionActions = <button className="btn" type="button" onClick={() => setDonationDetailsOpen(true)}>Add Donations</button>;
       } else if (activeSection.key === "gallery") {
         sectionActions = canAddGalleryPhoto ? <button className="btn" type="button" onClick={() => openGalleryEditor()}>{t(language, "addGalleryPhotoButton")}</button> : null;
       }
@@ -4202,9 +4206,7 @@ export default function App() {
                 ))}
               </div>
             </div>
-            <div className="card" style={{ padding: 16, marginBottom: 18 }}>
-              <strong>{t(language, "donationPaymentDetailsTitle")}</strong>
-              <p className="hint" style={{ marginTop: 4, marginBottom: 14 }}>{t(language, "donationPaymentDetailsHint")}</p>
+            {donationDetailsOpen ? <Modal title="Open Causes Payment details" subtitle={t(language, "donationPaymentDetailsHint")} onClose={() => setDonationDetailsOpen(false)}>
               <div className="form-grid">
                 <label className="span-12">
                   <span className="sr-only">{t(language, "donationUpiIdLabel")}</span>
@@ -4214,11 +4216,7 @@ export default function App() {
                   <span className="sr-only">{t(language, "donationQrUploadLabel")}</span>
                   <input className="field" type="file" accept="image/jpeg,image/png,image/webp" aria-label={t(language, "donationQrUploadLabel")} onChange={(e) => { void handleDonationQrPhoto(e.target.files?.[0]); e.currentTarget.value = ""; }} />
                 </label>
-                {donationQrInput ? (
-                  <div className="span-12 donation-qr-box" style={{ marginTop: 4 }}>
-                    <img src={donationQrInput} alt={t(language, "donationQrAlt")} />
-                  </div>
-                ) : null}
+                {donationQrInput ? <div className="span-12 donation-qr-box" style={{ marginTop: 4 }}><img src={donationQrInput} alt={t(language, "donationQrAlt")} /></div> : null}
               </div>
               <div className="actions-row" style={{ marginTop: 14 }}>
                 <button className="btn" type="button" disabled={donationDetailsBusy} onClick={() => void saveDonationPaymentDetails()}>{donationDetailsBusy ? t(language, "savingChanges") : t(language, "saveButton")}</button>
@@ -4226,7 +4224,7 @@ export default function App() {
                 <button className="btn-ghost danger" type="button" disabled={donationDetailsBusy} onClick={() => void clearDonationPaymentDetails()}>{t(language, "clearButton")}</button>
               </div>
               {donationDetailsMessage ? <div className={`notice${donationDetailsError ? " danger" : ""}`} style={{ marginTop: 12 }}>{donationDetailsMessage}</div> : null}
-            </div>
+            </Modal> : null}
 
             <h3 className="section-title" style={{ fontSize: "1.05rem" }}>{t(language, "pendingDonationsTitle")}</h3>
             {pendingDonations.length ? (
@@ -4422,9 +4420,11 @@ export default function App() {
       const embedUrl = !isUploadedVideo && state.liveStream?.url ? getYouTubeEmbedUrl(state.liveStream.url) : null;
       return (
         <section className="section">
-          <span className="eyebrow">{t(language, "eyebrowLive")}</span>
-          <h2 className="section-title" style={{ marginTop: 12 }}>{t(language, "liveTitle")}</h2>
-          <p className="section-subtitle" style={{ marginTop: 12 }}>{t(language, "liveSubtitle")}</p>
+          <div className="section-head"><div>
+            <span className="eyebrow">{t(language, "eyebrowLive")}</span>
+            <h2 className="section-title" style={{ marginTop: 12 }}>{t(language, "liveTitle")}</h2>
+            <p className="section-subtitle" style={{ marginTop: 12 }}>{t(language, "liveSubtitle")}</p>
+          </div>{canAddLiveStreaming ? <button className="btn" type="button" onClick={() => { setLiveSetupOpen(true); setLiveNotice(""); }}>Add Live Streaming</button> : null}</div>
 
           {embedUrl || isUploadedVideo ? (
             <div className="card" style={{ marginTop: 18 }}>
@@ -4450,8 +4450,9 @@ export default function App() {
             <div className="empty" style={{ marginTop: 18 }}>{t(language, "liveNoStreamBody")}</div>
           )}
 
-          {canAddLiveStreaming ? (
-            <div className="notice" style={{ marginTop: 18 }}>
+          {canAddLiveStreaming && liveSetupOpen ? (
+            <Modal title={t(language, "liveAdminSectionTitle")} onClose={() => setLiveSetupOpen(false)}>
+            <div className="notice">
               <strong>{t(language, "liveAdminSectionTitle")}</strong>
               <div className="form-grid" style={{ marginTop: 12 }}>
                 <label className="span-12">
@@ -4493,6 +4494,7 @@ export default function App() {
 
               {liveNotice ? <p className="hint" style={{ marginTop: 10 }}>{liveNotice}</p> : null}
             </div>
+            </Modal>
           ) : null}
         </section>
       );
