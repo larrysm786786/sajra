@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 export function FeatureModal({ title, subtitle, children, onClose, className }: {
   title: string;
@@ -7,7 +8,7 @@ export function FeatureModal({ title, subtitle, children, onClose, className }: 
   onClose: () => void;
   className?: string;
 }) {
-  return <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  return createPortal(<div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <div className={`modal-card${className ? ` ${className}` : ""}`} role="dialog" aria-modal="true" aria-label={title}>
       <div className="modal-head">
         <div>
@@ -18,5 +19,5 @@ export function FeatureModal({ title, subtitle, children, onClose, className }: 
       </div>
       {children}
     </div>
-  </div>;
+  </div>, document.body);
 }
