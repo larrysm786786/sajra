@@ -248,7 +248,7 @@ Deno.serve(async (req) => {
       const dailyBatch = item.kind === "quiz" ? dailyQuestionBatch(questions.length, item.starts_at) : null;
       const questionResults = (questionResponses ?? []).filter((entry) => entry.activity_id === item.id);
       const myQuestionResults = (myQuestionResponses ?? []).filter((entry) => entry.activity_id === item.id).map((entry) => ({ questionIndex: entry.question_index, answerIndex: entry.answer_index, correct: entry.is_correct, cycleNumber: entry.cycle_number }));
-      const activityParticipants = (dailyParticipants ?? []).filter((entry) => entry.activity_id === item.id);
+      const activityParticipants = (dailyParticipants ?? []).filter((entry) => entry.activity_id === item.id && (item.kind !== "quiz" || !dailyBatch || entry.cycle_number === dailyBatch.cycleNumber));
       const myParticipant = activityParticipants.find((entry) => entry.participant_hash === participantHash);
       if (item.kind === "quiz" && own && myQuestionResults.length === 0) myQuestionResults.push({ questionIndex: 0, answerIndex: own.answer_index, correct: Boolean(own.is_correct), cycleNumber: 0 });
       const uniqueQuizParticipants = new Set(questionResults.map((entry) => entry.participant_hash)).size;
@@ -340,11 +340,13 @@ Deno.serve(async (req) => {
     const questions = storedQuestions.length ? storedQuestions : [{ prompt: item.prompt, options: item.options, correctIndex: item.correct_index }];
     const batch = dailyQuestionBatch(questions.length, item.starts_at);
     if (Number(cycleNumber) !== batch.cycleNumber) return fail("Today's Sajra Daily questions have changed. Refresh and try again.", 409);
-    const { data: answerRows, error: answerError } = await admin.from("sajra_daily_question_responses").select("question_index,is_correct").eq("activity_id", activityId).eq("participant_hash", participantHash).eq("cycle_number", batch.cycleNumber);
+    const { data: answerRows, error: answerError } = await admin.from("sajra_daily_question_responses").select("question_index,is_correct,cycle_number").eq("activity_id", activityId).eq("participant_hash", participantHash);
     if (answerError) return fail("Could not verify your answers.", 500);
-    const completed = new Map((answerRows ?? []).map((entry) => [entry.question_index, entry.is_correct]));
+    const cycleAnswers = (answerRows ?? []).filter((entry) => entry.cycle_number === batch.cycleNumber);
+    const completed = new Map(cycleAnswers.map((entry) => [entry.question_index, entry.is_correct]));
     if (!batch.questionIndices.every((index) => completed.has(index))) return fail("Answer all of today's questions before submitting your result.", 409);
-    const score = batch.questionIndices.reduce((count, index) => count + (completed.get(index) === true ? 1 : 0), 0);
+    const score = cycleAnswers.reduce((count, entry) => count + (entry.is_correct === true ? 1 : 0), 0);
+    const questionCount = new Set(cycleAnswers.map((entry) => entry.question_index)).size;
     const memberId = body.memberId === undefined || body.memberId === null || body.memberId === "" ? null : Number(body.memberId);
     let participantType: "guest" | "sajra_member" = "guest", displayName = text(body.participantName, 80), uniqueId: string | null = null;
     if (memberId !== null) {
@@ -362,7 +364,7 @@ Deno.serve(async (req) => {
     const { data: participant, error: saveError } = await admin.from("sajra_daily_participants").upsert({
       activity_id: activityId, participant_hash: participantHash, participant_type: participantType,
       display_name: displayName, unique_id: uniqueId, member_id: memberId,
-      cycle_number: batch.cycleNumber, score, question_count: batch.questionIndices.length, completed_at: new Date().toISOString()
+      cycle_number: batch.cycleNumber, score, question_count: questionCount, completed_at: new Date().toISOString()
     }, { onConflict: "activity_id,participant_hash" }).select("id,participant_type,display_name,unique_id,score,question_count,completed_at").single();
     if (saveError || !participant) return fail("Could not add your result to the public participants list.", 500);
     return respond({ saved: true, participant: { id: participant.id, participantType: participant.participant_type, displayName: participant.display_name, uniqueId: participant.unique_id, score: participant.score, questionCount: participant.question_count, completedAt: participant.completed_at } });
