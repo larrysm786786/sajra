@@ -3247,7 +3247,12 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .sajra-daily-answer { width: 100%; text-align: start; font: inherit; }
 .sajra-daily-answer:disabled { cursor: default; opacity: .8; }
 .sajra-daily-answer.is-selected { border-color: var(--accent); background: color-mix(in oklab, var(--accent) 10%, var(--surface-strong)); }
+.sajra-daily-answer.is-correct { border-color: #268052; color: #174b34; background: color-mix(in oklab, #39a96b 16%, var(--surface-strong)); }
+.sajra-daily-answer.is-wrong { border-color: #bd3e43; color: #81292e; background: color-mix(in oklab, #dc4c52 15%, var(--surface-strong)); }
 .sajra-daily-option .sajra-daily-answer-mark { display: grid; flex: 0 0 20px; width: 20px; min-width: 20px; height: 20px; box-sizing: border-box; place-items: center; border: 1px solid color-mix(in oklab, var(--accent) 42%, var(--border)); border-radius: 50%; color: var(--accent-strong, var(--accent)); font-size: .75rem; font-weight: 800; }
+.sajra-daily-answer.is-correct .sajra-daily-answer-mark { border-color: #268052; color: #17643e; }
+.sajra-daily-answer.is-wrong .sajra-daily-answer-mark { border-color: #bd3e43; color: #a52930; }
+.sajra-daily-answer-result { flex: 0 0 auto; margin-inline-start: auto; font-size: .86rem; }
 .sajra-daily-feedback-toast { animation: sajra-daily-feedback 1.4s ease both; }
 .sajra-daily-feedback.is-wrong { border-color: color-mix(in oklab, #b74747 35%, var(--border)); background: color-mix(in oklab, #b74747 8%, var(--surface-strong)); }
 .sajra-daily-feedback.is-error { margin: 0; }
@@ -3268,6 +3273,26 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .sajra-daily-congratulations strong { color: var(--accent-strong, var(--accent)); font-family: "Playfair Display", Georgia, serif; font-size: clamp(1.45rem, 4vw, 1.9rem); line-height: 1.2; }
 .sajra-daily-congratulations p { margin: 0; color: var(--muted); line-height: 1.5; }
 .sajra-daily-score-badge { position: relative; z-index: 1; padding: 6px 14px; border: 1px solid color-mix(in oklab, var(--accent) 28%, var(--border)); border-radius: 999px; color: var(--accent-strong, var(--accent)); background: color-mix(in oklab, white 82%, var(--surface-strong)); font-size: .9rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sajra-daily-participant-entry { position: relative; z-index: 1; display: grid; width: min(100%, 380px); gap: 9px; margin-top: 6px; text-align: start; }
+.sajra-daily-participant-entry > p { margin: 0; color: var(--text); }
+.sajra-daily-participant-entry .btn { justify-self: start; }
+.sajra-daily-participant-saved { position: relative; z-index: 1; margin: 2px 0 0; color: #17643e; font-size: .9rem; font-weight: 700; }
+.sajra-daily-participants { display: grid; gap: 10px; min-width: 0; padding-top: 14px; border-top: 1px solid var(--border); }
+.sajra-daily-participants-head { display: flex; align-items: center; gap: 8px; }
+.sajra-daily-participants-head h4 { margin: 0; color: var(--ink); font-family: "Playfair Display", Georgia, serif; font-size: 1.05rem; }
+.sajra-daily-participants-head > span { display: inline-grid; min-width: 24px; height: 24px; padding-inline: 5px; place-items: center; border-radius: 999px; color: var(--accent-strong, var(--accent)); background: color-mix(in oklab, var(--accent) 12%, var(--surface-strong)); font-size: .78rem; font-weight: 700; }
+.sajra-daily-participants ol { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.sajra-daily-participants li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 11px; background: color-mix(in oklab, var(--surface-strong) 96%, var(--accent-soft)); }
+.sajra-daily-participant-info { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; overflow-wrap: anywhere; }
+.sajra-daily-participant-info strong { color: var(--ink); }
+.sajra-daily-participant-info small, .sajra-daily-member-id, .sajra-daily-guest-tag { color: var(--muted); font-size: .82rem; }
+.sajra-daily-participant-delete { flex: 0 0 auto; }
+.sajra-daily-participants-empty { margin: 0; color: var(--muted); font-size: .9rem; }
+[data-theme="dark"] .sajra-daily-answer.is-correct { color: #c2f5d4; background: color-mix(in oklab, #39a96b 27%, var(--surface-strong)); }
+[data-theme="dark"] .sajra-daily-answer.is-wrong { color: #ffd0d0; background: color-mix(in oklab, #dc4c52 25%, var(--surface-strong)); }
+[data-theme="dark"] .sajra-daily-answer.is-correct .sajra-daily-answer-mark { color: #c2f5d4; }
+[data-theme="dark"] .sajra-daily-answer.is-wrong .sajra-daily-answer-mark { color: #ffd0d0; }
+[data-theme="dark"] .sajra-daily-participant-saved { color: #b5edc7; }
 @keyframes sajra-daily-question-in { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: translateX(0); } }
 @keyframes sajra-daily-celebration-in { from { opacity: 0; transform: scale(.96) translateY(5px); } to { opacity: 1; transform: scale(1) translateY(0); } }
 @keyframes sajra-daily-medal-pop { from { opacity: 0; transform: scale(.45) rotate(-18deg); } to { opacity: 1; transform: scale(1) rotate(0); } }

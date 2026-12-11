@@ -1209,6 +1209,9 @@ export default function App() {
   const loggedInSajraMember = isMemberLoggedIn
     ? state.members.find((member) => member.id === Number(memberProfileSession?.member.id))
     : undefined;
+  const dailyMemberIdentity = isMemberLoggedIn && memberProfileSession?.token && Number(memberProfileSession.member.id) > 0
+    ? { memberId: Number(memberProfileSession.member.id), memberToken: memberProfileSession.token }
+    : undefined;
   const navProfileName = isMemberLoggedIn
     ? (loggedInSajraMember ? displayName(loggedInSajraMember, language) : String(memberProfileSession?.member.name ?? ""))
     : myProfileName;
@@ -4566,7 +4569,7 @@ export default function App() {
     }
 
     if (route.page === "sajraDaily") {
-      return <SajraDaily isStaff={canManageFamilyFeatures} language={language} />;
+      return <SajraDaily isStaff={canManageFamilyFeatures} language={language} member={dailyMemberIdentity} />;
     }
 
     if (route.page === "quiz" || route.page === "committees") {
@@ -4851,7 +4854,7 @@ export default function App() {
           </>}
         </section>
 
-        <SajraDailyPreview language={language} onOpen={() => navigate({ page: "sajraDaily" })} />
+        <SajraDailyPreview language={language} member={dailyMemberIdentity} onOpen={() => navigate({ page: "sajraDaily" })} />
 
         {Capacitor.isNativePlatform() ? (
           <section className="native-home-menu section" aria-label={language === "ur" ? "ایپ مینو" : "App menu"}>

@@ -4,12 +4,18 @@ import { getSupabaseClient } from "./supabase";
 import type { Language } from "./types";
 
 type DailyKind = "quiz" | "poll";
+type DailyMemberIdentity = { memberId: number; memberToken: string };
+type DailyParticipant = {
+  id: string; participantType: "guest" | "sajra_member"; displayName: string; uniqueId: string | null;
+  score: number; questionCount: number; completedAt: string;
+};
 type DailyItem = {
   id: string; kind: DailyKind; title: string; prompt: string; options: string[]; explanation: string | null;
   reference: string | null; startsAt: string; endsAt: string; createdAt: string; responseCount: number;
   counts: number[]; answered: boolean; answerIndex?: number | null; correctIndex?: number | null; correct?: boolean | null;
   questions?: Array<{ prompt: string; options: string[]; correctIndex?: number }>;
   myAnswers?: Array<{ questionIndex: number; answerIndex: number; correct: boolean; cycleNumber?: number }>;
+  participants?: DailyParticipant[]; myParticipant?: DailyParticipant | null;
   dailyCycleNumber?: number; dailyBatchDay?: number; dailyQuestionIndices?: number[];
 };
 const TOKEN_KEY = "sajra-daily-participant-v1";
@@ -42,10 +48,10 @@ function participantToken() {
     return token;
   } catch { return `${crypto.randomUUID()}${crypto.randomUUID()}`; }
 }
-async function callDaily(action: string, payload: Record<string, unknown> = {}) {
+async function callDaily(action: string, payload: Record<string, unknown> = {}, member?: DailyMemberIdentity) {
   const client = getSupabaseClient();
   if (!client) throw new Error("Sajra Daily needs an online connection.");
-  const { data, error } = await client.functions.invoke("sajra-family-features", { body: { action, participantToken: participantToken(), ...payload } });
+  const { data, error } = await client.functions.invoke("sajra-family-features", { body: { action, participantToken: participantToken(), ...(member ? { memberId: member.memberId, memberToken: member.memberToken } : {}), ...payload } });
   if (error) {
     const response = (error as { context?: Response }).context;
     const body = response?.json ? await response.json().catch(() => null) : null;
@@ -60,7 +66,7 @@ const localDateTime = (date: Date) => {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
 
-export function SajraDaily({ isStaff, language }: { isStaff: boolean; language: Language }) {
+export function SajraDaily({ isStaff, language, member }: { isStaff: boolean; language: Language; member?: DailyMemberIdentity }) {
   const ur = language === "ur";
   const [items, setItems] = useState<DailyItem[]>([]);
   const [kind, setKind] = useState<DailyKind>("quiz");
@@ -84,9 +90,9 @@ export function SajraDaily({ isStaff, language }: { isStaff: boolean; language: 
     eyebrow: "DAILY FAMILY ACTIVITY", title: "Sajra Daily", intro: "Join a quick family-history question or share your opinion in a family poll.", dailyQuiz: "TODAY'S QUESTION", poll: "FAMILY POLL", quiz: "Daily quiz", familyPoll: "Family poll", titleLabel: "Short title", question: "Question", pollQuestion: "Poll question", choices: "Answer options (one per line)", correct: "Correct answer", explanation: "Short explanation", reference: "Source or context (optional)", closes: "Response deadline", publish: "Publish activity", publishing: "Publishing…", answered: "Your answer has been saved.", voted: "Your vote has been saved.", result: "Results", right: "Correct answer!", wrong: "Good try—learn something new today.", expired: "Closed", closesAt: "Closes", delete: "Delete", deleteConfirm: "Permanently delete this daily activity and its results?", noItems: "No daily activities are open right now. Check back soon.", submit: "Submit answer", pollSubmit: "Vote", remaining: "Time left", referenceLabel: "Reference", loadError: "Could not load Sajra Daily.", optionsError: "Enter 2 to 5 answer options.", sourceHelp: "Add a reliable reference when publishing Islamic knowledge questions."
   }, [ur]);
   const refresh = useCallback(async () => {
-    const data = await callDaily("list_daily_activities");
+    const data = await callDaily("list_daily_activities", {}, member);
     setItems(Array.isArray(data.activities) ? data.activities as DailyItem[] : []);
-  }, []);
+  }, [member?.memberId, member?.memberToken]);
   useEffect(() => { void refresh().catch((reason) => setError(reason instanceof Error ? reason.message : labels.loadError)); }, [refresh, labels.loadError]);
   useEffect(() => {
     const interval = window.setInterval(() => { setTick(Date.now()); void refresh().catch(() => {}); }, 30_000);
@@ -117,7 +123,7 @@ export function SajraDaily({ isStaff, language }: { isStaff: boolean; language: 
     const end = kind === "quiz" ? new Date(Date.now() + 24 * 60 * 60 * 1000) : new Date(endsAt);
     if (Number.isNaN(end.getTime()) || end.getTime() <= Date.now()) { setBusy(false); setPublishError("Choose a future response deadline."); return; }
     try {
-      await callDaily("create_daily_activity", { kind, title, prompt: activityPrompt, options: choices, correctIndex: activityCorrectIndex, questions: quizQuestions, explanation: "", reference: "", endsAt: end.toISOString() });
+      await callDaily("create_daily_activity", { kind, title, prompt: activityPrompt, options: choices, correctIndex: activityCorrectIndex, questions: quizQuestions, explanation: "", reference: "", endsAt: end.toISOString() }, member);
       setTitle(""); setPrompt(""); setQuizQuestionLine(""); setOptionsText(""); setPublishNotice(kind === "quiz" ? "Quiz published. Visitors will get five questions each day until you publish a new quiz." : "Activity published. Visitors can answer until the deadline.");
       await refresh();
     } catch (reason) { setPublishError(reason instanceof Error ? reason.message : "Could not publish this activity."); }
@@ -128,7 +134,7 @@ export function SajraDaily({ isStaff, language }: { isStaff: boolean; language: 
     if (!Number.isInteger(answerIndex)) return;
     setBusy(true); setError(""); setNotice(""); setActionId(item.id);
     try {
-      await callDaily("submit_daily_response", { activityId: item.id, answerIndex });
+      await callDaily("submit_daily_response", { activityId: item.id, answerIndex }, member);
       await refresh(); setNotice(item.kind === "poll" ? labels.voted : labels.answered);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not save your response."); }
     finally { setBusy(false); setActionId(""); }
@@ -136,8 +142,18 @@ export function SajraDaily({ isStaff, language }: { isStaff: boolean; language: 
   async function remove(item: DailyItem) {
     if (!window.confirm(labels.deleteConfirm)) return;
     setBusy(true); setError(""); setActionId(`delete-${item.id}`);
-    try { await callDaily("delete_daily_activity", { activityId: item.id }); await refresh(); setNotice("Daily activity deleted."); }
+    try { await callDaily("delete_daily_activity", { activityId: item.id }, member); await refresh(); setNotice("Daily activity deleted."); }
     catch (reason) { setError(reason instanceof Error ? reason.message : "Could not delete this activity."); }
+    finally { setBusy(false); setActionId(""); }
+  }
+
+  async function removeParticipant(item: DailyItem, participant: DailyParticipant) {
+    if (!window.confirm(`Remove ${participant.displayName} from the Sajra Daily public list and clear their answers?`)) return;
+    setBusy(true); setError(""); setActionId(`participant-${participant.id}`);
+    try {
+      await callDaily("delete_daily_participant", { participantId: participant.id }, member);
+      await refresh(); setNotice("Participant removed.");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not remove this participant."); }
     finally { setBusy(false); setActionId(""); }
   }
 
@@ -170,7 +186,10 @@ export function SajraDaily({ isStaff, language }: { isStaff: boolean; language: 
         const quizBatch = item.kind === "quiz" ? activityBatchInfo(item, quizQuestions.length) : null;
         return <article className="card sajra-daily-card" key={item.id}>
           <div className="sajra-daily-card-head"><div><span className="eyebrow">{item.kind === "quiz" ? labels.dailyQuiz : labels.poll}</span><h3>{item.title}</h3></div>{isStaff ? <button className="btn-ghost" type="button" disabled={busy} onClick={() => void remove(item)}>{actionId === `delete-${item.id}` ? "Deleting..." : labels.delete}</button> : null}</div>
-          {item.kind === "quiz" ? <DailyQuizRunner key={`${item.id}:${quizBatch?.cycleNumber}:${quizBatch?.dayInCycle}`} activity={item} language={language} isClosed={closed} /> : <>
+          {item.kind === "quiz" ? <>
+            <DailyQuizRunner key={`${item.id}:${quizBatch?.cycleNumber}:${quizBatch?.dayInCycle}`} activity={item} language={language} isClosed={closed} member={member} onParticipantSaved={() => void refresh()} />
+            <DailyParticipantList participants={item.participants ?? []} isStaff={isStaff} busyId={actionId.startsWith("participant-") ? actionId.slice("participant-".length) : ""} onDelete={(participant) => void removeParticipant(item, participant)} />
+          </> : <>
             <p className="sajra-daily-prompt">{item.prompt}</p>
             <fieldset className="sajra-daily-options" disabled={answered || busy}><legend className="sr-only">{item.prompt}</legend>{item.options.map((option, index) => <label className="sajra-daily-option" key={`${item.id}-${index}`}><input type="radio" name={`daily-${item.id}`} checked={answers[item.id] === index || item.answerIndex === index} onChange={() => setAnswers((current) => ({ ...current, [item.id]: index }))} /><span>{option}</span>{answered ? <strong>{total ? Math.round((counts[index] / total) * 100) : 0}%</strong> : null}</label>)}</fieldset>
             <div className="sajra-daily-meta"><span>{closed ? labels.expired : `${labels.closesAt}: ${deadline}`}</span></div>
@@ -181,7 +200,7 @@ export function SajraDaily({ isStaff, language }: { isStaff: boolean; language: 
     </div>
   </section>;
 }
-function DailyQuizRunner({ activity, language, isClosed = false, onCompleted }: { activity: DailyItem; language: Language; isClosed?: boolean; onCompleted?: () => void }) {
+function DailyQuizRunner({ activity, language, isClosed = false, member, onCompleted, onParticipantSaved }: { activity: DailyItem; language: Language; isClosed?: boolean; member?: DailyMemberIdentity; onCompleted?: () => void; onParticipantSaved?: () => void }) {
   const ur = language === "ur";
   const allQuestions = activity.questions?.length ? activity.questions : [{ prompt: activity.prompt, options: activity.options }];
   const batch = activityBatchInfo(activity, allQuestions.length);
@@ -193,22 +212,42 @@ function DailyQuizRunner({ activity, language, isClosed = false, onCompleted }: 
   const [selected, setSelected] = useState<number | null>(null);
   const [score, setScore] = useState(() => saved.filter((entry) => entry.correct).length);
   const [busy, setBusy] = useState(false);
-  const [feedback, setFeedback] = useState<{ correct: boolean; correctAnswer: string } | { error: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ correct: boolean } | { error: string } | null>(null);
+  const [participantName, setParticipantName] = useState(activity.myParticipant?.displayName ?? "");
+  const [participantSaved, setParticipantSaved] = useState(false);
+  const [participantBusy, setParticipantBusy] = useState(false);
+  const [participantError, setParticipantError] = useState("");
+  const participantLock = useRef(false);
   const timer = useRef<number | null>(null);
   useEffect(() => () => { if (timer.current !== null) window.clearTimeout(timer.current); }, []);
   useEffect(() => {
-    if (index < questions.length || !onCompleted) return;
+    if (index < questions.length || !participantSaved || !onCompleted) return;
     const hideTimer = window.setTimeout(onCompleted, 5000);
     return () => window.clearTimeout(hideTimer);
-  }, [index, questions.length, onCompleted]);
+  }, [index, questions.length, participantSaved, onCompleted]);
+
+  async function saveParticipant(name = participantName) {
+    if (participantLock.current || participantSaved) return;
+    const savedName = activity.myParticipant?.displayName ?? name.trim();
+    if (!member && !savedName) { setParticipantError("Enter your name to add your result to the public list."); return; }
+    participantLock.current = true; setParticipantBusy(true); setParticipantError("");
+    try {
+      await callDaily("complete_daily_quiz", { activityId: activity.id, cycleNumber: batch.cycleNumber, participantName: member ? undefined : savedName }, member);
+      setParticipantSaved(true); onParticipantSaved?.();
+    } catch (reason) { setParticipantError(reason instanceof Error ? reason.message : "Could not add your result to the public list."); }
+    finally { participantLock.current = false; setParticipantBusy(false); }
+  }
+  useEffect(() => {
+    if (index >= questions.length && !participantSaved && (member || activity.myParticipant)) void saveParticipant(activity.myParticipant?.displayName ?? "");
+  }, [index, questions.length, participantSaved, member?.memberId, member?.memberToken, activity.id, activity.myParticipant?.id, activity.myParticipant?.displayName, batch.cycleNumber]);
 
   async function choose(answerIndex: number) {
     if (busy || feedback || !questions[index] || isClosed) return;
     setBusy(true); setSelected(answerIndex);
     try {
-      const result = await callDaily("submit_daily_question_response", { activityId: activity.id, questionIndex: batch.questionIndices[index], cycleNumber: batch.cycleNumber, answerIndex });
+      const result = await callDaily("submit_daily_question_response", { activityId: activity.id, questionIndex: batch.questionIndices[index], cycleNumber: batch.cycleNumber, answerIndex }, member);
       const correct = result.correct === true;
-      setFeedback({ correct, correctAnswer: String(result.correctAnswer ?? "") });
+      setFeedback({ correct });
       if (correct) setScore((current) => current + 1);
       timer.current = window.setTimeout(() => { setFeedback(null); setSelected(null); setBusy(false); setIndex((current) => current + 1); }, 1450);
     } catch (reason) {
@@ -217,11 +256,17 @@ function DailyQuizRunner({ activity, language, isClosed = false, onCompleted }: 
     }
   }
 
-  if (index >= questions.length) return <div className="sajra-daily-quiz-complete" dir={ur ? "rtl" : "ltr"} role="status">
+  if (index >= questions.length) return <div className="sajra-daily-quiz-complete" dir={ur ? "rtl" : "ltr"}>
     <span className="sajra-daily-celebration" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /><i /></span>
     <span className="sajra-daily-celebration-medal" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path d="M15 7h18v10a9 9 0 0 1-18 0V7Z" stroke="currentColor" strokeWidth="2.5"/><path d="M15 11H8v4a9 9 0 0 0 8 9M33 11h7v4a9 9 0 0 1-8 9M24 26v8m-7 7h14l-2-7h-10l-2 7Z" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/><path d="m24 10 1.5 3 3.5.5-2.5 2.5.6 3.5-3.1-1.7-3.1 1.7.6-3.5-2.5-2.5 3.5-.5L24 10Z" fill="currentColor"/></svg></span>
     <div className="sajra-daily-congratulations"><strong>{ur ? "\u0645\u0628\u0627\u0631\u06a9 \u06c1\u0648!" : "Congratulations!"}</strong><p>{ur ? "\u0622\u067e \u0646\u06d2 \u0622\u062c \u06a9\u0627 \u0633\u062c\u0631\u0627 \u0686\u06cc\u0644\u0646\u062c \u0645\u06a9\u0645\u0644 \u06a9\u0631 \u0644\u06cc\u0627\u06d4" : "You completed today's Sajra challenge."}</p></div>
     <span className="sajra-daily-score-badge">{ur ? `\u0627\u0633\u06a9\u0648\u0631: ${score} / ${questions.length}` : `Your score: ${score} / ${questions.length}`}</span>
+    {participantSaved ? <p className="sajra-daily-participant-saved" role="status">Your result is on the Sajra Daily participants list.</p> : member ? <div className="sajra-daily-participant-entry"><p>{participantBusy ? "Adding your Sajra profile to the public list..." : "Your Sajra profile will appear in the public participants list."}</p>{participantError ? <p className="notice danger" role="alert">{participantError}</p> : null}{participantError ? <button className="btn" type="button" disabled={participantBusy} onClick={() => void saveParticipant("")}>{participantBusy ? "Submitting..." : "Try again"}</button> : null}</div> : <form className="sajra-daily-participant-entry" onSubmit={(event) => { event.preventDefault(); void saveParticipant(); }}>
+      <label className="sr-only" htmlFor={`sajra-daily-name-${activity.id}`}>Your name</label>
+      <input id={`sajra-daily-name-${activity.id}`} className="field" required maxLength={80} value={participantName} onChange={(event) => setParticipantName(event.target.value)} placeholder="Enter your name" disabled={Boolean(activity.myParticipant) || participantBusy} />
+      {participantError ? <p className="notice danger" role="alert">{participantError}</p> : null}
+      <button className="btn" type="submit" disabled={participantBusy || !participantName.trim()}>{participantBusy ? "Submitting..." : "Submit name"}</button>
+    </form>}
   </div>;
   if (isClosed) return <p className="sajra-daily-result">{ur ? "Quiz is closed." : "This quiz is closed."}</p>;
   const question = questions[index];
@@ -230,18 +275,32 @@ function DailyQuizRunner({ activity, language, isClosed = false, onCompleted }: 
     <div className="sajra-daily-progress"><span style={{ width: `${((index + 1) / questions.length) * 100}%` }} /></div>
     <div className="sajra-daily-question-step" key={`${activity.id}-${index}`}>
       <h4>{question.prompt}</h4>
-      <div className="sajra-daily-options">{question.options.map((option, choiceIndex) => <button className={`sajra-daily-option sajra-daily-answer${selected === choiceIndex ? " is-selected" : ""}`} key={`${index}-${choiceIndex}`} type="button" disabled={busy} onClick={() => void choose(choiceIndex)}><span className="sajra-daily-answer-mark" aria-hidden="true">{selected === choiceIndex ? "✓" : ""}</span><span>{option}</span></button>)}</div>
-      {feedback ? "error" in feedback ? <p className="sajra-daily-feedback is-error" role="alert">{feedback.error}</p> : <p className={`sajra-daily-feedback sajra-daily-feedback-toast${feedback.correct ? " is-correct" : " is-wrong"}`} role="status">{feedback.correct ? "Correct answer!" : `Wrong answer. Correct answer: ${feedback.correctAnswer}`}</p> : null}
+      <div className="sajra-daily-options">{question.options.map((option, choiceIndex) => {
+        const isResult = feedback && !("error" in feedback) && selected === choiceIndex;
+        const resultClass = isResult ? (feedback.correct ? " is-correct" : " is-wrong") : "";
+        return <button className={`sajra-daily-option sajra-daily-answer${selected === choiceIndex && !isResult ? " is-selected" : ""}${resultClass}`} key={`${index}-${choiceIndex}`} type="button" disabled={busy} onClick={() => void choose(choiceIndex)}><span className="sajra-daily-answer-mark" aria-hidden="true">{isResult ? (feedback.correct ? "\u2713" : "\u2717") : selected === choiceIndex ? "\u2713" : ""}</span><span>{option}</span>{isResult ? <strong className="sajra-daily-answer-result" role="status">{feedback.correct ? "Correct" : "Wrong"}</strong> : null}</button>;
+      })}</div>
+      {feedback && "error" in feedback ? <p className="sajra-daily-feedback is-error" role="alert">{feedback.error}</p> : null}
     </div>
   </div>;
 }
 
-export function SajraDailyPreview({ language, onOpen }: { language: Language; onOpen: () => void }) {
+function DailyParticipantList({ participants, isStaff, busyId, onDelete }: { participants: DailyParticipant[]; isStaff: boolean; busyId: string; onDelete: (participant: DailyParticipant) => void }) {
+  return <section className="sajra-daily-participants" aria-labelledby="sajra-daily-participants-title">
+    <div className="sajra-daily-participants-head"><h4 id="sajra-daily-participants-title">Participants</h4><span>{participants.length}</span></div>
+    {participants.length ? <ol>{participants.map((participant) => <li key={participant.id}>
+      <div className="sajra-daily-participant-info"><strong>{participant.displayName}</strong>{participant.uniqueId ? <span className="sajra-daily-member-id">Sajra ID: {participant.uniqueId}</span> : <span className="sajra-daily-guest-tag">Guest</span>}<small>Score: {participant.score} / {participant.questionCount}</small></div>
+      {isStaff ? <button className="btn-ghost sajra-daily-participant-delete" type="button" disabled={busyId === participant.id} onClick={() => onDelete(participant)}>{busyId === participant.id ? "Deleting..." : "Delete"}</button> : null}
+    </li>)}</ol> : <p className="sajra-daily-participants-empty">No completed entries yet.</p>}
+  </section>;
+}
+
+export function SajraDailyPreview({ language, onOpen, member }: { language: Language; onOpen: () => void; member?: DailyMemberIdentity }) {
   const [activity, setActivity] = useState<DailyItem | null>(null);
   const [dismissedKey, setDismissedKey] = useState(() => { try { return localStorage.getItem("sajra-daily-dismissed-challenge-v1") ?? ""; } catch { return ""; } });
   useEffect(() => {
     let active = true;
-    const load = () => void callDaily("list_daily_activities").then((data) => {
+    const load = () => void callDaily("list_daily_activities", {}, member).then((data) => {
       const list = Array.isArray(data.activities) ? data.activities as DailyItem[] : [];
       const currentItems = list.filter((item) => Date.parse(item.startsAt) <= Date.now() && Date.parse(item.endsAt) > Date.now());
       const current = currentItems.find((item) => item.kind === "quiz") ?? currentItems[0];
@@ -251,7 +310,7 @@ export function SajraDailyPreview({ language, onOpen }: { language: Language; on
     const poll = window.setInterval(load, 30000);
     window.addEventListener("focus", load);
     return () => { active = false; window.clearInterval(poll); window.removeEventListener("focus", load); };
-  }, []);
+  }, [member?.memberId, member?.memberToken]);
   const challengeQuestions = activity?.questions?.length ? activity.questions : activity ? [{ prompt: activity.prompt, options: activity.options }] : [];
   const challengeBatch = activity ? activityBatchInfo(activity, challengeQuestions.length) : null;
   const challengeKey = activity && challengeBatch ? `${activity.id}:${challengeBatch.cycleNumber}:${challengeBatch.dayInCycle}:${JSON.stringify(challengeQuestions)}` : "";
@@ -266,7 +325,7 @@ export function SajraDailyPreview({ language, onOpen }: { language: Language; on
   return <section className="section sajra-daily-preview-section">
     <article className="card sajra-daily-preview">
       <div className="sajra-daily-preview-content"><span className="eyebrow">{ur ? "TODAY'S SAJRA CHALLENGE" : "TODAY'S SAJRA CHALLENGE"}</span><h2>{activity.title}</h2></div>
-      {activity.kind === "quiz" ? <DailyQuizRunner key={challengeKey} activity={activity} language={language} onCompleted={handleCompleted} /> : <><p>{activity.prompt}</p><button className="btn" type="button" onClick={onOpen}>{ur ? "Take part" : "Take part"}</button></>}
+      {activity.kind === "quiz" ? <DailyQuizRunner key={challengeKey} activity={activity} language={language} member={member} onCompleted={handleCompleted} onParticipantSaved={() => void callDaily("list_daily_activities", {}, member).then((data) => { const list = Array.isArray(data.activities) ? data.activities as DailyItem[] : []; const current = list.find((item) => item.kind === "quiz"); if (current) setActivity(current); }).catch(() => {})} /> : <><p>{activity.prompt}</p><button className="btn" type="button" onClick={onOpen}>{ur ? "Take part" : "Take part"}</button></>}
     </article>
   </section>;
 }
