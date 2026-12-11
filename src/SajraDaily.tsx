@@ -286,12 +286,22 @@ function DailyQuizRunner({ activity, language, isClosed = false, member, onCompl
 }
 
 function DailyParticipantList({ participants, isStaff, busyId, onDelete }: { participants: DailyParticipant[]; isStaff: boolean; busyId: string; onDelete: (participant: DailyParticipant) => void }) {
+  const rankedParticipants = [...participants].sort((left, right) => right.score - left.score || left.displayName.localeCompare(right.displayName));
+  let previousScore: number | null = null;
+  let currentRank = 0;
   return <section className="sajra-daily-participants" aria-labelledby="sajra-daily-participants-title">
-    <div className="sajra-daily-participants-head"><h4 id="sajra-daily-participants-title">Participants</h4><span>{participants.length}</span></div>
-    {participants.length ? <ol>{participants.map((participant) => <li key={participant.id}>
+    <div className="sajra-daily-participants-head"><h4 id="sajra-daily-participants-title">Leaderboard</h4><span>{participants.length}</span></div>
+    {rankedParticipants.length ? <ol>{rankedParticipants.map((participant, index) => {
+      if (previousScore !== participant.score) currentRank = index + 1;
+      previousScore = participant.score;
+      const medal = currentRank === 1 ? "🥇" : currentRank === 2 ? "🥈" : currentRank === 3 ? "🥉" : null;
+      const rankLabel = currentRank === 1 ? "1st place, Gold" : currentRank === 2 ? "2nd place, Silver" : currentRank === 3 ? "3rd place, Bronze" : `Position ${currentRank}`;
+      return <li className={currentRank <= 3 ? `is-top-rank is-rank-${currentRank}` : undefined} key={participant.id}>
+      <span className={`sajra-daily-participant-rank${medal ? " has-medal" : ""}`} aria-label={rankLabel}>{medal ?? `#${currentRank}`}</span>
       <div className="sajra-daily-participant-info"><strong>{participant.displayName}</strong>{participant.uniqueId ? <span className="sajra-daily-member-id">Sajra ID: {participant.uniqueId}</span> : <span className="sajra-daily-guest-tag">Guest</span>}<small>Score: {participant.score} / {participant.questionCount}</small></div>
       {isStaff ? <button className="btn-ghost sajra-daily-participant-delete" type="button" disabled={busyId === participant.id} onClick={() => onDelete(participant)}>{busyId === participant.id ? "Deleting..." : "Delete"}</button> : null}
-    </li>)}</ol> : <p className="sajra-daily-participants-empty">No completed entries yet.</p>}
+    </li>;
+    })}</ol> : <p className="sajra-daily-participants-empty">No completed entries yet.</p>}
   </section>;
 }
 

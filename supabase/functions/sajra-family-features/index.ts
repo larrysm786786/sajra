@@ -219,12 +219,21 @@ Deno.serve(async (req) => {
     if (privileged) currentQuizId = activityRows.find((item) => item.kind === "quiz" && item.is_published)?.id;
     const visibleActivities = privileged ? activityRows : activityRows.filter((item) => item.kind !== "quiz" || item.id === currentQuizId);
     const ids = visibleActivities.map((item) => item.id);
+    const loadDailyParticipants = async () => {
+      const rows: Array<Record<string, unknown>> = [];
+      for (let offset = 0; ; offset += 1000) {
+        const { data, error } = await admin.from("sajra_daily_participants").select("id,activity_id,participant_hash,participant_type,display_name,unique_id,cycle_number,score,question_count,completed_at").in("activity_id", ids).order("completed_at", { ascending: false }).range(offset, offset + 999);
+        if (error) return { data: null, error };
+        rows.push(...(data ?? []));
+        if (!data || data.length < 1000) return { data: rows, error: null };
+      }
+    };
     const [{ data: responses, error: responseError }, { data: mine, error: mineError }, { data: questionResponses, error: questionResponseError }, { data: myQuestionResponses, error: myQuestionResponseError }, { data: dailyParticipants, error: dailyParticipantsError }] = ids.length ? await Promise.all([
       admin.from("sajra_daily_responses").select("activity_id,answer_index,is_correct").in("activity_id", ids),
       admin.from("sajra_daily_responses").select("activity_id,answer_index,is_correct").in("activity_id", ids).eq("participant_hash", participantHash),
       admin.from("sajra_daily_question_responses").select("activity_id,participant_hash,question_index,answer_index,is_correct,cycle_number").in("activity_id", ids),
       admin.from("sajra_daily_question_responses").select("activity_id,question_index,answer_index,is_correct,cycle_number").in("activity_id", ids).eq("participant_hash", participantHash),
-      admin.from("sajra_daily_participants").select("id,activity_id,participant_hash,participant_type,display_name,unique_id,cycle_number,score,question_count,completed_at").in("activity_id", ids).order("completed_at", { ascending: false }).limit(500)
+      loadDailyParticipants()
     ]) : [{ data: [], error: null }, { data: [], error: null }, { data: [], error: null }, { data: [], error: null }, { data: [], error: null }];
     if (responseError || mineError || questionResponseError || myQuestionResponseError || dailyParticipantsError) return fail("Could not load activity results.", 500);
     const output = visibleActivities.map((item) => {
