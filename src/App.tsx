@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Capacitor } from "@capacitor/core";
 import { App as CapacitorApp } from "@capacitor/app";
 import { PushNotifications } from "@capacitor/push-notifications";
@@ -678,7 +679,7 @@ function Modal({
   onClose: () => void;
   className?: string;
 }) {
-  return (
+  return createPortal((
     <div className="modal-backdrop" onClick={onClose}>
       <div className={`modal-card${className ? ` ${className}` : ""}`} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
@@ -691,7 +692,7 @@ function Modal({
         {children}
       </div>
     </div>
-  );
+  ), document.body);
 }
 
 function isSliderProfession(profession?: string | null) {
@@ -4453,7 +4454,6 @@ export default function App() {
           {canAddLiveStreaming && liveSetupOpen ? (
             <Modal title={t(language, "liveAdminSectionTitle")} onClose={() => setLiveSetupOpen(false)}>
             <div className="notice">
-              <strong>{t(language, "liveAdminSectionTitle")}</strong>
               <div className="form-grid" style={{ marginTop: 12 }}>
                 <label className="span-12">
                   <span className="sr-only">{t(language, "liveTitleLabel")}</span>
