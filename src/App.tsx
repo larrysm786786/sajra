@@ -154,6 +154,25 @@ const STARTED_WITH_EXPIRED_LINK = typeof window !== "undefined" && window.locati
 
 // Guards the visitor-count bump so a single browser tab only counts as one visit per session.
 const VISIT_SESSION_KEY = "sajra-visit-counted";
+const REMEMBERED_LOGIN_KEY = "sajra-remembered-login";
+
+function readRememberedLogin(): { identifier: string; password: string } | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(REMEMBERED_LOGIN_KEY) ?? "null") as Partial<{ identifier: string; password: string }> | null;
+    return saved && typeof saved.identifier === "string" && typeof saved.password === "string"
+      ? { identifier: saved.identifier, password: saved.password }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function persistRememberedLogin(identifier: string, password: string, remember: boolean): void {
+  try {
+    if (remember) localStorage.setItem(REMEMBERED_LOGIN_KEY, JSON.stringify({ identifier, password }));
+    else localStorage.removeItem(REMEMBERED_LOGIN_KEY);
+  } catch { /* Login remains usable when browser storage is unavailable. */ }
+}
 const MY_MEMBER_ID_KEY = "sajra-my-member-id";
 
 // When this device last downloaded a backup, local only, since "did I back up" is per-device.
@@ -961,8 +980,9 @@ export default function App() {
   const [spouseSearchQuery, setSpouseSearchQuery] = useState("");
   const [fatherSearchQuery, setFatherSearchQuery] = useState("");
   const [motherSearchQuery, setMotherSearchQuery] = useState("");
-  const [loginEmail, setLoginEmail] = useState("");
-  const [loginPassword, setLoginPassword] = useState("");
+  const [loginEmail, setLoginEmail] = useState(() => readRememberedLogin()?.identifier ?? "");
+  const [loginPassword, setLoginPassword] = useState(() => readRememberedLogin()?.password ?? "");
+  const [rememberMe, setRememberMe] = useState(() => Boolean(readRememberedLogin()));
   const [memberSetupRequired, setMemberSetupRequired] = useState(() => Boolean(readMemberProfileSession()?.setupRequired));
   const [memberSetupPassword, setMemberSetupPassword] = useState("");
   const [memberSetupConfirmPassword, setMemberSetupConfirmPassword] = useState("");
@@ -979,7 +999,7 @@ export default function App() {
   const [mfaSetupError, setMfaSetupError] = useState("");
   const [mfaSetupBusy, setMfaSetupBusy] = useState(false);
   const [forgotPasswordOpen, setForgotPasswordOpen] = useState(STARTED_WITH_EXPIRED_LINK);
-  const [forgotEmail, setForgotEmail] = useState("");
+  const [forgotIdentifier, setForgotIdentifier] = useState("");
   const [forgotBusy, setForgotBusy] = useState(false);
   const [forgotMessage, setForgotMessage] = useState("");
   const [forgotError, setForgotError] = useState(() =>
@@ -1818,6 +1838,7 @@ export default function App() {
       const identifier = loginEmail.trim();
       if (!identifier.includes("@")) {
         const result = await memberProfileLogin(identifier, loginPassword);
+        persistRememberedLogin(identifier, loginPassword, rememberMe);
         const session: MemberProfileSession = {
           token: result.sessionToken,
           expiresAt: Date.now() + 29 * 60 * 1000,
@@ -1839,6 +1860,7 @@ export default function App() {
       }
       setMemberSetupRequired(false);
       await signInWithPassword(identifier, loginPassword);
+      persistRememberedLogin(identifier, loginPassword, rememberMe);
       if (await mfaStepUpRequired()) {
         const factors = await listMfaFactors();
         const factor = factors.find((f) => f.status === "verified");
@@ -1872,6 +1894,7 @@ export default function App() {
     try {
       if (memberSetupPassword !== memberSetupConfirmPassword) throw new Error("Passwords do not match.");
       await setMemberProfilePassword(memberProfileSession.token, memberSetupPassword);
+      persistRememberedLogin(loginEmail.trim(), memberSetupPassword, rememberMe);
       const session = { ...memberProfileSession, setupRequired: false };
       try { sessionStorage.setItem(MEMBER_PROFILE_SESSION_KEY, JSON.stringify(session)); } catch { /* The active session can still continue. */ }
       setMemberProfileSession(session);
@@ -1930,8 +1953,18 @@ export default function App() {
     setForgotError("");
     setForgotMessage("");
     try {
-      await sendPasswordResetEmail(forgotEmail.trim());
-      setForgotMessage(t(language, "forgotPasswordSent"));
+      const identifier = forgotIdentifier.trim();
+      if (!identifier.includes("@")) {
+        const uniqueId = identifier.toUpperCase();
+        const matchedMember = state.members.find((member) => member.uniqueId?.trim().toUpperCase() === uniqueId);
+        if (!matchedMember) throw new Error(t(language, "memberResetIdNotFound"));
+        const sent = await sendAdminAlertNotification("password_reset", `Sajra ID ${matchedMember.uniqueId} requested help resetting their password.`, matchedMember.name);
+        if (!sent) throw new Error(t(language, "memberResetRequestFailed"));
+        setForgotMessage(t(language, "memberResetRequestSent"));
+      } else {
+        await sendPasswordResetEmail(identifier);
+        setForgotMessage(t(language, "forgotPasswordSent"));
+      }
     } catch (error) {
       setForgotError(error instanceof Error ? error.message : t(language, "forgotPasswordFailed"));
     } finally {
@@ -3582,13 +3615,10 @@ export default function App() {
             ) : forgotPasswordOpen ? (
               <Card title={t(language, "forgotPasswordTitle")}>
                 <form className="form-stack" onSubmit={handleForgotPasswordSubmit}>
-                  <label>
-                    {t(language, "emailLabel")}
-                    <input type="email" className="field" value={forgotEmail} onChange={(e) => setForgotEmail(e.target.value)} autoComplete="username" />
-                  </label>
+                  <input type="text" className="field" value={forgotIdentifier} onChange={(e) => setForgotIdentifier(e.target.value)} autoComplete="username" placeholder={t(language, "forgotIdentifierPlaceholder")} maxLength={254} aria-label={t(language, "forgotIdentifierPlaceholder")} required />
                   {forgotError ? <div className="notice danger">{forgotError}</div> : null}
                   {forgotMessage ? <div className="notice">{forgotMessage}</div> : null}
-                  <button className="btn" type="submit" disabled={forgotBusy}>{forgotBusy ? t(language, "sendingResetLink") : t(language, "sendResetLinkButton")}</button>
+                  <button className="btn" type="submit" disabled={forgotBusy || !forgotIdentifier.trim()}>{forgotBusy ? t(language, "sendingResetLink") : forgotIdentifier.includes("@") ? t(language, "sendResetLinkButton") : t(language, "sendMemberResetRequest")}</button>
                   <button
                     className="btn-ghost"
                     type="button"
@@ -3616,10 +3646,22 @@ export default function App() {
                     <PasswordField value={loginPassword} onChange={setLoginPassword} autoComplete="current-password" language={language} placeholder={t(language, "loginPasswordPlaceholder")} ariaLabel={t(language, "loginPasswordPlaceholder")} />
                   </label>
                   <div className="login-credential-actions">
+                    <label className="remember-me-row">
+                      <input
+                        type="checkbox"
+                        checked={rememberMe}
+                        onChange={(event) => {
+                          const checked = event.target.checked;
+                          setRememberMe(checked);
+                          if (!checked) persistRememberedLogin("", "", false);
+                        }}
+                      />
+                      <span>{t(language, "rememberMeLabel")}</span>
+                    </label>
                     <button
                       className="link-btn"
                       type="button"
-                      onClick={() => { setForgotPasswordOpen(true); setForgotEmail(loginEmail.includes("@") ? loginEmail : ""); setForgotError(""); setForgotMessage(""); }}
+                      onClick={() => { setForgotPasswordOpen(true); setForgotIdentifier(loginEmail); setForgotError(""); setForgotMessage(""); }}
                     >
                       {t(language, "forgotPasswordLink")}
                     </button>
@@ -5291,6 +5333,18 @@ export default function App() {
               <NavLink active={route.page === "guide"} onClick={() => { navigate({ page: "guide" }); setMobileNavOpen(false); }}>{NAV_LABELS[language].guide}</NavLink>
               <NavLink active={route.page === "about"} onClick={() => { navigate({ page: "about" }); setMobileNavOpen(false); }}>{NAV_LABELS[language].about}</NavLink>
               <NavLink active={route.page === "settings"} badge={appUpdateAvailable ? 1 : 0} language={language} onClick={() => { navigate({ page: "settings" }); setMobileNavOpen(false); }}>{t(language, "navSettingsLabel")}</NavLink>
+              <button
+                type="button"
+                className="navlink native-menu-auth"
+                onClick={() => {
+                  setMobileNavOpen(false);
+                  if (isLoggedIn) logout();
+                  else if (isMemberLoggedIn) logoutMemberProfile();
+                  else navigate({ page: "admin" });
+                }}
+              >
+                {isHeaderLoggedIn ? t(language, "logoutButton") : t(language, "navLoginLabel")}
+              </button>
             </div>
           ) : <>
           {isLoggedIn || isMemberLoggedIn ? (

@@ -417,7 +417,7 @@ export async function uploadLiveVideo(file: File): Promise<string> {
 
 const PENDING_MEDIA_DELETIONS_KEY = "sajra-pending-media-deletions-v1";
 const PENDING_ADMIN_ALERTS_KEY = "sajra-pending-admin-alerts-v1";
-type PendingAdminAlert = { id: string; kind: "suggestion" | "guestbook" | "dua" | "donation" | "profile_update" | "member_gallery" | "committee_join"; message: string; authorName: string | null };
+type PendingAdminAlert = { id: string; kind: "suggestion" | "guestbook" | "dua" | "donation" | "profile_update" | "member_gallery" | "committee_join" | "password_reset"; message: string; authorName: string | null };
 
 function readLocalQueue<T>(key: string): T[] {
   try {
@@ -487,9 +487,9 @@ export async function retryPendingMediaDeletions(): Promise<void> {
  * section. Failed pushes are retained locally and retried while the app is open or when it
  * reconnects; the underlying visitor submission still succeeds independently.
  */
-export async function sendAdminAlertNotification(kind: "suggestion" | "guestbook" | "dua" | "donation" | "profile_update" | "member_gallery" | "committee_join", message: string, authorName: string | null): Promise<void> {
+export async function sendAdminAlertNotification(kind: "suggestion" | "guestbook" | "dua" | "donation" | "profile_update" | "member_gallery" | "committee_join" | "password_reset", message: string, authorName: string | null): Promise<boolean> {
   const supabase = getSupabaseClient();
-  if (!supabase) return;
+  if (!supabase) return false;
   const pending: PendingAdminAlert = { id: crypto.randomUUID(), kind, message, authorName };
   const queue = readLocalQueue<PendingAdminAlert>(PENDING_ADMIN_ALERTS_KEY);
   writeLocalQueue(PENDING_ADMIN_ALERTS_KEY, [...queue, pending].slice(-100));
@@ -498,8 +498,10 @@ export async function sendAdminAlertNotification(kind: "suggestion" | "guestbook
     if (error) throw new Error(error.message);
     if (data?.error) throw new Error(String(data.error));
     removeQueuedValue<PendingAdminAlert>(PENDING_ADMIN_ALERTS_KEY, (item) => item.id === pending.id);
+    return true;
   } catch (error) {
     console.warn("Sajra saved the visitor submission, but its admin push is queued for retry.", error);
+    return false;
   }
 }
 

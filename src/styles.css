@@ -345,6 +345,28 @@ button {
 
 .login-credential-actions > .link-btn { justify-self: auto; text-align: left; }
 
+.login-credential-actions > .remember-me-row {
+  display: inline-flex;
+  width: fit-content;
+  flex: 0 1 auto;
+  align-items: center;
+  direction: ltr;
+  gap: 9px;
+  color: var(--text);
+  font-size: 0.9rem;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.login-credential-actions > .remember-me-row input {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
 @media (max-width: 420px) {
   .login-credential-actions { gap: 8px; }
   .login-credential-actions > .link-btn { font-size: 0.76rem; }
@@ -2769,6 +2791,12 @@ html[lang="ur"] .select {
     border-color: var(--border);
     color: var(--ink);
     background: var(--accent-soft);
+  }
+  .native-menu-options .native-menu-auth {
+    margin-top: 3px;
+    border-top-color: var(--border);
+    color: var(--ink);
+    font-weight: 700;
   }
 
   .native-home-menu { margin-top: 12px; padding: 14px; }
