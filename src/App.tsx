@@ -1958,8 +1958,14 @@ export default function App() {
         const uniqueId = identifier.toUpperCase();
         const matchedMember = state.members.find((member) => member.uniqueId?.trim().toUpperCase() === uniqueId);
         if (!matchedMember) throw new Error(t(language, "memberResetIdNotFound"));
-        const sent = await sendAdminAlertNotification("password_reset", `Sajra ID ${matchedMember.uniqueId} requested help resetting their password.`, matchedMember.name);
-        if (!sent) throw new Error(t(language, "memberResetRequestFailed"));
+        const requestMessage = `Password reset requested for Sajra ID ${matchedMember.uniqueId}.`;
+        const request = await submitPublicSajraAction("suggestion", {
+          memberId: matchedMember.id,
+          message: requestMessage,
+          submitterName: "Member password reset request"
+        }) as unknown as Suggestion;
+        setState((current) => ({ ...current, suggestions: [request, ...current.suggestions.filter((item) => item.id !== request.id)].slice(0, 200) }));
+        void sendAdminAlertNotification("password_reset", requestMessage, matchedMember.name);
         setForgotMessage(t(language, "memberResetRequestSent"));
       } else {
         await sendPasswordResetEmail(identifier);
