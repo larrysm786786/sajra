@@ -57,8 +57,19 @@ Deno.serve(async (request) => {
   const authClient = createClient(url, anonKey, { global: { headers: { Authorization: request.headers.get("Authorization") ?? "" } } });
   const { data, error } = await authClient.auth.getUser();
   if (error || !data.user) return respond({ error: "Sign in to Sajra admin first." }, 401);
-  const role = data.user.app_metadata?.role;
-  if (role === "editor" || role === "contributor") return respond({ error: "Only admins can view live visitor locations." }, 403);
+  const role = String(data.user.app_metadata?.role ?? "").toLowerCase();
+  if (role === "editor" || role === "contributor") {
+    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!serviceRoleKey || !data.user.email) return respond({ error: "Could not verify analytics permission." }, 503);
+    const admin = createClient(url, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
+    const { data: archive, error: archiveError } = await admin.from("sajra_state").select("state").eq("id", "main").maybeSingle();
+    if (archiveError || !archive?.state) return respond({ error: "Could not verify analytics permission." }, 500);
+    const email = data.user.email.trim().toLowerCase();
+    const canManageAnalytics = archive.state.users?.some((entry: { email?: string; permissions?: { manageAnalytics?: boolean } }) =>
+      entry.email?.trim().toLowerCase() === email && entry.permissions?.manageAnalytics === true
+    );
+    if (!canManageAnalytics) return respond({ error: "Your account does not have permission to view live visitor locations." }, 403);
+  }
 
   try {
     const account = JSON.parse(serviceAccountJson) as ServiceAccount;
