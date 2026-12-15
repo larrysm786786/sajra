@@ -14,7 +14,7 @@ import LiveVisitorMap from "./LiveVisitorMap";
 import { IconActionButton } from "./IconActionButton";
 import type { FormEvent, ReactNode, TouchEvent as ReactTouchEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
-import type { Announcement, AppState, BookPublication, DonationCauseKey, DuaRequest, GalleryImage, Gender, Language, Member, MemberUpdateRequest, Role, Suggestion, User, ViewKey } from "./types";
+import type { ActivityLogEntry, Announcement, AppState, BookPublication, DonationCauseKey, DuaRequest, GalleryImage, Gender, Language, Member, MemberUpdateRequest, Role, Suggestion, User, ViewKey } from "./types";
 import {
   buildMembersFromImportRows,
   buildTree,
@@ -4350,7 +4350,7 @@ export default function App() {
         const typeLabelKeys = { member: "logTypeMember", user: "logTypeUser", gallery: "logTypeGallery" } as const;
         const actionLabelKeys = { added: "logActionAdded", updated: "logActionUpdated", deleted: "logActionDeleted", loggedIn: "logActionLoggedIn" } as const;
         const LOGS_PAGE_SIZE = 15;
-        const memberLoginLogs = memberLoginHistory.map((entry) => ({
+        const memberLoginLogs: ActivityLogEntry[] = memberLoginHistory.map((entry) => ({
           id: -Number(entry.id),
           type: "member" as const,
           action: "loggedIn" as const,
