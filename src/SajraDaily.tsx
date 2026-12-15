@@ -276,16 +276,17 @@ function DailyQuizRunner({ activity, language, isClosed = false, member, onCompl
     ? score === 5 ? "Divine" : score === 4 ? "Excellent" : score === 3 ? "Superb" : score === 2 ? "Good" : score === 1 ? "Poor" : "Try Again"
     : null;
   const rankedParticipants = [...(activity.participants ?? [])].sort((left, right) => right.score - left.score || left.displayName.localeCompare(right.displayName));
-  const participantRank = activity.myParticipant ? rankedParticipants.findIndex((participant) => participant.id === activity.myParticipant?.id) + 1 : 0;
+  const participantRank = activity.myParticipant ? 1 + rankedParticipants.filter((participant) => participant.score > activity.myParticipant!.score).length : 0;
   const completionDetail = celebrateCompleted
     ? participantRank > 0 ? `Position: ${participantRank}` : member ? "Your position is loading..." : participantName.trim() ? "Submit your name to see your position." : "Enter your name to see your position."
     : achievement ?? (ur ? "\u0622\u067e \u0646\u06d2 \u0622\u062c \u06a9\u0627 \u0633\u062c\u0631\u0627 \u0686\u06cc\u0644\u0646\u062c \u0645\u06a9\u0645\u0644 \u06a9\u0631 \u0644\u06cc\u0627\u06d4" : "You completed today's Sajra challenge.");
+  if (index >= questions.length && !showCelebration && !celebrateCompleted) return null;
   if (index >= questions.length) return <div className={`sajra-daily-quiz-complete${showCelebration ? "" : " is-returned"}`} dir={ur ? "rtl" : "ltr"}>
     {showCelebration ? <>
       <span className="sajra-daily-celebration" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /><i /></span>
       <span className="sajra-daily-celebration-medal" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path d="M15 7h18v10a9 9 0 0 1-18 0V7Z" stroke="currentColor" strokeWidth="2.5"/><path d="M15 11H8v4a9 9 0 0 0 8 9M33 11h7v4a9 9 0 0 1-8 9M24 26v8m-7 7h14l-2-7h-10l-2 7Z" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/><path d="m24 10 1.5 3 3.5.5-2.5 2.5.6 3.5-3.1-1.7-3.1 1.7.6-3.5-2.5-2.5 3.5-.5L24 10Z" fill="currentColor"/></svg></span>
-      <div className="sajra-daily-congratulations"><strong>{celebrateCompleted ? activity.myParticipant?.displayName || participantName || (ur ? "\u0622\u067e \u06a9\u0627 \u0646\u062a\u06cc\u062c\u06c1" : "Your result") : ur ? "\u0645\u0628\u0627\u0631\u06a9 \u06c1\u0648!" : "Congratulations!"}</strong><p>{completionDetail}</p></div>
-    </> : <div className="sajra-daily-returned-status"><strong>{ur ? "\u0622\u062c \u06a9\u0627 \u0686\u06cc\u0644\u0646\u062c \u0645\u06a9\u0645\u0644" : "Aaj ka challenge complete"}</strong><p>{ur ? "\u0622\u067e \u0622\u062c \u06a9\u0627 \u0633\u062c\u0631\u0627 \u0686\u06cc\u0644\u0646\u062c \u067e\u06c1\u0644\u06d2 \u0645\u06a9\u0645\u0644 \u06a9\u0631 \u0686\u06a9\u06d2 \u06c1\u06cc\u06ba\u06d4" : "You've already completed today's Sajra challenge."}</p></div>}
+      <div className="sajra-daily-congratulations"><strong>{celebrateCompleted ? activity.myParticipant?.displayName || participantName || (ur ? "\u0622\u067e \u06a9\u0627 \u0646\u062a\u06cc\u062c\u06c1" : "Your result") : achievement ?? (ur ? "\u0645\u0628\u0627\u0631\u06a9 \u06c1\u0648!" : "Congratulations!")}</strong>{celebrateCompleted ? <p>{completionDetail}</p> : null}</div>
+    </> : null}
     <span className="sajra-daily-score-badge">{ur ? `\u0627\u0633\u06a9\u0648\u0631: ${score} / ${questions.length}` : `Your score: ${score} / ${questions.length}`}</span>
     {participantSaved ? null : member ? <div className="sajra-daily-participant-entry"><p>{participantBusy ? "Adding your Sajra profile to the public list..." : "Your Sajra profile will appear in the public participants list."}</p>{participantError ? <p className="notice danger" role="alert">{participantError}</p> : null}{participantError ? <button className="btn" type="button" disabled={participantBusy} onClick={() => void saveParticipant("")}>{participantBusy ? "Submitting..." : "Try again"}</button> : null}</div> : <form className="sajra-daily-participant-entry" onSubmit={(event) => { event.preventDefault(); void saveParticipant(); }}>
       <label className="sr-only" htmlFor={`sajra-daily-name-${activity.id}`}>Your name</label>
@@ -313,13 +314,10 @@ function DailyQuizRunner({ activity, language, isClosed = false, member, onCompl
 
 function DailyParticipantList({ participants, isStaff, busyId, onDelete }: { participants: DailyParticipant[]; isStaff: boolean; busyId: string; onDelete: (participant: DailyParticipant) => void }) {
   const rankedParticipants = [...participants].sort((left, right) => right.score - left.score || left.displayName.localeCompare(right.displayName));
-  let previousScore: number | null = null;
-  let currentRank = 0;
   return <section className="sajra-daily-participants" aria-labelledby="sajra-daily-participants-title">
     <div className="sajra-daily-participants-head"><h4 id="sajra-daily-participants-title">Leaderboard</h4><span>{participants.length}</span></div>
-    {rankedParticipants.length ? <ol>{rankedParticipants.map((participant, index) => {
-      if (previousScore !== participant.score) currentRank = index + 1;
-      previousScore = participant.score;
+    {rankedParticipants.length ? <ol>{rankedParticipants.map((participant) => {
+      const currentRank = 1 + rankedParticipants.filter((entry) => entry.score > participant.score).length;
       const medal = currentRank === 1 ? "🥇" : currentRank === 2 ? "🥈" : currentRank === 3 ? "🥉" : null;
       const rankLabel = currentRank === 1 ? "1st place, Gold" : currentRank === 2 ? "2nd place, Silver" : currentRank === 3 ? "3rd place, Bronze" : `Position ${currentRank}`;
       return <li className={currentRank <= 3 ? `is-top-rank is-rank-${currentRank}` : undefined} key={participant.id}>

@@ -96,7 +96,7 @@ export interface GalleryImage {
 }
 
 export type ActivityType = "member" | "user" | "gallery";
-export type ActivityAction = "added" | "updated" | "deleted";
+export type ActivityAction = "added" | "updated" | "deleted" | "loggedIn";
 
 export interface ActivityLogEntry {
   id: number;

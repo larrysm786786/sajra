@@ -169,6 +169,19 @@ async function invokeMemberProfile(body: Record<string, unknown>): Promise<Recor
   return invokeProfileUpdates(body);
 }
 
+export interface MemberLoginHistoryEntry {
+  id: string;
+  memberId: number;
+  uniqueId: string;
+  memberName: string;
+  loggedInAt: string;
+}
+
+export async function listMemberLoginHistory(): Promise<MemberLoginHistoryEntry[]> {
+  const result = await invokeProfileUpdates({ action: "list_member_login_history" });
+  return Array.isArray(result.entries) ? result.entries as MemberLoginHistoryEntry[] : [];
+}
+
 export async function memberProfileLogin(uniqueId: string, credential: string): Promise<{ sessionToken: string; setupRequired: boolean; member: Record<string, unknown> }> {
   const result = await invokeMemberProfile({ action: "member_login", uniqueId, credential });
   if (typeof result.sessionToken !== "string" || !result.member || typeof result.member !== "object") throw new Error("Member login returned an invalid response.");

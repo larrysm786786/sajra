@@ -135,7 +135,21 @@ Deno.serve(async (req) => {
       session_expires_at: new Date(Date.now() + 30 * 60 * 1000).toISOString(), updated_at: new Date().toISOString()
     }).eq("member_id", member.id);
     if (sessionError) return fail("Could not start your member session.", 500);
+    // Login history is best-effort so an audit-table outage never blocks a valid member login.
+    await admin.from("member_login_history").insert({ member_id: member.id, unique_id: member.uniqueId, member_name: member.name, logged_in_at: new Date().toISOString() });
     return respond({ sessionToken, setupRequired: isSetupCode, member: { id: member.id, uniqueId: member.uniqueId, name: member.name, nameUr: member.nameUr ?? "", fatherId: member.fatherId ?? null, photo: member.photo ?? "", bio: member.bio ?? "", contact: member.contact ?? "", email: member.email ?? "", profession: member.profession ?? "", publications: Array.isArray(member.publications) ? member.publications : [] } });
+  }
+
+  if (action === "list_member_login_history") {
+    const authorization = req.headers.get("Authorization") ?? "";
+    const caller = createClient(url, anonKey, { global: { headers: { Authorization: authorization } }, auth: { autoRefreshToken: false, persistSession: false } });
+    const { data: { user }, error } = await caller.auth.getUser();
+    if (error || !user) return fail("Sign in to view member login history.", 401);
+    const role = String(user.app_metadata?.role ?? "").toLowerCase();
+    if (role === "editor" || role === "contributor") return fail("Only an admin can view member login history.", 403);
+    const { data, error: historyError } = await admin.from("member_login_history").select("id,member_id,unique_id,member_name,logged_in_at").order("logged_in_at", { ascending: false }).limit(1000);
+    if (historyError) return fail("Could not load member login history.", 500);
+    return respond({ entries: (data ?? []).map((entry) => ({ id: String(entry.id), memberId: Number(entry.member_id), uniqueId: entry.unique_id, memberName: entry.member_name, loggedInAt: entry.logged_in_at })) });
   }
 
   if (action === "member_set_password") {

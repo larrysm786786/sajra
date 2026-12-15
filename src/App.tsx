@@ -60,6 +60,7 @@ import {
   isSupabaseConfigured,
   issueMemberProfileAccess,
   issueMemberProfileAccessBatch,
+  listMemberLoginHistory,
   listMfaFactors,
   loadSupabaseState,
   loadSupabaseStateUpdatedAt,
@@ -96,7 +97,7 @@ import {
   validateProfileUpdateLink,
   verifyMfaChallenge
 } from "./supabase";
-import type { MfaFactor, VisitStats } from "./supabase";
+import type { MemberLoginHistoryEntry, MfaFactor, VisitStats } from "./supabase";
 import FamilyTreeD3 from "./FamilyTreeD3";
 import { mergeStates } from "./merge";
 import {
@@ -1009,6 +1010,9 @@ export default function App() {
   const [adminSection, setAdminSection] = useState<AdminSection>("overview");
   const [pendingMemberPhotoCount, setPendingMemberPhotoCount] = useState(0);
   const [logsPage, setLogsPage] = useState(0);
+  const [memberLoginHistory, setMemberLoginHistory] = useState<MemberLoginHistoryEntry[]>([]);
+  const [memberLoginHistoryLoading, setMemberLoginHistoryLoading] = useState(false);
+  const [memberLoginHistoryError, setMemberLoginHistoryError] = useState("");
   const [visitStats, setVisitStats] = useState<VisitStats | null>(null);
   const [visitStatsLoading, setVisitStatsLoading] = useState(false);
   const [visitStatsError, setVisitStatsError] = useState("");
@@ -1335,6 +1339,18 @@ export default function App() {
   useEffect(() => {
     if (adminSection !== "logs") setLogsPage(0);
   }, [adminSection]);
+
+  useEffect(() => {
+    if (adminSection !== "logs" || !isAdmin || !supabaseConfigured) return;
+    let cancelled = false;
+    setMemberLoginHistoryLoading(true);
+    setMemberLoginHistoryError("");
+    listMemberLoginHistory()
+      .then((entries) => { if (!cancelled) setMemberLoginHistory(entries); })
+      .catch((error) => { if (!cancelled) setMemberLoginHistoryError(error instanceof Error ? error.message : String(error)); })
+      .finally(() => { if (!cancelled) setMemberLoginHistoryLoading(false); });
+    return () => { cancelled = true; };
+  }, [adminSection, isAdmin, supabaseConfigured]);
 
   useEffect(() => {
     if (adminSection === "donations") {
@@ -1889,10 +1905,17 @@ export default function App() {
   async function handleMemberSetupPassword(event: FormEvent) {
     event.preventDefault();
     if (!memberProfileSession?.token) return;
+    if (memberSetupPassword.length < 10) {
+      setLoginError(t(language, "memberSetupPasswordTooShort"));
+      return;
+    }
+    if (memberSetupPassword !== memberSetupConfirmPassword) {
+      setLoginError(t(language, "passwordsDontMatch"));
+      return;
+    }
     setLoginBusy(true);
     setLoginError("");
     try {
-      if (memberSetupPassword !== memberSetupConfirmPassword) throw new Error("Passwords do not match.");
       await setMemberProfilePassword(memberProfileSession.token, memberSetupPassword);
       persistRememberedLogin(loginEmail.trim(), memberSetupPassword, rememberMe);
       const session = { ...memberProfileSession, setupRequired: false };
@@ -3641,7 +3664,7 @@ export default function App() {
                   <label>{t(language, "memberNewPasswordLabel")}<PasswordField value={memberSetupPassword} onChange={setMemberSetupPassword} autoComplete="new-password" language={language} /></label>
                   <label>{t(language, "memberConfirmPasswordLabel")}<PasswordField value={memberSetupConfirmPassword} onChange={setMemberSetupConfirmPassword} autoComplete="new-password" language={language} /></label>
                   {loginError ? <div className="notice danger">{loginError}</div> : null}
-                  <button className="btn" type="submit" disabled={loginBusy || memberSetupPassword.length < 10 || !memberSetupConfirmPassword}>{loginBusy ? t(language, "signingIn") : t(language, "loginButton")}</button>
+                  <button className="btn" type="submit" disabled={loginBusy || !memberSetupPassword || !memberSetupConfirmPassword}>{loginBusy ? t(language, "signingIn") : t(language, "loginButton")}</button>
                 </form> : <form className="form-stack" onSubmit={handleLoginSubmit}>
                   <label>
                     <strong>Email</strong>
@@ -4325,13 +4348,24 @@ export default function App() {
         );
       } else if (activeSection.key === "logs") {
         const typeLabelKeys = { member: "logTypeMember", user: "logTypeUser", gallery: "logTypeGallery" } as const;
-        const actionLabelKeys = { added: "logActionAdded", updated: "logActionUpdated", deleted: "logActionDeleted" } as const;
+        const actionLabelKeys = { added: "logActionAdded", updated: "logActionUpdated", deleted: "logActionDeleted", loggedIn: "logActionLoggedIn" } as const;
         const LOGS_PAGE_SIZE = 15;
-        const logsTotalPages = Math.max(1, Math.ceil(state.activityLog.length / LOGS_PAGE_SIZE));
+        const memberLoginLogs = memberLoginHistory.map((entry) => ({
+          id: -Number(entry.id),
+          type: "member" as const,
+          action: "loggedIn" as const,
+          label: entry.memberName,
+          actorEmail: entry.uniqueId,
+          createdAt: entry.loggedInAt
+        }));
+        const combinedLogs = [...state.activityLog, ...memberLoginLogs].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+        const logsTotalPages = Math.max(1, Math.ceil(combinedLogs.length / LOGS_PAGE_SIZE));
         const logsCurrentPage = Math.min(logsPage, logsTotalPages - 1);
-        const pagedLogs = state.activityLog.slice(logsCurrentPage * LOGS_PAGE_SIZE, (logsCurrentPage + 1) * LOGS_PAGE_SIZE);
-        sectionBody = state.activityLog.length ? (
+        const pagedLogs = combinedLogs.slice(logsCurrentPage * LOGS_PAGE_SIZE, (logsCurrentPage + 1) * LOGS_PAGE_SIZE);
+        sectionBody = combinedLogs.length || memberLoginHistoryLoading || memberLoginHistoryError ? (
           <>
+          {memberLoginHistoryLoading ? <div className="empty">{t(language, "loadingLabel")}</div> : null}
+          {memberLoginHistoryError ? <div className="notice danger">{memberLoginHistoryError}</div> : null}
           <div className="list">
             {pagedLogs.map((entry) => (
               <div key={entry.id} className="card" style={{ padding: 14 }}>
