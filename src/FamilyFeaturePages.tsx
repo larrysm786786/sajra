@@ -7,13 +7,13 @@ import type { Member } from "./types";
 import { memberProfileLogin } from "./supabase";
 import { FeatureModal } from "./Modal";
 import {
-  chooseQuizWinner, createCommittee, createCompetition, deleteCommittee, deleteCompetition, deleteQuizWinnerRecord, enterQuiz, getQuizGuestToken, joinCommittee, listQuizWinnerRecords,
+  addMemberGalleryComment, chooseQuizWinner, createCommittee, createCompetition, deleteCommittee, deleteCompetition, deleteQuizWinnerRecord, enterQuiz, getQuizGuestToken, joinCommittee, listMemberGalleryComments, listQuizWinnerRecords,
   listCommittees, listCompetitions, listMemberPhotos, listPublicMemberGallery, listPendingMemberPhotos, listQuizEntries,
   lockCommittee, markCommitteeContribution, markCommitteePayout, setCommitteePayoutUpi, submitCommitteePayment, reviewCommitteeMember,
   reviewMemberPhoto, setCommitteeStatus, setCompetitionStatus, startQuiz,
-  submitMemberPhoto, submitQuiz, uploadFamilyFeatureMedia, requestQuizGuestOtp, verifyQuizGuestOtp, setQuizPrizeHandover, deleteMemberPhoto
+  submitMemberPhoto, submitQuiz, toggleMemberGalleryLike, uploadFamilyFeatureMedia, requestQuizGuestOtp, verifyQuizGuestOtp, setQuizPrizeHandover, deleteMemberPhoto
 } from "./familyFeatures";
-import type { Competition, MemberPhotoSubmission, PublicMemberGalleryPhoto, PublicQuizQuestion, QuizAnswerReview, QuizWinnerRecord, SavingsCommittee } from "./familyFeatures";
+import type { Competition, MemberGalleryComment, MemberPhotoSubmission, PublicMemberGalleryPhoto, PublicQuizQuestion, QuizAnswerReview, QuizWinnerRecord, SavingsCommittee } from "./familyFeatures";
 
 type Props = { page: "quiz" | "committees"; members: Member[]; isStaff: boolean; canManage: boolean; memberId?: number; memberToken?: string; language: "en" | "ur" };
 function pendingLabel(language: "en" | "ur", id: string) {
@@ -45,7 +45,7 @@ const copy = {
     quizIntro:"Take part in a short quiz about Sajra and family history. Sajra members and guests can both join.", winnerList:"Inami Muqabla winners", viewResults:"View participants", hideResults:"Hide results", resultsTitle:"Participants and scores", participantCount:"participants", deleteWinnerRecord:"Delete winner record", deleteWinnerConfirm:"Permanently delete this winner record and its participant scores? The quiz and this history are separate.", downloadMyResult:"Download your result", downloadAnswerKey:"Download answer key", yourAnswer:"Your answer", correctAnswer:"Correct answer", outcome:"Result", correct:"Correct", incorrect:"Incorrect", resultScore:"Your score",
     committeeIntro:"Track monthly contributions and the agreed payout order. Payments are arranged separately by participants.",
     gallery:"Gallery", galleryIntro:"Browse approved family photos.", closeGallery:"Close gallery", zoomIn:"Zoom in", zoomOut:"Zoom out", zoomReset:"Reset zoom", previousPhoto:"Previous photo", nextPhoto:"Next photo", noMemberPhoto:"No approved photos yet.",
-    uploadPhoto:"Choose a family photo", addPhoto:"Add a family photo", selectedPhoto:"Selected photo", caption:"Photo caption (optional)", submit:"Send photo for review", pending:"Photo sent to the admin/editor for review.", emptyGallery:"No approved photos in this member’s gallery yet.",
+    uploadPhoto:"Choose a family photo or video", addPhoto:"Add a family photo", selectedPhoto:"Selected photo", caption:"Photo caption (optional)", submit:"Send photo for review", pending:"Photo or video sent to the admin/editor for review.", emptyGallery:"No approved photos in this member’s gallery yet.",
     competition:"Add Inami muqabla", quizDescription:"About this quiz", prize:"Prize", start:"Quiz opens", end:"Quiz closes", duration:"Time allowed (minutes)",
     questions:"Quiz questions (one per line: question | option 1 | option 2 | correct option number)",
     questionsHelp:"Add at least 3 questions. Use 1 for the first correct option, 2 for the second, and so on.", minimumQuestions:"Please add at least 3 complete questions before publishing.", create:"Publish quiz", enter:"Join quiz", play:"Start quiz", send:"Submit answers", winner:"Select winner", deleteQuiz:"Delete quiz", deleteQuizConfirm:"Delete this quiz and its entries? Its separately saved winner record and scores will remain.",
@@ -58,7 +58,7 @@ const copy = {
     quizIntro:"سجرا اور خاندانی تاریخ کے بارے میں کوئز میں حصہ لیں۔ خاندان کے افراد اور دوسرے مہمان بھی شامل ہو سکتے ہیں۔", winnerList:"انعامی مقابلے کے فاتحین", viewResults:"شرکاء دیکھیں", hideResults:"نتائج چھپائیں", resultsTitle:"شرکاء اور اسکور", participantCount:"شرکاء", deleteWinnerRecord:"فاتح کا ریکارڈ حذف کریں", deleteWinnerConfirm:"کیا فاتح کا ریکارڈ اور شرکاء کے اسکور مستقل طور پر حذف کریں؟ کوئز اور فاتح کا ریکارڈ الگ ہیں۔",
     committeeIntro:"ماہانہ قسطوں اور طے شدہ ادائیگی کی ترتیب کا ریکارڈ رکھیں۔ رقم کی ادائیگی شرکاء الگ سے کریں گے۔",
     gallery:"خاندانی تصاویر کی گیلری", galleryIntro:"منظور شدہ خاندانی تصاویر دیکھیں۔", closeGallery:"گیلری بند کریں", zoomIn:"تصویر بڑی کریں", zoomOut:"تصویر چھوٹی کریں", zoomReset:"اصل سائز دکھائیں", previousPhoto:"پچھلی تصویر", nextPhoto:"اگلی تصویر", noMemberPhoto:"ابھی کوئی منظور شدہ تصویر نہیں ہے۔",
-    uploadPhoto:"خاندانی تصویر منتخب کریں", addPhoto:"خاندانی تصویر شامل کریں", selectedPhoto:"منتخب تصویر", caption:"تصویر کا کیپشن (اختیاری)", submit:"جائزے کے لیے تصویر بھیجیں", pending:"تصویر ایڈمن/ایڈیٹر کے جائزے کے لیے بھیج دی گئی ہے۔", emptyGallery:"اس رکن کی گیلری میں ابھی منظور شدہ تصاویر نہیں ہیں۔",
+    uploadPhoto:"خاندانی تصویر یا ویڈیو منتخب کریں", addPhoto:"خاندانی تصویر شامل کریں", selectedPhoto:"منتخب تصویر", caption:"تصویر کا کیپشن (اختیاری)", submit:"جائزے کے لیے تصویر بھیجیں", pending:"تصویر یا ویڈیو ایڈمن/ایڈیٹر کے جائزے کے لیے بھیج دی گئی ہے۔", emptyGallery:"اس رکن کی گیلری میں ابھی منظور شدہ تصاویر نہیں ہیں۔",
     competition:"Add Inami muqabla", quizDescription:"کوئز کا تعارف", prize:"انعام", start:"کوئز شروع ہونے کا وقت", end:"کوئز بند ہونے کا وقت", duration:"کوئز کے لیے وقت (منٹ)",
     questions:"سوالات (ہر سطر: سوال | جواب 1 | جواب 2 | درست جواب کا نمبر)", questionsHelp:"کم از کم 3 مکمل سوالات شامل کریں۔ پہلے درست جواب کے لیے 1، دوسرے کے لیے 2 لکھیں۔", minimumQuestions:"کوئز شائع کرنے سے پہلے کم از کم 3 مکمل سوالات شامل کریں۔", create:"کوئز شائع کریں",
     enter:"کوئز میں شامل ہوں", play:"کوئز شروع کریں", send:"جوابات جمع کریں", winner:"فاتح منتخب کریں", deleteQuiz:"کوئز حذف کریں", deleteQuizConfirm:"کوئز اور اس کے اندراجات حذف ہو جائیں گے، مگر الگ محفوظ فاتح کا ریکارڈ اور اسکور باقی رہیں گے۔",
@@ -313,6 +313,15 @@ export function FamilyReels({language,onClose,onOpenMember}:{language:"en"|"ur";
   const [hasMore,setHasMore]=useState(true);
   const [loading,setLoading]=useState(false);
   const [error,setError]=useState("");
+  const [busyLikeId,setBusyLikeId]=useState("");
+  const [commentPhotoId,setCommentPhotoId]=useState<string|null>(null);
+  const [comments,setComments]=useState<MemberGalleryComment[]>([]);
+  const [commentsLoading,setCommentsLoading]=useState(false);
+  const [commentsError,setCommentsError]=useState("");
+  const [commentDraft,setCommentDraft]=useState("");
+  const [commentBusy,setCommentBusy]=useState(false);
+  const [expandedCaptions,setExpandedCaptions]=useState<Record<string,boolean>>({});
+  const [shareMessage,setShareMessage]=useState("");
   const nextPage=useRef(0);
   const loadingRef=useRef(false);
   async function loadMore(){
@@ -333,22 +342,68 @@ export function FamilyReels({language,onClose,onOpenMember}:{language:"en"|"ur";
     window.addEventListener("keydown",closeOnEscape);
     return()=>{document.body.style.overflow=previousOverflow;window.removeEventListener("keydown",closeOnEscape);};
   },[onClose]);
+  async function toggleLike(photoId:string){
+    setBusyLikeId(photoId);
+    try{
+      const result=await toggleMemberGalleryLike(photoId);
+      setPhotos(current=>current.map(photo=>photo.id===photoId?{...photo,liked:result.liked,likes:result.likes}:photo));
+    }catch(e){setError(errMessage(e));}
+    finally{setBusyLikeId("");}
+  }
+  async function openComments(photoId:string){
+    if(commentPhotoId===photoId){setCommentPhotoId(null);return;}
+    setCommentPhotoId(photoId);setComments([]);setCommentsError("");setCommentsLoading(true);
+    try{setComments(await listMemberGalleryComments(photoId));}
+    catch(e){setCommentsError(errMessage(e));}
+    finally{setCommentsLoading(false);}
+  }
+  async function postComment(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    const body=commentDraft.trim();
+    if(!commentPhotoId||!body||body.length>500)return;
+    setCommentBusy(true);setCommentsError("");
+    try{const comment=await addMemberGalleryComment(commentPhotoId,body);setComments(current=>[...current,comment]);setCommentDraft("");}
+    catch(e){setCommentsError(errMessage(e));}
+    finally{setCommentBusy(false);}
+  }
+  async function sharePhoto(photo:PublicMemberGalleryPhoto){
+    const url=`${window.location.href.split("#")[0]}#/member/${photo.memberId}`;
+    try{
+      if(navigator.share)await navigator.share({title:photo.memberName,text:photo.caption||"Family photo on Apna Sajra",url});
+      else {await navigator.clipboard.writeText(url);setShareMessage("Profile link copied.");window.setTimeout(()=>setShareMessage(""),2200);}
+    }catch(e){if(e instanceof Error&&e.name!=="AbortError")setShareMessage("Could not share this profile.");}
+  }
   const ur=language==="ur";
-  return createPortal(<div className="family-reels-backdrop"><section className="family-reels-page" dir={ur?"rtl":"ltr"} role="dialog" aria-modal="true" aria-label={ur?"خاندانی تصاویر":"Family Reels"}>
-    <button type="button" className="family-reels-close" aria-label="Close Reels" onClick={onClose}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12" /></svg></button>
-    <h1 className="family-reels-heading">{ur?"خاندانی تصاویر":"Family Reels"}</h1>
+  return createPortal(<div className="family-reels-backdrop"><section className="family-reels-page" dir={ur?"rtl":"ltr"} role="dialog" aria-modal="true" aria-label="Apna Reels">
+    <button type="button" className="family-reels-close" aria-label="Back" onClick={onClose}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /><path d="M9 12h12" /></svg></button>
+    <h1 className="family-reels-heading">Apna Reels</h1>
+    {shareMessage?<div className="family-reels-share-status" role="status">{shareMessage}</div>:null}
     {error?<div className="notice danger" role="alert">{error}<button type="button" className="btn-ghost" onClick={()=>void loadMore()}>{ur?"دوبارہ کوشش کریں":"Try again"}</button></div>:null}
-    {!photos.length&&!loading&&!error?<div className="empty">{ur?"ابھی کوئی منظور شدہ خاندانی تصویر دستیاب نہیں۔":"No approved family photos are available yet."}</div>:null}
-    {photos.length?<div className="family-reels-feed" aria-label={ur?"خاندانی تصاویر":"Family photo reels"} onScroll={event=>{const el=event.currentTarget;if(hasMore&&el.scrollTop+el.clientHeight>=el.scrollHeight-el.clientHeight)void loadMore();}}>
+    {!photos.length&&!loading&&!error?<div className="empty">{ur?"ابھی کوئی منظور شدہ خاندانی تصویر دستیاب نہیں۔":"No approved family photos or videos are available yet."}</div>:null}
+    {photos.length?<div className="family-reels-feed" aria-label="Family photo reels" onScroll={event=>{const el=event.currentTarget;if(hasMore&&el.scrollTop+el.clientHeight>=el.scrollHeight-el.clientHeight)void loadMore();}}>
       {photos.map(photo=><article className="family-reels-slide" key={photo.id}>
-        <img className="family-reels-image" src={photo.mediaUrl} alt={photo.caption||photo.memberName} loading="lazy" />
+        {photo.mediaType==="video"?<video className="family-reels-image" src={photo.mediaUrl} aria-label={photo.caption||photo.memberName} autoPlay muted loop playsInline controls preload="metadata" />:<img className="family-reels-image" src={photo.mediaUrl} alt={photo.caption||photo.memberName} loading="lazy" />}
         <div className="family-reels-shade" />
-        <div className="family-reels-caption"><p className="family-reels-member">{photo.memberName}{photo.memberUniqueId?` · ${photo.memberUniqueId}`:""}</p>{photo.caption?<p className="family-reels-text">{photo.caption}</p>:null}<button type="button" className="btn family-reels-profile" onClick={()=>onOpenMember(photo.memberId)}>{ur?"پروفائل دیکھیں":"View profile"}</button></div>
+        <div className="family-reels-actions" aria-label="Photo actions">
+          <button type="button" className={`family-reels-action${photo.liked?" is-liked":""}`} aria-label={photo.liked?"Unlike photo":"Like photo"} aria-pressed={photo.liked} disabled={busyLikeId===photo.id} onClick={()=>void toggleLike(photo.id)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"/></svg><span>{photo.likes}</span></button>
+          <button type="button" className="family-reels-action" aria-label="Comments" onClick={()=>void openComments(photo.id)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2v-5.5A7.5 7.5 0 1 1 20 11.5Z"/><path d="M8 11h.01M12 11h.01M16 11h.01"/></svg><span>Comments</span></button>
+          <button type="button" className="family-reels-action" aria-label="Share photo" onClick={()=>void sharePhoto(photo)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4 20-7Z"/><path d="M22 2 11 13"/></svg><span>Share</span></button>
+        </div>
+        <div className="family-reels-caption">
+          <button type="button" className="family-reels-member-link" onClick={()=>onOpenMember(photo.memberId)}>{photo.memberName}{photo.memberUniqueId?<> {"·"} {photo.memberUniqueId}</>:null}</button>
+          {photo.caption?<div className={`family-reels-caption-line${expandedCaptions[photo.id]?" expanded":""}`}><span>{photo.caption}</span>{photo.caption.length>46?<button type="button" onClick={()=>setExpandedCaptions(current=>({...current,[photo.id]:!current[photo.id]}))}>{expandedCaptions[photo.id]?"less":"more"}</button>:null}</div>:null}
+        </div>
+        {commentPhotoId===photo.id?<section className="family-reels-comments" aria-label="Photo comments" onClick={event=>event.stopPropagation()}>
+          <header><strong>Comments</strong><button type="button" aria-label="Close comments" onClick={()=>setCommentPhotoId(null)}>{"×"}</button></header>
+          {commentsError?<p className="family-reels-comment-error" role="alert">{commentsError}</p>:null}
+          <div className="family-reels-comment-list">{commentsLoading?<p>Loading comments...</p>:comments.length?comments.map(comment=><article key={comment.id}><strong>{comment.author}</strong><span>{comment.body}</span></article>):<p>No comments yet.</p>}</div>
+          <form onSubmit={event=>void postComment(event)}><input value={commentDraft} maxLength={500} onChange={event=>setCommentDraft(event.target.value)} placeholder="Add a comment..." aria-label="Add a comment"/><button type="submit" disabled={commentBusy||!commentDraft.trim()}>{commentBusy?"Posting...":"Post"}</button></form>
+        </section>:null}
       </article>)}
-      {loading?<div className="family-reels-loading" role="status">{ur?"تصاویر لوڈ ہو رہی ہیں…":"Loading photos…"}</div>:null}
-      {!hasMore?<div className="family-reels-end">{ur?"تمام تصاویر دکھا دی گئیں":"You’ve reached the end of the gallery."}</div>:null}
+      {loading?<div className="family-reels-loading" role="status">Loading photos...</div>:null}
+      {!hasMore?<div className="family-reels-end">{ur?"تمام تصاویر دکھا دی گئیں":"You've reached the end of the gallery."}</div>:null}
     </div>:null}
-    {loading&&!photos.length?<div className="empty" role="status">{ur?"تصاویر لوڈ ہو رہی ہیں…":"Loading family photos…"}</div>:null}
+    {loading&&!photos.length?<div className="empty" role="status">Loading family photos...</div>:null}
   </section></div>,document.body);
 }
 
@@ -358,7 +413,7 @@ export function MemberGalleryReview({language}:{language:"en"|"ur"}){
  async function load(){try{setPhotos(await listPendingMemberPhotos());setError("");}catch(e){setError(errMessage(e));}}
  async function reviewPhoto(id:string,decision:"approved"|"rejected"){const actionId=`${id}-${decision}`;setBusyAction(actionId);setError("");try{await reviewMemberPhoto(id,decision);await load();}catch(e){setError(errMessage(e));}finally{setBusyAction("");}}
  useEffect(()=>{void load();},[]);
- return <div className="list">{error?<p className="notice danger">{error}</p>:null}{photos.map(p=><article className="card" key={p.id}><img className="feature-photo" src={p.mediaUrl ?? ""} alt={p.caption??"Submitted member photo"}/><p>{membersLabel(p.memberId)} {p.caption?` · ${p.caption}`:""}</p><div className="actions-row"><button className="btn" disabled={Boolean(busyAction)} onClick={()=>void reviewPhoto(p.id,"approved")}>{busyAction===`${p.id}-approved`?pendingLabel(language,busyAction):c.approve}</button><button className="btn-ghost danger" disabled={Boolean(busyAction)} onClick={()=>void reviewPhoto(p.id,"rejected")}>{busyAction===`${p.id}-rejected`?pendingLabel(language,busyAction):c.reject}</button></div></article>)}{!photos.length&&!error?<div className="empty">No pending member photos.</div>:null}</div>;
+ return <div className="list">{error?<p className="notice danger">{error}</p>:null}{photos.map(p=><article className="card" key={p.id}>{p.mediaUrl?(p.mediaType==="video"?<video className="feature-photo" src={p.mediaUrl} controls playsInline preload="metadata" aria-label={p.caption??"Submitted family video"}/>:<img className="feature-photo" src={p.mediaUrl} alt={p.caption??"Submitted member photo"}/>):null}<p>{membersLabel(p.memberId)} {p.caption?` · ${p.caption}`:""}</p><div className="actions-row"><button className="btn" disabled={Boolean(busyAction)} onClick={()=>void reviewPhoto(p.id,"approved")}>{busyAction===`${p.id}-approved`?pendingLabel(language,busyAction):c.approve}</button><button className="btn-ghost danger" disabled={Boolean(busyAction)} onClick={()=>void reviewPhoto(p.id,"rejected")}>{busyAction===`${p.id}-rejected`?pendingLabel(language,busyAction):c.reject}</button></div></article>)}{!photos.length&&!error?<div className="empty">No pending family media.</div>:null}</div>;
 }
 function membersLabel(id:number){return `Member #${id}`;}
 
@@ -426,8 +481,9 @@ function CompetitionCard({item,isStaff,canManage,busy,activeActionId,actionStatu
     </>:null}
   </article>;
 }
-export function MemberGallery({member,language,onSubmitted,showInlineUpload=false,canDelete=false}:{member:Member;language:"en"|"ur";onSubmitted?:()=>void;showInlineUpload?:boolean;canDelete?:boolean}){
+export function MemberGallery({member,language,onSubmitted,showInlineUpload=false,canDelete=false,canUpload=false,memberToken}:{member:Member;language:"en"|"ur";onSubmitted?:()=>void;showInlineUpload?:boolean;canDelete?:boolean;canUpload?:boolean;memberToken?:string}){
  const c=copy[language]; const [photos,setPhotos]=useState<MemberPhotoSubmission[]>([]); const [open,setOpen]=useState(false);
+ const [uploadOpen,setUploadOpen]=useState(false);
  const [file,setFile]=useState<File|null>(null); const [caption,setCaption]=useState(""); const [message,setMessage]=useState(""); const [error,setError]=useState(""); const [busy,setBusy]=useState(false);
  const [deletingId,setDeletingId]=useState<string|null>(null);
  const [selectedIndex,setSelectedIndex]=useState<number|null>(null); const [zoom,setZoom]=useState(1); const [pan,setPan]=useState({x:0,y:0});
@@ -438,11 +494,13 @@ export function MemberGallery({member,language,onSubmitted,showInlineUpload=fals
  function choosePhoto(index:number){setSelectedIndex(index);setZoom(1);setPan({x:0,y:0});}
  function movePhoto(direction:number){if(!photos.length)return;setSelectedIndex(index=>index===null?null:(index+direction+photos.length)%photos.length);setZoom(1);setPan({x:0,y:0});}
  async function removePhoto(photo:MemberPhotoSubmission){if(!canDelete||!window.confirm(`Permanently delete this photo from ${member.name}'s gallery?`))return;setDeletingId(photo.id);setError("");try{await deleteMemberPhoto(photo.id);setPhotos(current=>current.filter(item=>item.id!==photo.id));setSelectedIndex(null);}catch(e){setError(errMessage(e));}finally{setDeletingId(null);}}
- async function submitPhoto(event:FormEvent<HTMLFormElement>){event.preventDefault();if(!file)return;setBusy(true);setError("");try{const up=await uploadFamilyFeatureMedia(file,"member_photo",member.id);await submitMemberPhoto({memberId:member.id,caption,mediaPath:up.path});setMessage(c.pending);setFile(null);setCaption("");if(fileInput.current)fileInput.current.value="";onSubmitted?.();}catch(e){setError(errMessage(e));}finally{setBusy(false);}}
+ const captionWordCount=caption.trim()?caption.trim().split(/\s+/).length:0;
+ async function submitPhoto(event:FormEvent<HTMLFormElement>){event.preventDefault();if(!file||captionWordCount>15||!memberToken)return;setBusy(true);setError("");try{const up=await uploadFamilyFeatureMedia(file,"member_photo",member.id,memberToken);await submitMemberPhoto({memberId:member.id,memberToken,caption,mediaPath:up.path,mediaType:up.type});setMessage(c.pending);setFile(null);setCaption("");if(fileInput.current)fileInput.current.value="";onSubmitted?.();}catch(e){setError(errMessage(e));}finally{setBusy(false);}}
  const uploadForm=<form className="feature-form member-gallery-upload" onSubmit={submitPhoto}>
-   <label>{c.uploadPhoto}<input ref={fileInput} required type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setFile(e.target.files?.[0]??null)}/></label>
-   <label>{c.caption}<input value={caption} maxLength={300} onChange={e=>setCaption(e.target.value)}/></label>
-   <button className="btn" disabled={busy||!file}>{busy?(language==="ur"?"جمع ہو رہا ہے...":"Submitting..."):c.submit}</button>
+   <label>{c.uploadPhoto}<input ref={fileInput} required type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime,video/3gpp,video/3gpp2,video/x-m4v" onChange={e=>setFile(e.target.files?.[0]??null)}/><small className="muted">Photos up to 8 MB; videos up to 50 MB.</small></label>
+   <label>{c.caption}<input value={caption} maxLength={300} onChange={e=>{const value=e.target.value;if(!value.trim()||value.trim().split(/\s+/).length<=15)setCaption(value);}}/></label>
+   <small className="member-gallery-caption-limit">Maximum 15 words ({captionWordCount}/15).</small>
+   <button className="btn" disabled={busy||!file||captionWordCount>15}>{busy?(language==="ur"?"جمع ہو رہا ہے...":"Submitting..."):c.submit}</button>
    {file?<div className="member-gallery-file-picked"><span>{c.selectedPhoto}: {file.name}</span><button type="button" className="btn-ghost" onClick={()=>{setFile(null);if(fileInput.current)fileInput.current.value="";}}>×</button></div>:null}
  </form>;
  return <>
@@ -455,9 +513,11 @@ export function MemberGallery({member,language,onSubmitted,showInlineUpload=fals
        <header className="modal-head"><div><h2 id="member-gallery-title">{c.gallery}</h2><p>{c.galleryIntro}</p></div><button type="button" className="icon-btn popup-close-button" aria-label={c.closeGallery} onClick={()=>setOpen(false)}>×</button></header>
        {error?<p className="notice danger">{error}</p>:null}
        {message?<p className="notice success">{message}</p>:null}
+       {canUpload?<div className="member-gallery-modal-actions"><button type="button" className="btn" aria-expanded={uploadOpen} onClick={()=>{setUploadOpen(value=>!value);setError("");}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>{uploadOpen?"Close photo form":c.addPhoto}</button></div>:null}
+       {canUpload&&uploadOpen?<section className="member-gallery-upload-panel"><h3>{c.addPhoto}</h3>{uploadForm}</section>:null}
        <div className="member-gallery-grid" aria-label={c.gallery}>
        {photos.map((photo,index)=><div className="member-gallery-tile" key={photo.id}><button type="button" className="member-gallery-thumb" onClick={()=>choosePhoto(index)} aria-label={`${c.gallery}: ${photo.caption||member.name}`}>
-           {photo.mediaUrl?<img src={photo.mediaUrl} alt="" loading="lazy"/>:null}{photo.caption?<span>{photo.caption}</span>:null}
+           {photo.mediaUrl?(photo.mediaType==="video"?<video src={photo.mediaUrl} muted playsInline preload="metadata" aria-label={photo.caption||member.name}/>:<img src={photo.mediaUrl} alt="" loading="lazy"/>):null}{photo.caption?<span>{photo.caption}</span>:null}
          </button>{canDelete?<button type="button" className="member-gallery-delete" aria-label={`Delete photo from ${member.name}'s gallery`} title="Delete photo" disabled={deletingId===photo.id} onClick={()=>void removePhoto(photo)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M5 7l1 13h12l1-13M9 7V4h6v3"/></svg></button>:null}</div>)}
          {!photos.length?<div className="empty">{c.noMemberPhoto}</div>:null}
        </div>
@@ -472,7 +532,7 @@ export function MemberGallery({member,language,onSubmitted,showInlineUpload=fals
        </div>
        {photos.length>1?<button type="button" className="lightbox-nav lightbox-nav-prev" aria-label={c.previousPhoto} onClick={e=>{e.stopPropagation();movePhoto(-1);}}>‹</button>:null}
        <div className="lightbox-viewport" onClick={e=>e.stopPropagation()} onWheel={e=>{e.preventDefault();setZoom(z=>Math.min(4,Math.max(1,Number((z-e.deltaY*0.001).toFixed(2)))));}} onTouchStart={e=>{swipeStart.current=e.touches[0]?.clientX??null;}} onTouchEnd={e=>{const start=swipeStart.current;swipeStart.current=null;if(start===null||zoom>1||photos.length<2)return;const delta=e.changedTouches[0].clientX-start;if(Math.abs(delta)>55)movePhoto(delta<0?1:-1);}} onPointerDown={e=>{if(zoom<=1)return;panStart.current={x:pan.x,y:pan.y,pointerX:e.clientX,pointerY:e.clientY};e.currentTarget.setPointerCapture(e.pointerId);}} onPointerMove={e=>{const start=panStart.current;if(!start)return;setPan({x:start.x+e.clientX-start.pointerX,y:start.y+e.clientY-start.pointerY});}} onPointerUp={()=>{panStart.current=null;}}>
-       <img src={photos[selectedIndex].mediaUrl!} alt={photos[selectedIndex].caption||member.name} style={{transform:`translate(${pan.x}px, ${pan.y}px) scale(${zoom})`}}/>
+       {photos[selectedIndex].mediaType==="video"?<video src={photos[selectedIndex].mediaUrl!} aria-label={photos[selectedIndex].caption||member.name} controls playsInline autoPlay style={{transform:`translate(${pan.x}px, ${pan.y}px) scale(${zoom})`}}/>:<img src={photos[selectedIndex].mediaUrl!} alt={photos[selectedIndex].caption||member.name} style={{transform:`translate(${pan.x}px, ${pan.y}px) scale(${zoom})`}}/>}
        </div>
        {photos.length>1?<button type="button" className="lightbox-nav lightbox-nav-next" aria-label={c.nextPhoto} onClick={e=>{e.stopPropagation();movePhoto(1);}}>›</button>:null}
        {photos[selectedIndex].caption?<div className="lightbox-caption">{photos[selectedIndex].caption}</div>:null}

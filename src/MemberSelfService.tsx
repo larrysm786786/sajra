@@ -56,7 +56,7 @@ const copy = {
     savePassword: "Save password", back: "Back", resetHelp: "Forgot your password? Ask an admin/editor for a new one-time setup code.",
     name: "Name", urduName: "Name in Urdu", father: "Father name", fatherSearch: "Type a father's name or Sajra ID",
     none: "Not listed / no father change", email: "Email address (shown publicly on your profile)", phone: "Contact number (shown publicly on your profile)",
-    photo: "Profile photo", familyPhoto: "Add a family gallery photo (optional)", familyPhotoCaption: "Photo caption (optional)", familyPhotoSent: "Your family photo was also sent for review.", bio: "About me", submit: "Submit for admin review", sent: "Your profile changes were sent to the admin/editor for review.",
+    photo: "Profile photo", familyPhoto: "Add a family gallery photo or video (optional)", familyPhotoCaption: "Photo caption (optional)", familyPhotoSent: "Your family photo or video was also sent for review.", bio: "About me", submit: "Submit for admin review", sent: "Your profile changes were sent to the admin/editor for review.",
     logout: "Log out", choosePhoto: "Choose photo", generic: "Could not complete this action.", idPlaceholder: "e.g. S00150",
     credentialPlaceholder: "Enter your password or setup code", namePlaceholder: "Enter your name", urduPlaceholder: "Enter your name in Urdu",
     emailPlaceholder: "name@example.com", phonePlaceholder: "Add a phone number", bioPlaceholder: "Write a short introduction", noFather: "No father listed / no change"
@@ -134,6 +134,7 @@ export function MemberSelfService({
   const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [sent, setSent] = useState(false);
   const profile = auth?.member ?? null;
   const session = auth?.token ?? "";
+  const familyPhotoCaptionWords = familyPhotoCaption.trim() ? familyPhotoCaption.trim().split(/\s+/).length : 0;
 
   useEffect(() => {
     if (!auth) return;
@@ -182,9 +183,10 @@ export function MemberSelfService({
       if (!profile || !session) throw new Error("Please sign in again.");
       if (publicationBusy) throw new Error("Wait for the book or cover upload to finish.");
       if (familyPhoto) {
+        if (familyPhotoCaptionWords > 15) throw new Error("Photo caption can be up to 15 words.");
         const memberId = Number(profile.id);
-        const upload = await uploadFamilyFeatureMedia(familyPhoto, "member_photo", memberId);
-        await submitMemberPhoto({ memberId, caption: familyPhotoCaption.trim(), mediaPath: upload.path });
+        const upload = await uploadFamilyFeatureMedia(familyPhoto, "member_photo", memberId, session);
+        await submitMemberPhoto({ memberId, memberToken: session, caption: familyPhotoCaption.trim(), mediaPath: upload.path, mediaType: upload.type });
         setFamilyPhoto(null); setFamilyPhotoCaption(""); setFamilyPhotoWasSent(true);
         const member = members.find((entry) => entry.id === memberId);
         if (member) onPhotoSubmitted?.(member);
@@ -219,8 +221,10 @@ export function MemberSelfService({
       <label><span className="sr-only">{c.bio}</span><textarea className="field textarea" maxLength={5000} value={bio} onChange={(event) => setBio(event.target.value)} placeholder={c.bioPlaceholder} /></label>
       <section className="member-self-gallery-upload">
         <h2>{c.familyPhoto}</h2>
-        <label><span className="sr-only">{c.familyPhoto}</span><input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setFamilyPhoto(event.target.files?.[0] ?? null)} /></label>
-        <label><span className="sr-only">{c.familyPhotoCaption}</span><input className="field" maxLength={300} value={familyPhotoCaption} onChange={(event) => setFamilyPhotoCaption(event.target.value)} placeholder={c.familyPhotoCaption} /></label>
+        <label><span className="sr-only">{c.familyPhoto}</span><input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime,video/3gpp,video/3gpp2,video/x-m4v" onChange={(event) => setFamilyPhoto(event.target.files?.[0] ?? null)} /></label>
+        <small className="muted">Photos up to 8 MB; videos up to 50 MB.</small>
+        <label><span className="sr-only">{c.familyPhotoCaption}</span><input className="field" maxLength={300} value={familyPhotoCaption} onChange={(event) => { const value = event.target.value; if (!value.trim() || value.trim().split(/\s+/).length <= 15) setFamilyPhotoCaption(value); }} placeholder={c.familyPhotoCaption} /></label>
+        <small className="muted">Maximum 15 words ({familyPhotoCaptionWords}/15).</small>
         {familyPhoto ? <p className="muted">{familyPhoto.name}</p> : null}
         {familyPhotoWasSent ? <p className="notice success">{c.familyPhotoSent}</p> : null}
       </section>

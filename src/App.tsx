@@ -3486,7 +3486,7 @@ export default function App() {
     { key: "roots", label: NAV_LABELS[language].roots, onClick: () => navigate({ page: "roots" }) },
     ...(!isLoggedIn ? [{ key: "gallery", label: NAV_LABELS[language].gallery, onClick: () => navigate({ page: "gallery" }) }] : []),
     { key: "quiz", label: canManageFamilyFeatures ? "Add Inami muqabla" : "Inami muqabla", onClick: () => navigate({ page: "quiz" }) },
-    { key: "sajraDaily", label: "Sajra Daily", onClick: () => navigate({ page: "sajraDaily" }) },
+    { key: "sajraDaily", label: "Daily Challenge", onClick: () => navigate({ page: "sajraDaily" }) },
     { key: "committee", label: isLoggedIn ? "Add Committee" : "Family Committee", onClick: () => navigate({ page: "committees" }) },
     { key: "notifications", label: isLoggedIn ? t(language, "postAnnouncementButton") : t(language, "navNotificationsLabel"), badge: notificationBadgeCount, onClick: () => navigate({ page: "notifications" }) },
     ...(!isLoggedIn && state.donationSettings.activeCauses.length ? [{ key: "donations", label: t(language, "navDonationsLabel"), onClick: () => navigate({ page: "donations" }) }] : []),
@@ -3832,7 +3832,7 @@ export default function App() {
                   ) : (
                     <IconActionButton icon="family" label={t(language, "setAsMyFamilyButton")} onClick={() => setAsMyFamily(member.id)} />
                   )}
-                  <MemberGallery member={member} language={language} canDelete={canReviewMemberGallery} onSubmitted={() => void sendAdminAlertNotification("member_gallery", `A photo was submitted for ${displayName(member, language)} (Sajra ID ${member.uniqueId ?? member.id}).`, null)} />
+                  <MemberGallery member={member} language={language} memberToken={isMemberLoggedIn && !memberProfileSession?.setupRequired && myMemberId === member.id ? memberProfileSession?.token : undefined} canUpload={Boolean(isMemberLoggedIn && !memberProfileSession?.setupRequired && myMemberId === member.id)} canDelete={canReviewMemberGallery} onSubmitted={() => void sendAdminAlertNotification("member_gallery", `A photo was submitted for ${displayName(member, language)} (Sajra ID ${member.uniqueId ?? member.id}).`, null)} />
                 </div>
                 {suggestionSent ? <p className="hint no-print">{t(language, "suggestionSentMessage")}</p> : null}
                 {shareNotice ? <p className="hint no-print">{shareNotice}</p> : null}
@@ -4224,7 +4224,7 @@ export default function App() {
         );
       } else if (activeSection.key === "profileUpdates") {
         sectionBody = <>
-          {canReviewMemberGallery ? <div className="member-gallery-review"><h3>Member photo submissions</h3><MemberGalleryReview language={language} /></div> : null}
+          {canReviewMemberGallery ? <div className="member-gallery-review"><h3>Member gallery submissions</h3><MemberGalleryReview language={language} /></div> : null}
           {canReviewProfileUpdates && state.memberUpdateRequests.length ? (
           <div className="list">
             {state.memberUpdateRequests.map((request) => (
@@ -4660,7 +4660,7 @@ export default function App() {
     }
 
     if (route.page === "sajraDaily") {
-      return <SajraDaily isStaff={canManageFamilyFeatures} language={language} member={dailyMemberIdentity} />;
+      return <SajraDaily isStaff={canManageFamilyFeatures} isAdminEditor={isLoggedIn} language={language} member={dailyMemberIdentity} />;
     }
 
     if (route.page === "quiz" || route.page === "committees") {
@@ -4945,7 +4945,7 @@ export default function App() {
           </>}
         </section>
 
-        <SajraDailyPreview language={language} member={dailyMemberIdentity} onOpen={() => navigate({ page: "sajraDaily" })} />
+        <SajraDailyPreview isStaff={isLoggedIn} language={language} member={dailyMemberIdentity} onOpen={() => navigate({ page: "sajraDaily" })} />
 
         {Capacitor.isNativePlatform() ? (
           <section className="native-home-menu section" aria-label={language === "ur" ? "ایپ مینو" : "App menu"}>
@@ -5166,7 +5166,7 @@ export default function App() {
     { key: "quality", label: t(language, "adminNavQuality"), onClick: () => { navigate({ page: "admin" }); setAdminSection("quality"); } },
     ...(canManageAnalytics ? [{ key: "analytics", label: t(language, "adminNavAnalytics"), onClick: () => { navigate({ page: "admin" }); setAdminSection("analytics"); } }] : []),
     ...(canManageFamilyFeatures ? [{ key: "family-quiz", label: "Add Inami muqabla", onClick: () => navigate({ page: "quiz" }) }, { key: "family-committee", label: "Family committee", onClick: () => navigate({ page: "committees" }) }] : []),
-    { key: "sajra-daily", label: "Sajra Daily", onClick: () => navigate({ page: "sajraDaily" }) },
+    { key: "sajra-daily", label: "Daily Challenge", onClick: () => navigate({ page: "sajraDaily" }) },
     ...(canAddAnnouncement ? [{ key: "announcement", label: t(language, "postAnnouncementButton"), badge: notificationBadgeCount, onClick: () => navigate({ page: "notifications" }) }] : []),
     { key: "live", label: t(language, "navLiveLabel"), badge: unseenLiveStreamCount, onClick: () => navigate({ page: "live" }) },
     { key: "settings", label: t(language, "navSettingsLabel"), badge: isNativeApp && appUpdateAvailable ? 1 : 0, onClick: () => navigate({ page: "settings" }) }
@@ -5182,7 +5182,7 @@ export default function App() {
     { key: "logs", label: "Log History", onClick: () => { navigate({ page: "admin" }); setAdminSection("logs"); } },
     { key: "donations", label: "Add Donations", badge: pendingDonationCount, onClick: () => { navigate({ page: "admin" }); setAdminSection("donations"); } },
     { key: "family-quiz", label: "Add Inami muqabla", onClick: () => navigate({ page: "quiz" }) },
-    { key: "sajra-daily", label: "Sajra Daily", onClick: () => navigate({ page: "sajraDaily" }) },
+    { key: "sajra-daily", label: "Daily Challenge", onClick: () => navigate({ page: "sajraDaily" }) },
     { key: "family-committee", label: "Add Committee", onClick: () => navigate({ page: "committees" }) },
     { key: "live", label: "Add Live Streaming", badge: unseenLiveStreamCount, onClick: () => navigate({ page: "live" }) },
     { key: "tree", label: "Family Tree", onClick: () => navigate({ page: "tree" }) },
@@ -5210,7 +5210,7 @@ export default function App() {
         })),
         ...(canManageFamilyFeatures ? [
     { key: "family-quiz", label: "Add Inami muqabla", onClick: () => navigate({ page: "quiz" }) },
-    { key: "sajra-daily", label: "Sajra Daily", onClick: () => navigate({ page: "sajraDaily" }) },
+    { key: "sajra-daily", label: "Daily Challenge", onClick: () => navigate({ page: "sajraDaily" }) },
           { key: "family-committee", label: language === "ur" ? "خاندانی کمیٹی" : "Family Committee", onClick: () => navigate({ page: "committees" }) },
         ] : []),
         { key: "notifications", label: t(language, "postAnnouncementButton"), badge: notificationBadgeCount, onClick: () => navigate({ page: "notifications" }) },
@@ -5481,8 +5481,9 @@ export default function App() {
             <NavLink active={route.page === "member" && route.memberId === myMemberId} onClick={() => { goToMyFamily(); setMobileNavOpen(false); }}>{t(language, "myFamilyNavLabel")}</NavLink>
             <NavLink active={route.page === "roots"} onClick={() => navigate({ page: "roots" })}>{NAV_LABELS[language].roots}</NavLink>
             <NavLink active={route.page === "gallery"} onClick={() => navigate({ page: "gallery" })}>{NAV_LABELS[language].gallery}</NavLink>
+            <NavLink active={familyReelsOpen} onClick={() => { setFamilyReelsOpen(true); setMobileNavOpen(false); }}>Apna Reels</NavLink>
             <NavLink active={route.page === "quiz"} onClick={() => navigate({ page: "quiz" })}>{canManageFamilyFeatures ? "Add Inami muqabla" : "Inami muqabla"}</NavLink>
-            <NavLink active={route.page === "sajraDaily"} onClick={() => navigate({ page: "sajraDaily" })}>Sajra Daily</NavLink>
+            <NavLink active={route.page === "sajraDaily"} onClick={() => navigate({ page: "sajraDaily" })}>Daily Challenge</NavLink>
             <NavLink active={route.page === "committees"} onClick={() => navigate({ page: "committees" })}>{language === "ur" ? "Committee" : "Committee"}</NavLink>
             <NavLink active={route.page === "notifications"} badge={notificationBadgeCount} language={language} onClick={() => navigate({ page: "notifications" })}>{t(language, "navNotificationsLabel")}</NavLink>
             {state.donationSettings.activeCauses.length ? <NavLink active={route.page === "donations"} onClick={() => navigate({ page: "donations" })}>{t(language, "navDonationsLabel")}</NavLink> : null}
@@ -5552,8 +5553,8 @@ export default function App() {
         <button type="button" className={`native-bottom-item native-bottom-calendar${hijriCalendarOpen ? " active" : ""}`} aria-label={language === "ur" ? "کیلنڈر" : "Calendar"} title={language === "ur" ? "کیلنڈر" : "Calendar"} onClick={() => { setHijriCalendarDate(new Date()); setHijriCalendarOpen(true); }}>
           <CalendarIcon /><span className="native-bottom-label">{language === "ur" ? "کیلنڈر" : "Calendar"}</span>
         </button>
-        <button type="button" className={`native-bottom-item native-bottom-reels${familyReelsOpen ? " active" : ""}`} aria-label="Reels" title="Reels" aria-haspopup="dialog" aria-expanded={familyReelsOpen} onClick={() => setFamilyReelsOpen(true)}>
-          <ReelsNavIcon /><span className="native-bottom-label">{language === "ur" ? "تصاویر" : "Reels"}</span>
+        <button type="button" className={`native-bottom-item native-bottom-reels${familyReelsOpen ? " active" : ""}`} aria-label="Apna Reels" title="Apna Reels" aria-haspopup="dialog" aria-expanded={familyReelsOpen} onClick={() => setFamilyReelsOpen(true)}>
+          <ReelsNavIcon /><span className="native-bottom-label">{language === "ur" ? "اپنا ریلز" : "Apna Reels"}</span>
         </button>
         <button type="button" className="native-bottom-item native-bottom-search" aria-label={language === "ur" ? "تلاش" : "Search"} title={language === "ur" ? "تلاش" : "Search"} onClick={focusHomeSearch}>
           <SearchNavIcon /><span className="native-bottom-label">{language === "ur" ? "تلاش" : "Search"}</span>

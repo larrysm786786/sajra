@@ -446,10 +446,18 @@ Deno.serve(async (req) => {
   if (action === "create_upload") {
     const purpose = text(body.purpose, 32), mediaType = text(body.mediaType, 64);
     const memberId = Number(body.memberId);
-    const allowed = purpose === "member_photo" ? ["image/jpeg", "image/png", "image/webp"] : ["image/jpeg", "image/png", "image/webp", "audio/mpeg", "audio/mp4", "audio/aac", "audio/ogg", "audio/wav"];
+    const imageTypes = ["image/jpeg", "image/png", "image/webp"];
+    const videoTypes = ["video/mp4", "video/webm", "video/quicktime", "video/3gpp", "video/3gpp2", "video/x-m4v"];
+    const allowed = purpose === "member_photo" ? [...imageTypes, ...videoTypes] : [...imageTypes, "audio/mpeg", "audio/mp4", "audio/aac", "audio/ogg", "audio/wav"];
     if (!allowed.includes(mediaType)) return fail("Unsupported media type.");
+    const fileSize = Number(body.fileSize);
+    const maximumSize = videoTypes.includes(mediaType) ? 50 * 1024 * 1024 : 8 * 1024 * 1024;
+    if (!Number.isSafeInteger(fileSize) || fileSize <= 0 || fileSize > maximumSize) return fail(`File exceeds the ${Math.round(maximumSize / 1024 / 1024)} MB upload limit.`);
     let folder = "";
-    if (purpose === "member_photo" && Number.isSafeInteger(memberId) && memberId > 0) folder = `member-gallery/${memberId}`;
+    if (purpose === "member_photo" && Number.isSafeInteger(memberId) && memberId > 0) {
+      if (!await verifyMemberSession(memberId, body.memberToken)) return fail("Sign in to your Sajra member profile before uploading.", 401);
+      folder = `member-gallery/${memberId}`;
+    }
     else if (purpose === "capsule") {
       const permission = await staff(); if (permission instanceof Response) return permission;
       folder = "capsules";
@@ -504,44 +512,105 @@ Deno.serve(async (req) => {
   if (action === "list_public_member_gallery") {
     const page = Number(body.page ?? 0);
     if (!Number.isSafeInteger(page) || page < 0 || page > 100000) return fail("Invalid gallery page.");
+    const viewerToken = body.viewerToken;
+    if (!validGuestToken(viewerToken)) return fail("Could not verify this device. Refresh and try again.", 400);
+    const viewerHash = await hashToken(`member-gallery:${viewerToken}`);
     const pageSize = 48, start = page * pageSize;
     const [{ data, error }, { data: stateData, error: stateError }] = await Promise.all([
-      admin.from("member_gallery_submissions").select("id,member_id,caption,media_path,submitted_at").eq("status", "approved").not("media_path", "is", null).order("submitted_at", { ascending: false }).range(start, start + pageSize - 1),
+      admin.from("member_gallery_submissions").select("id,member_id,caption,media_path,media_type,submitted_at").eq("status", "approved").not("media_path", "is", null).order("submitted_at", { ascending: false }).range(start, start + pageSize - 1),
       admin.from("sajra_state").select("state").eq("id", "main").maybeSingle()
     ]);
     if (error || stateError) return fail("Could not load family gallery photos.", 500);
     const members = new Map<number, { name: string; uniqueId: string | null }>((stateData?.state?.members ?? []).map((member: { id: number; name?: string; uniqueId?: string | null }) => [member.id, { name: text(member.name, 180) || `Member #${member.id}`, uniqueId: text(member.uniqueId, 40) || null }]));
     const rows = data ?? [];
+    const rowIds = rows.map(row => row.id);
+    const { data: likes, error: likesError } = rowIds.length
+      ? await admin.from("member_gallery_likes").select("photo_id,actor_hash").in("photo_id", rowIds)
+      : { data: [], error: null };
+    if (likesError) return fail("Could not load family gallery likes.", 500);
+    const likeCounts = new Map<string, number>();
+    const likedByViewer = new Set<string>();
+    for (const like of likes ?? []) {
+      likeCounts.set(like.photo_id, (likeCounts.get(like.photo_id) ?? 0) + 1);
+      if (like.actor_hash === viewerHash) likedByViewer.add(like.photo_id);
+    }
     const photos = await Promise.all(rows.map(async row => {
       const member = members.get(row.member_id);
       const mediaUrl = await signed(row.media_path);
-      return mediaUrl ? { id: row.id, memberId: row.member_id, memberName: member?.name ?? `Member #${row.member_id}`, memberUniqueId: member?.uniqueId ?? null, caption: row.caption, submittedAt: row.submitted_at, mediaUrl } : null;
+      return mediaUrl ? { id: row.id, memberId: row.member_id, memberName: member?.name ?? `Member #${row.member_id}`, memberUniqueId: member?.uniqueId ?? null, caption: row.caption, mediaType: row.media_type ?? "image", submittedAt: row.submitted_at, mediaUrl, likes: likeCounts.get(row.id) ?? 0, liked: likedByViewer.has(row.id) } : null;
     }));
     return respond({ photos: photos.filter(Boolean), hasMore: rows.length === pageSize });
+  }
+
+  if (action === "toggle_member_gallery_like") {
+    const photoId = body.photoId, viewerToken = body.viewerToken;
+    if (!uuid(photoId) || !validGuestToken(viewerToken)) return fail("Invalid photo or device session.");
+    const { data: photo, error: photoError } = await admin.from("member_gallery_submissions").select("id").eq("id", photoId).eq("status", "approved").maybeSingle();
+    if (photoError || !photo) return fail("This family photo is not available.", 404);
+    const actorHash = await hashToken(`member-gallery:${viewerToken}`);
+    const { data: existing, error: existingError } = await admin.from("member_gallery_likes").select("photo_id").eq("photo_id", photoId).eq("actor_hash", actorHash).maybeSingle();
+    if (existingError) return fail("Could not update this like.", 500);
+    let liked = false;
+    if (existing) {
+      const { error } = await admin.from("member_gallery_likes").delete().eq("photo_id", photoId).eq("actor_hash", actorHash);
+      if (error) return fail("Could not remove this like.", 500);
+    } else {
+      const { error } = await admin.from("member_gallery_likes").insert({ photo_id: photoId, actor_hash: actorHash });
+      if (error) return fail("Could not save this like.", 500);
+      liked = true;
+    }
+    const { count, error } = await admin.from("member_gallery_likes").select("photo_id", { count: "exact", head: true }).eq("photo_id", photoId);
+    if (error) return fail("Like saved, but its count could not be loaded.", 500);
+    return respond({ liked, likes: count ?? 0 });
+  }
+
+  if (action === "list_member_gallery_comments") {
+    const photoId = body.photoId;
+    if (!uuid(photoId)) return fail("Invalid photo.");
+    const { data: photo, error: photoError } = await admin.from("member_gallery_submissions").select("id").eq("id", photoId).eq("status", "approved").maybeSingle();
+    if (photoError || !photo) return fail("This family photo is not available.", 404);
+    const { data, error } = await admin.from("member_gallery_comments").select("id,author_name,body,created_at").eq("photo_id", photoId).order("created_at", { ascending: true }).limit(100);
+    if (error) return fail("Could not load comments.", 500);
+    return respond({ comments: (data ?? []).map(comment => ({ id: comment.id, author: comment.author_name, body: comment.body, createdAt: comment.created_at })) });
+  }
+
+  if (action === "add_member_gallery_comment") {
+    const photoId = body.photoId, viewerToken = body.viewerToken, commentBody = text(body.body, 500);
+    if (!uuid(photoId) || !validGuestToken(viewerToken) || !commentBody) return fail("Write a comment before posting.");
+    const { data: photo, error: photoError } = await admin.from("member_gallery_submissions").select("id").eq("id", photoId).eq("status", "approved").maybeSingle();
+    if (photoError || !photo) return fail("This family photo is not available.", 404);
+    const actorHash = await hashToken(`member-gallery:${viewerToken}`);
+    const { data, error } = await admin.from("member_gallery_comments").insert({ photo_id: photoId, actor_hash: actorHash, author_name: "Visitor", body: commentBody }).select("id,author_name,body,created_at").single();
+    if (error) return fail("Could not post your comment.", 500);
+    return respond({ comment: { id: data.id, author: data.author_name, body: data.body, createdAt: data.created_at } });
   }
 
   if (action === "list_member_photos") {
     const memberId = Number(body.memberId);
     if (!Number.isSafeInteger(memberId) || memberId <= 0) return fail("Invalid member.");
-    const { data, error } = await admin.from("member_gallery_submissions").select("id,member_id,caption,media_path,status,submitted_at").eq("member_id", memberId).eq("status", "approved").order("submitted_at", { ascending: false });
+    const { data, error } = await admin.from("member_gallery_submissions").select("id,member_id,caption,media_path,media_type,status,submitted_at").eq("member_id", memberId).eq("status", "approved").order("submitted_at", { ascending: false });
     if (error) return fail("Could not load this member's gallery.", 500);
-    return respond({ photos: await Promise.all((data ?? []).map(async (row) => ({ id: row.id, memberId: row.member_id, caption: row.caption, mediaPath: row.media_path, status: row.status, submittedAt: row.submitted_at, mediaUrl: await signed(row.media_path) }))) });
+    return respond({ photos: await Promise.all((data ?? []).map(async (row) => ({ id: row.id, memberId: row.member_id, caption: row.caption, mediaPath: row.media_path, mediaType: row.media_type ?? "image", status: row.status, submittedAt: row.submitted_at, mediaUrl: await signed(row.media_path) }))) });
   }
 
   if (action === "submit_member_photo") {
-    const memberId = Number(body.memberId), mediaPath = text(body.mediaPath, 300), caption = text(body.caption, 300);
+    const memberId = Number(body.memberId), mediaPath = text(body.mediaPath, 300), caption = text(body.caption, 300), mediaType = text(body.mediaType, 64);
     if (!Number.isSafeInteger(memberId) || memberId <= 0 || !mediaPath.startsWith(`member-gallery/${memberId}/`) || !(await getMember(memberId))) return fail("Invalid member photo submission.");
+    if (!await verifyMemberSession(memberId, body.memberToken)) return fail("Sign in to your Sajra member profile before submitting media.", 401);
+    const isVideo = ["video/mp4", "video/webm", "video/quicktime", "video/3gpp", "video/3gpp2", "video/x-m4v"].includes(mediaType);
+    if (!["image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm", "video/quicktime", "video/3gpp", "video/3gpp2", "video/x-m4v"].includes(mediaType)) return fail("Unsupported gallery media type.");
+    if (caption && caption.split(/\s+/).filter(Boolean).length > 15) return fail("Photo captions can be up to 15 words.");
     if (!(await requireMedia(mediaPath, `member-gallery/${memberId}/`))) return fail("Uploaded photo could not be verified.");
-    const { data, error } = await admin.from("member_gallery_submissions").insert({ member_id: memberId, caption: caption || null, media_path: mediaPath }).select().single();
+    const { data, error } = await admin.from("member_gallery_submissions").insert({ member_id: memberId, caption: caption || null, media_path: mediaPath, media_type: isVideo ? "video" : "image" }).select().single();
     if (error) return fail("Could not send the photo for review.", 500);
-    return respond({ submission: { id: data.id, memberId, caption: data.caption, mediaPath, status: "pending", submittedAt: data.submitted_at } });
+    return respond({ submission: { id: data.id, memberId, caption: data.caption, mediaPath, mediaType: data.media_type, status: "pending", submittedAt: data.submitted_at } });
   }
 
   if (action === "list_pending_member_photos") {
     const actor = await staff("reviewMemberGallery"); if (actor instanceof Response) return actor;
-    const { data, error } = await admin.from("member_gallery_submissions").select("id,member_id,caption,media_path,status,submitted_at").eq("status", "pending").order("submitted_at", { ascending: true });
+    const { data, error } = await admin.from("member_gallery_submissions").select("id,member_id,caption,media_path,media_type,status,submitted_at").eq("status", "pending").order("submitted_at", { ascending: true });
     if (error) return fail("Could not load pending photos.", 500);
-    return respond({ photos: await Promise.all((data ?? []).map(async (row) => ({ id: row.id, memberId: row.member_id, caption: row.caption, mediaPath: row.media_path, status: row.status, submittedAt: row.submitted_at, mediaUrl: await signed(row.media_path) }))) });
+    return respond({ photos: await Promise.all((data ?? []).map(async (row) => ({ id: row.id, memberId: row.member_id, caption: row.caption, mediaPath: row.media_path, mediaType: row.media_type ?? "image", status: row.status, submittedAt: row.submitted_at, mediaUrl: await signed(row.media_path) }))) });
   }
 
   if (action === "count_pending_member_photos") {

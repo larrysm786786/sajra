@@ -55,14 +55,14 @@ function participantToken() {
 }
 async function callDaily(action: string, payload: Record<string, unknown> = {}, member?: DailyMemberIdentity) {
   const client = getSupabaseClient();
-  if (!client) throw new Error("Sajra Daily needs an online connection.");
+  if (!client) throw new Error("Daily Challenge needs an online connection.");
   const { data, error } = await client.functions.invoke("sajra-family-features", { body: { action, participantToken: participantToken(), ...(member ? { memberId: member.memberId, memberToken: member.memberToken } : {}), ...payload } });
   if (error) {
     const response = (error as { context?: Response }).context;
     const body = response?.json ? await response.json().catch(() => null) : null;
     throw new Error(body?.error ? String(body.error) : error.message);
   }
-  if (!data || typeof data !== "object") throw new Error("Sajra Daily returned an unreadable response.");
+  if (!data || typeof data !== "object") throw new Error("Daily Challenge returned an unreadable response.");
   if (data.error) throw new Error(String(data.error));
   return data as Record<string, unknown>;
 }
@@ -71,7 +71,7 @@ const localDateTime = (date: Date) => {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
 
-export function SajraDaily({ isStaff, language, member }: { isStaff: boolean; language: Language; member?: DailyMemberIdentity }) {
+export function SajraDaily({ isStaff, isAdminEditor = isStaff, language, member }: { isStaff: boolean; isAdminEditor?: boolean; language: Language; member?: DailyMemberIdentity }) {
   const ur = language === "ur";
   const [setupOpen, setSetupOpen] = useState(false);
   const [items, setItems] = useState<DailyItem[]>([]);
@@ -91,9 +91,9 @@ export function SajraDaily({ isStaff, language, member }: { isStaff: boolean; la
   const [actionId, setActionId] = useState("");
   const [tick, setTick] = useState(Date.now());
   const labels = useMemo(() => ur ? {
-    eyebrow: "روزانہ سرگرمی", title: "سجرا ڈیلی", intro: "خاندان کی تاریخ کے مختصر سوالات اور دلچسپ پول میں حصہ لیں۔", poll: "خاندانی پول", quiz: "روزانہ کوئز", familyPoll: "خاندانی پول", titleLabel: "عنوان", question: "سوال", pollQuestion: "پول کا سوال", choices: "جواب کے اختیارات (ہر سطر میں ایک)", correct: "درست جواب", explanation: "مختصر وضاحت", reference: "حوالہ یا پس منظر (اختیاری)", closes: "جواب دینے کی آخری تاریخ", publish: "شائع کریں", publishing: "شائع ہو رہا ہے…", answered: "آپ کا جواب محفوظ ہو گیا۔", voted: "آپ کا ووٹ محفوظ ہو گیا۔", result: "نتائج", right: "درست جواب!", wrong: "اگلی بار بہتر ہوگا۔", expired: "مدت ختم", closesAt: "آخری وقت", delete: "حذف کریں", deleteConfirm: "اس روزانہ سرگرمی اور اس کے نتائج کو مستقل حذف کریں؟", noItems: "ابھی کوئی روزانہ سرگرمی دستیاب نہیں۔", submit: "جواب جمع کریں", pollSubmit: "ووٹ دیں", remaining: "باقی وقت", referenceLabel: "حوالہ", loadError: "روزانہ سرگرمی لوڈ نہیں ہو سکی۔", optionsError: "2 سے 5 اختیارات درج کریں۔", sourceHelp: "اسلامی معلومات والے سوالات کے لیے معتبر حوالہ ضرور درج کریں۔"
+    eyebrow: "روزانہ چیلنج", title: "روزانہ چیلنج", intro: "خاندان کی تاریخ کے مختصر سوالات اور دلچسپ پول میں حصہ لیں۔", poll: "خاندانی پول", quiz: "روزانہ کوئز", familyPoll: "خاندانی پول", titleLabel: "عنوان", question: "سوال", pollQuestion: "پول کا سوال", choices: "جواب کے اختیارات (ہر سطر میں ایک)", correct: "درست جواب", explanation: "مختصر وضاحت", reference: "حوالہ یا پس منظر (اختیاری)", closes: "جواب دینے کی آخری تاریخ", publish: "شائع کریں", publishing: "شائع ہو رہا ہے…", answered: "آپ کا جواب محفوظ ہو گیا۔", voted: "آپ کا ووٹ محفوظ ہو گیا۔", result: "نتائج", right: "درست جواب!", wrong: "اگلی بار بہتر ہوگا۔", expired: "مدت ختم", closesAt: "آخری وقت", delete: "حذف کریں", deleteConfirm: "اس روزانہ سرگرمی اور اس کے نتائج کو مستقل حذف کریں؟", noItems: "ابھی کوئی روزانہ سرگرمی دستیاب نہیں۔", submit: "جواب جمع کریں", pollSubmit: "ووٹ دیں", remaining: "باقی وقت", referenceLabel: "حوالہ", loadError: "روزانہ سرگرمی لوڈ نہیں ہو سکی۔", optionsError: "2 سے 5 اختیارات درج کریں۔", sourceHelp: "اسلامی معلومات والے سوالات کے لیے معتبر حوالہ ضرور درج کریں۔"
   } : {
-    eyebrow: "DAILY FAMILY ACTIVITY", title: "Sajra Daily", intro: "Join a quick family-history question or share your opinion in a family poll.", poll: "FAMILY POLL", quiz: "Daily quiz", familyPoll: "Family poll", titleLabel: "Short title", question: "Question", pollQuestion: "Poll question", choices: "Answer options (one per line)", correct: "Correct answer", explanation: "Short explanation", reference: "Source or context (optional)", closes: "Response deadline", publish: "Publish activity", publishing: "Publishing…", answered: "Your answer has been saved.", voted: "Your vote has been saved.", result: "Results", right: "Correct answer!", wrong: "Good try—learn something new today.", expired: "Closed", closesAt: "Closes", delete: "Delete", deleteConfirm: "Permanently delete this daily activity and its results?", noItems: "No daily activities are open right now. Check back soon.", submit: "Submit answer", pollSubmit: "Vote", remaining: "Time left", referenceLabel: "Reference", loadError: "Could not load Sajra Daily.", optionsError: "Enter 2 to 5 answer options.", sourceHelp: "Add a reliable reference when publishing Islamic knowledge questions."
+    eyebrow: "روزانہ چیلنج", title: "روزانہ چیلنج", intro: "Join a quick family-history question or share your opinion in a family poll.", poll: "FAMILY POLL", quiz: "Daily quiz", familyPoll: "Family poll", titleLabel: "Short title", question: "Question", pollQuestion: "Poll question", choices: "Answer options (one per line)", correct: "Correct answer", explanation: "Short explanation", reference: "Source or context (optional)", closes: "Response deadline", publish: "Publish activity", publishing: "Publishing…", answered: "Your answer has been saved.", voted: "Your vote has been saved.", result: "Results", right: "Correct answer!", wrong: "Good try—learn something new today.", expired: "Closed", closesAt: "Closes", delete: "Delete", deleteConfirm: "Permanently delete this daily activity and its results?", noItems: "No daily activities are open right now. Check back soon.", submit: "Submit answer", pollSubmit: "Vote", remaining: "Time left", referenceLabel: "Reference", loadError: "Could not load Daily Challenge.", optionsError: "Enter 2 to 5 answer options.", sourceHelp: "Add a reliable reference when publishing Islamic knowledge questions."
   }, [ur]);
   const refresh = useCallback(async () => {
     const data = await callDaily("list_daily_activities", {}, member);
@@ -154,7 +154,7 @@ export function SajraDaily({ isStaff, language, member }: { isStaff: boolean; la
   }
 
   async function removeParticipant(item: DailyItem, participant: DailyParticipant) {
-    if (!window.confirm(`Remove ${participant.displayName} from the Sajra Daily public list and clear their answers?`)) return;
+    if (!window.confirm(`Remove ${participant.displayName} from the Daily Challenge public list and clear their answers?`)) return;
     setBusy(true); setError(""); setActionId(`participant-${participant.id}`);
     try {
       await callDaily("delete_daily_participant", { participantId: participant.id }, member);
@@ -166,8 +166,8 @@ export function SajraDaily({ isStaff, language, member }: { isStaff: boolean; la
   const quizItems = items.filter((item) => item.kind === "quiz");
   const pollItems = items.filter((item) => item.kind === "poll");
 
-  return <section className="section family-feature-page sajra-daily-page" dir={ur ? "rtl" : "ltr"}>
-    <div className="section-head"><div><span className="eyebrow">{labels.eyebrow}</span><h2 className="section-title" style={{ marginTop: 12 }}>{labels.title}</h2><p className="section-subtitle">{labels.intro}</p></div>{isStaff ? <button className="btn" type="button" onClick={() => { setSetupOpen(true); setPublishError(""); setPublishNotice(""); }}>{ur ? "سرگرمی شامل کریں" : "Add activity"}</button> : null}</div>
+  return <section className={`section family-feature-page sajra-daily-page${isAdminEditor ? " is-admin-editor" : ""}`} dir={ur ? "rtl" : "ltr"}>
+    <div className="section-head"><div><span className="eyebrow">{ur ? "روزانہ چیلنج" : "DAILY CHALLENGE"}</span><h2 className="section-title" style={{ marginTop: 12 }}>{ur ? "روزانہ چیلنج" : "Daily Challenge"}</h2>{!isAdminEditor ? <p className="section-subtitle">{labels.intro}</p> : null}</div>{isStaff ? <button className="btn" type="button" onClick={() => { setSetupOpen(true); setPublishError(""); setPublishNotice(""); }}>{ur ? "سرگرمی شامل کریں" : "Add Activity"}</button> : null}</div>
     {error ? <p className="notice danger" role="alert">{error}</p> : null}{notice ? <p className="notice success" role="status">{notice}</p> : null}
     {isStaff && setupOpen ? <FeatureModal title={ur ? "روزانہ سرگرمی بنائیں" : "Create a daily activity"} onClose={() => setSetupOpen(false)}><form className="notice feature-form quiz-setup-form sajra-daily-create" onSubmit={(event) => void publish(event)}>
       <strong className="feature-form-title">{ur ? "روزانہ سرگرمی شائع کریں" : "Create a daily activity"}</strong>
@@ -190,13 +190,13 @@ export function SajraDaily({ isStaff, language, member }: { isStaff: boolean; la
       const savedToday = (item.myAnswers ?? []).filter((entry) => (entry.cycleNumber ?? 0) === batch.cycleNumber && batch.questionIndices.includes(entry.questionIndex));
       const completedToday = batch.questionIndices.length > 0 && batch.questionIndices.every((questionIndex) => savedToday.some((entry) => entry.questionIndex === questionIndex));
       return <article className="card sajra-daily-card" key={`leaderboard-${item.id}`}>
-        {isStaff ? <div className="sajra-daily-card-head"><div /><button className="btn-ghost" type="button" disabled={busy} onClick={() => void remove(item)}>{actionId === `delete-${item.id}` ? "Deleting..." : labels.delete}</button></div> : null}
-        {completedToday ? <DailyQuizRunner key={`completion-${item.id}-${batch.cycleNumber}-${batch.dayInCycle}`} activity={item} language={language} member={member} celebrateCompleted onParticipantSaved={() => void refresh()} /> : null}
+        {isStaff ? <div className="sajra-daily-card-head"><div><h3>{item.title}</h3></div><button className="btn-ghost" type="button" disabled={busy} onClick={() => void remove(item)}>{actionId === `delete-${item.id}` ? "Deleting..." : labels.delete}</button></div> : null}
+        {!isAdminEditor && completedToday ? <DailyQuizRunner key={`completion-${item.id}-${batch.cycleNumber}-${batch.dayInCycle}`} activity={item} language={language} member={member} celebrateCompleted onParticipantSaved={() => void refresh()} /> : null}
         <DailyParticipantList participants={item.participants ?? []} isStaff={isStaff} busyId={actionId.startsWith("participant-") ? actionId.slice("participant-".length) : ""} onDelete={(participant) => void removeParticipant(item, participant)} />
       </article>;
     })}
     <div className="sajra-daily-list">
-      {pollItems.length ? pollItems.map((item) => {
+      {!isAdminEditor && pollItems.length ? pollItems.map((item) => {
         const closed = Date.parse(item.endsAt) <= tick;
         const answered = item.answered || closed;
         const counts = item.counts ?? item.options.map(() => 0);
@@ -334,10 +334,11 @@ function DailyParticipantList({ participants, isStaff, busyId, onDelete }: { par
   </section>;
 }
 
-export function SajraDailyPreview({ language, onOpen, member }: { language: Language; onOpen: () => void; member?: DailyMemberIdentity }) {
+export function SajraDailyPreview({ language, onOpen, member, isStaff = false }: { language: Language; onOpen: () => void; member?: DailyMemberIdentity; isStaff?: boolean }) {
   const [activity, setActivity] = useState<DailyItem | null>(null);
   const [dismissedKey, setDismissedKey] = useState(() => { try { return localStorage.getItem("sajra-daily-dismissed-challenge-v1") ?? ""; } catch { return ""; } });
   useEffect(() => {
+    if (isStaff) return;
     let active = true;
     const load = () => void callDaily("list_daily_activities", {}, member).then((data) => {
       const list = Array.isArray(data.activities) ? data.activities as DailyItem[] : [];
@@ -349,7 +350,7 @@ export function SajraDailyPreview({ language, onOpen, member }: { language: Lang
     const poll = window.setInterval(load, 30000);
     window.addEventListener("focus", load);
     return () => { active = false; window.clearInterval(poll); window.removeEventListener("focus", load); };
-  }, [member?.memberId, member?.memberToken]);
+  }, [isStaff, member?.memberId, member?.memberToken]);
   const challengeQuestions = activity?.questions?.length ? activity.questions : activity ? [{ prompt: activity.prompt, options: activity.options }] : [];
   const challengeBatch = activity ? activityBatchInfo(activity, challengeQuestions.length) : null;
   const challengeKey = activity && challengeBatch ? `${activity.id}:${challengeBatch.cycleNumber}:${challengeBatch.dayInCycle}:${JSON.stringify(challengeQuestions)}` : "";
@@ -358,12 +359,12 @@ export function SajraDailyPreview({ language, onOpen, member }: { language: Lang
     setDismissedKey(challengeKey);
     try { localStorage.setItem("sajra-daily-dismissed-challenge-v1", challengeKey); } catch { /* keep this visit's state even when storage is unavailable */ }
   }, [challengeKey]);
-  if (!activity) return null;
+  if (isStaff || !activity) return null;
   if (dismissedKey === challengeKey) return null;
   const ur = language === "ur";
   return <section className="section sajra-daily-preview-section">
     <article className="card sajra-daily-preview">
-      <div className="sajra-daily-preview-content"><span className="eyebrow">{ur ? "TODAY'S SAJRA CHALLENGE" : "TODAY'S SAJRA CHALLENGE"}</span><h2>{activity.title}</h2></div>
+      <div className="sajra-daily-preview-content"><span className="eyebrow">{ur ? "آج کا روزانہ چیلنج" : "TODAY'S DAILY CHALLENGE"}</span><h2>{activity.title}</h2></div>
       {activity.kind === "quiz" ? <DailyQuizRunner key={challengeKey} activity={activity} language={language} member={member} onCompleted={handleCompleted} onParticipantSaved={() => void callDaily("list_daily_activities", {}, member).then((data) => { const list = Array.isArray(data.activities) ? data.activities as DailyItem[] : []; const current = list.find((item) => item.kind === "quiz"); if (current) setActivity(current); }).catch(() => {})} /> : <><p>{activity.prompt}</p><button className="btn" type="button" onClick={onOpen}>{ur ? "Take part" : "Take part"}</button></>}
     </article>
   </section>;

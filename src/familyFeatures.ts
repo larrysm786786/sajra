@@ -1,7 +1,8 @@
 import { getSupabaseClient } from "./supabase";
 
-export type MemberPhotoSubmission = { id: string; memberId: number; caption: string | null; mediaPath: string; status: "pending" | "approved" | "rejected"; submittedAt: string; mediaUrl?: string | null };
-export type PublicMemberGalleryPhoto = { id: string; memberId: number; memberName: string; memberUniqueId: string | null; caption: string | null; submittedAt: string; mediaUrl: string };
+export type MemberPhotoSubmission = { id: string; memberId: number; caption: string | null; mediaPath: string; mediaType: "image" | "video"; status: "pending" | "approved" | "rejected"; submittedAt: string; mediaUrl?: string | null };
+export type PublicMemberGalleryPhoto = { id: string; memberId: number; memberName: string; memberUniqueId: string | null; caption: string | null; mediaType: "image" | "video"; submittedAt: string; mediaUrl: string; likes: number; liked: boolean };
+export type MemberGalleryComment = { id: string; author: string; body: string; createdAt: string };
 export type Competition = { id: string; title: string; description: string | null; prize: string; startsAt: string; endsAt: string; durationSeconds: number; status: "draft" | "open" | "closed" | "completed" | "cancelled"; winnerEntryId?: string | null; winnerName?: string | null; winnerFatherName?: string | null; winnerScore?: number | null; isWinner?: boolean; prizeHandoverStatus?: "pending" | "contacted" | "handed_over"; prizeHandoverNote?: string | null; entries?: number };
 export type QuizQuestion = { id?: string; prompt: string; choices: string[]; correctIndex: number };
 export type PublicQuizQuestion = { id: string; prompt: string; choices: string[] };
@@ -25,13 +26,16 @@ async function invoke(action: string, payload: Record<string, unknown> = {}) {
   return data as Record<string, unknown>;
 }
 
-export async function uploadFamilyFeatureMedia(file: File, purpose: "member_photo", memberId?: number): Promise<{ path: string; type: string }> {
+export async function uploadFamilyFeatureMedia(file: File, purpose: "member_photo", memberId?: number, memberToken?: string): Promise<{ path: string; type: string }> {
   const mediaType = file.type.toLowerCase();
-  const allowed = ["image/jpeg", "image/png", "image/webp"];
-  const maxBytes = mediaType.startsWith("audio/") ? 10 * 1024 * 1024 : 8 * 1024 * 1024;
-  if (!allowed.includes(mediaType)) throw new Error("Choose a JPG, PNG or WebP photo.");
-  if (file.size > maxBytes) throw new Error(`File is too large. Maximum size is ${Math.round(maxBytes / 1024 / 1024)} MB.`);
-  const upload = await invoke("create_upload", { purpose, memberId, mediaType, fileName: file.name });
+  const imageTypes = ["image/jpeg", "image/png", "image/webp"];
+  const videoTypes = ["video/mp4", "video/webm", "video/quicktime", "video/3gpp", "video/3gpp2", "video/x-m4v"];
+  const isVideo = videoTypes.includes(mediaType);
+  const maxBytes = isVideo ? 50 * 1024 * 1024 : 8 * 1024 * 1024;
+  if (![...imageTypes, ...videoTypes].includes(mediaType)) throw new Error("Choose a JPG, PNG, WebP, MP4, WebM or MOV file.");
+  if (file.size > maxBytes) throw new Error(`File is too large. Maximum size is ${isVideo ? 50 : 8} MB.`);
+  if (!Number.isSafeInteger(memberId) || !memberToken) throw new Error("Sign in to your Sajra member profile before uploading.");
+  const upload = await invoke("create_upload", { purpose, memberId, memberToken, mediaType, fileSize: file.size, fileName: file.name });
   const path = String(upload.path ?? "");
   const token = String(upload.token ?? "");
   if (!path || !token) throw new Error("Could not prepare a secure media upload.");
@@ -43,11 +47,28 @@ export async function uploadFamilyFeatureMedia(file: File, purpose: "member_phot
 }
 
 export async function listMemberPhotos(memberId: number) { return (await invoke("list_member_photos", { memberId })).photos as MemberPhotoSubmission[]; }
+let fallbackGalleryViewerToken = "";
+export function getGalleryViewerToken() {
+  try {
+    const existing = localStorage.getItem("sajra-gallery-viewer-token-v1");
+    if (existing && /^[a-f0-9]{64}$/i.test(existing)) return existing;
+    const bytes = new Uint8Array(32); crypto.getRandomValues(bytes);
+    const token = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+    localStorage.setItem("sajra-gallery-viewer-token-v1", token);
+    return token;
+  } catch {
+    if (!fallbackGalleryViewerToken) { const bytes = new Uint8Array(32); crypto.getRandomValues(bytes); fallbackGalleryViewerToken = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join(""); }
+    return fallbackGalleryViewerToken;
+  }
+}
 export async function listPublicMemberGallery(page = 0) {
-  const result = await invoke("list_public_member_gallery", { page });
+  const result = await invoke("list_public_member_gallery", { page, viewerToken: getGalleryViewerToken() });
   return { photos: result.photos as PublicMemberGalleryPhoto[], hasMore: Boolean(result.hasMore) };
 }
-export async function submitMemberPhoto(input: { memberId: number; caption: string; mediaPath: string }) { return (await invoke("submit_member_photo", input)).submission as MemberPhotoSubmission; }
+export async function toggleMemberGalleryLike(photoId: string) { return await invoke("toggle_member_gallery_like", { photoId, viewerToken: getGalleryViewerToken() }) as { liked: boolean; likes: number }; }
+export async function listMemberGalleryComments(photoId: string) { return (await invoke("list_member_gallery_comments", { photoId })).comments as MemberGalleryComment[]; }
+export async function addMemberGalleryComment(photoId: string, body: string) { return (await invoke("add_member_gallery_comment", { photoId, body, viewerToken: getGalleryViewerToken() })).comment as MemberGalleryComment; }
+export async function submitMemberPhoto(input: { memberId: number; memberToken: string; caption: string; mediaPath: string; mediaType: string }) { return (await invoke("submit_member_photo", input)).submission as MemberPhotoSubmission; }
 export async function listPendingMemberPhotos() { return (await invoke("list_pending_member_photos")).photos as MemberPhotoSubmission[]; }
 export async function countPendingMemberPhotos() { return Number((await invoke("count_pending_member_photos")).count ?? 0); }
 const PENDING_GALLERY_CLEANUP_KEY = "sajra-pending-gallery-cleanup-v1";
