@@ -132,7 +132,7 @@ Deno.serve(async (req) => {
     const sessionToken = randomToken();
     const { error: sessionError } = await admin.from("member_profile_access").update({
       failed_attempts: 0, locked_until: null, session_hash: await hashToken(sessionToken),
-      session_expires_at: new Date(Date.now() + 30 * 60 * 1000).toISOString(), updated_at: new Date().toISOString()
+      session_expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(), updated_at: new Date().toISOString()
     }).eq("member_id", member.id);
     if (sessionError) return fail("Could not start your member session.", 500);
     // Login history is best-effort so an audit-table outage never blocks a valid member login.

@@ -222,7 +222,7 @@ Deno.serve(async (req) => {
     const loadDailyParticipants = async () => {
       const rows: Array<Record<string, unknown>> = [];
       for (let offset = 0; ; offset += 1000) {
-        const { data, error } = await admin.from("sajra_daily_participants").select("id,activity_id,participant_hash,participant_type,display_name,unique_id,cycle_number,score,question_count,completed_at").in("activity_id", ids).order("completed_at", { ascending: false }).range(offset, offset + 999);
+        const { data, error } = await admin.from("sajra_daily_participants").select("id,activity_id,participant_hash,participant_type,display_name,unique_id,cycle_number,batch_day,score,question_count,completed_at").in("activity_id", ids).order("completed_at", { ascending: false }).range(offset, offset + 999);
         if (error) return { data: null, error };
         rows.push(...(data ?? []));
         if (!data || data.length < 1000) return { data: rows, error: null };
@@ -249,7 +249,7 @@ Deno.serve(async (req) => {
       const questionResults = (questionResponses ?? []).filter((entry) => entry.activity_id === item.id);
       const myQuestionResults = (myQuestionResponses ?? []).filter((entry) => entry.activity_id === item.id).map((entry) => ({ questionIndex: entry.question_index, answerIndex: entry.answer_index, correct: entry.is_correct, cycleNumber: entry.cycle_number }));
       const activityParticipants = (dailyParticipants ?? []).filter((entry) => entry.activity_id === item.id && (item.kind !== "quiz" || !dailyBatch || entry.cycle_number === dailyBatch.cycleNumber));
-      const myParticipant = activityParticipants.find((entry) => entry.participant_hash === participantHash);
+      const myParticipant = activityParticipants.find((entry) => entry.participant_hash === participantHash && (item.kind !== "quiz" || !dailyBatch || entry.batch_day === dailyBatch.dayInCycle));
       if (item.kind === "quiz" && own && myQuestionResults.length === 0) myQuestionResults.push({ questionIndex: 0, answerIndex: own.answer_index, correct: Boolean(own.is_correct), cycleNumber: 0 });
       const uniqueQuizParticipants = new Set(questionResults.map((entry) => entry.participant_hash)).size;
       const pollResultsVisible = item.kind === "poll" && (Boolean(own) || Date.now() >= Date.parse(item.ends_at));
@@ -364,7 +364,7 @@ Deno.serve(async (req) => {
     const { data: participant, error: saveError } = await admin.from("sajra_daily_participants").upsert({
       activity_id: activityId, participant_hash: participantHash, participant_type: participantType,
       display_name: displayName, unique_id: uniqueId, member_id: memberId,
-      cycle_number: batch.cycleNumber, score, question_count: questionCount, completed_at: new Date().toISOString()
+      cycle_number: batch.cycleNumber, batch_day: batch.dayInCycle, score, question_count: questionCount, completed_at: new Date().toISOString()
     }, { onConflict: "activity_id,participant_hash" }).select("id,participant_type,display_name,unique_id,score,question_count,completed_at").single();
     if (saveError || !participant) return fail("Could not add your result to the public participants list.", 500);
     return respond({ saved: true, participant: { id: participant.id, participantType: participant.participant_type, displayName: participant.display_name, uniqueId: participant.unique_id, score: participant.score, questionCount: participant.question_count, completedAt: participant.completed_at } });

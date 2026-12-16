@@ -115,7 +115,7 @@ import AppUpdaterCard, { appNotifications, appPrint, checkForAppUpdate } from ".
 import { BranchPage } from "./FamilyTools";
 import { FamilyFeaturePages, MemberGallery, MemberGalleryReview } from "./FamilyFeaturePages";
 import { SajraDaily, SajraDailyPreview } from "./SajraDaily";
-import { MemberPasswordSettings, MemberSelfService, MEMBER_PROFILE_SESSION_KEY, readMemberProfileSession } from "./MemberSelfService";
+import { MemberPasswordSettings, MemberSelfService, MEMBER_PROFILE_SESSION_DURATION_MS, clearMemberProfileSession, persistMemberProfileSession, readMemberProfileSession } from "./MemberSelfService";
 import type { MemberProfileSession } from "./MemberSelfService";
 import { countPendingMemberPhotos, deleteMemberGallery, retryPendingGalleryCleanup } from "./familyFeatures";
 import type { StringKey } from "./i18n";
@@ -1216,12 +1216,14 @@ export default function App() {
   }, [canReviewMemberGallery, isLoggedIn]);
   useEffect(() => {
     if (!memberProfileSession) return;
-    const delay = Math.max(0, memberProfileSession.expiresAt - Date.now());
-    const timer = window.setTimeout(() => {
-      sessionStorage.removeItem(MEMBER_PROFILE_SESSION_KEY);
-      setMemberProfileSession(null);
-    }, delay);
-    return () => window.clearTimeout(timer);
+    const checkExpiry = () => {
+      if (memberProfileSession.expiresAt <= Date.now()) {
+        clearMemberProfileSession();
+        setMemberProfileSession(null);
+      }
+    };
+    const timer = window.setInterval(checkExpiry, 60_000);
+    return () => window.clearInterval(timer);
   }, [memberProfileSession]);
   const language = state.language;
   // Shown at the top of the hamburger nav for a logged-in admin/editor. The account itself has
@@ -1857,11 +1859,11 @@ export default function App() {
         persistRememberedLogin(identifier, loginPassword, rememberMe);
         const session: MemberProfileSession = {
           token: result.sessionToken,
-          expiresAt: Date.now() + 29 * 60 * 1000,
+          expiresAt: Date.now() + MEMBER_PROFILE_SESSION_DURATION_MS,
           setupRequired: result.setupRequired,
           member: result.member
         };
-        try { sessionStorage.setItem(MEMBER_PROFILE_SESSION_KEY, JSON.stringify(session)); } catch { /* Keep the current login flow usable if storage is blocked. */ }
+        persistMemberProfileSession(session);
         setMemberProfileSession(session);
         if (result.setupRequired) {
           setMemberSetupRequired(true);
@@ -1919,7 +1921,7 @@ export default function App() {
       await setMemberProfilePassword(memberProfileSession.token, memberSetupPassword);
       persistRememberedLogin(loginEmail.trim(), memberSetupPassword, rememberMe);
       const session = { ...memberProfileSession, setupRequired: false };
-      try { sessionStorage.setItem(MEMBER_PROFILE_SESSION_KEY, JSON.stringify(session)); } catch { /* The active session can still continue. */ }
+      persistMemberProfileSession(session);
       setMemberProfileSession(session);
       setMemberSetupRequired(false);
       setMemberSetupPassword("");
@@ -1953,7 +1955,7 @@ export default function App() {
 
   function logout() {
     void signOutSupabase();
-    try { sessionStorage.removeItem(MEMBER_PROFILE_SESSION_KEY); } catch { /* Clear app state even when storage is unavailable. */ }
+    clearMemberProfileSession();
     setMemberProfileSession(null);
     setMfaPending(false);
     setMfaFactorId("");
@@ -1961,7 +1963,7 @@ export default function App() {
   }
 
   function logoutMemberProfile() {
-    try { sessionStorage.removeItem(MEMBER_PROFILE_SESSION_KEY); } catch { /* Clear app state even when storage is unavailable. */ }
+    clearMemberProfileSession();
     setMemberProfileSession(null);
     navigate({ page: "home" });
   }
@@ -3772,7 +3774,7 @@ export default function App() {
                     <span className="eyebrow">{tGender(language, member.gender)}</span>
                     {memberProfileSession && !memberProfileSession.setupRequired && Number(memberProfileSession.member.id) === member.id ? <div className="member-profile-auth-actions">
                       <IconActionButton icon="edit" label={language === "ur" ? "پروفائل میں ترمیم" : "Edit my profile"} onClick={() => navigate({ page: "memberProfile" })} />
-                      <IconActionButton icon="logout" label={language === "ur" ? "لاگ آؤٹ" : "Log out"} className="btn-ghost" onClick={() => { sessionStorage.removeItem(MEMBER_PROFILE_SESSION_KEY); setMemberProfileSession(null); }} />
+                      <IconActionButton icon="logout" label={language === "ur" ? "لاگ آؤٹ" : "Log out"} className="btn-ghost" onClick={() => { clearMemberProfileSession(); setMemberProfileSession(null); }} />
                     </div> : null}
                   </div>
                   {member.dod ? <span className="in-memory-badge">{t(language, "inLovingMemoryLabel")}</span> : null}
@@ -5373,18 +5375,17 @@ export default function App() {
               <NavLink active={route.page === "guide"} onClick={() => { navigate({ page: "guide" }); setMobileNavOpen(false); }}>{NAV_LABELS[language].guide}</NavLink>
               <NavLink active={route.page === "about"} onClick={() => { navigate({ page: "about" }); setMobileNavOpen(false); }}>{NAV_LABELS[language].about}</NavLink>
               <NavLink active={route.page === "settings"} badge={appUpdateAvailable ? 1 : 0} language={language} onClick={() => { navigate({ page: "settings" }); setMobileNavOpen(false); }}>{t(language, "navSettingsLabel")}</NavLink>
-              <button
+              {isHeaderLoggedIn ? <button
                 type="button"
                 className="navlink native-menu-auth"
                 onClick={() => {
                   setMobileNavOpen(false);
                   if (isLoggedIn) logout();
-                  else if (isMemberLoggedIn) logoutMemberProfile();
-                  else navigate({ page: "admin" });
+                  else logoutMemberProfile();
                 }}
               >
-                {isHeaderLoggedIn ? t(language, "logoutButton") : t(language, "navLoginLabel")}
-              </button>
+                {t(language, "logoutButton")}
+              </button> : null}
             </div>
           ) : <>
           {isLoggedIn || isMemberLoggedIn ? (

@@ -20,7 +20,11 @@ type DailyItem = {
   dailyCycleNumber?: number; dailyBatchDay?: number; dailyQuestionIndices?: number[];
 };
 const TOKEN_KEY = "sajra-daily-participant-v1";
+const GUEST_NAME_KEY = "sajra-daily-guest-name-v1";
 const DAILY_QUESTION_BATCH_SIZE = 5;
+function readGuestName() {
+  try { return localStorage.getItem(GUEST_NAME_KEY) ?? ""; } catch { return ""; }
+}
 function indiaDayNumber(value: string | number) {
   const shifted = new Date(new Date(value).getTime() + 330 * 60 * 1000);
   return Math.floor(Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate()) / 86400000);
@@ -223,7 +227,7 @@ function DailyQuizRunner({ activity, language, isClosed = false, member, onCompl
   const [score, setScore] = useState(() => saved.filter((entry) => entry.correct).length);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ correct: boolean } | { error: string } | null>(null);
-  const [participantName, setParticipantName] = useState(activity.myParticipant?.displayName ?? "");
+  const [participantName, setParticipantName] = useState(activity.myParticipant?.displayName ?? readGuestName());
   const [participantSaved, setParticipantSaved] = useState(() => Boolean(activity.myParticipant));
   const [participantBusy, setParticipantBusy] = useState(false);
   const [participantError, setParticipantError] = useState("");
@@ -249,6 +253,7 @@ function DailyQuizRunner({ activity, language, isClosed = false, member, onCompl
     participantLock.current = true; setParticipantBusy(true); setParticipantError("");
     try {
       await callDaily("complete_daily_quiz", { activityId: activity.id, cycleNumber: batch.cycleNumber, participantName: member ? undefined : savedName }, member);
+      if (!member && savedName) { try { localStorage.setItem(GUEST_NAME_KEY, savedName); } catch { /* Name can be entered again if storage is unavailable. */ } }
       setParticipantSaved(true); onParticipantSaved?.();
     } catch (reason) { setParticipantError(reason instanceof Error ? reason.message : "Could not add your result to the public list."); }
     finally { participantLock.current = false; setParticipantBusy(false); }

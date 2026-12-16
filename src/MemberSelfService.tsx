@@ -6,6 +6,7 @@ import { submitMemberPhoto, uploadFamilyFeatureMedia } from "./familyFeatures";
 import { t } from "./i18n";
 
 export const MEMBER_PROFILE_SESSION_KEY = "sajra-member-profile-session";
+export const MEMBER_PROFILE_SESSION_DURATION_MS = 29 * 24 * 60 * 60 * 1000;
 
 export type MemberProfileSession = {
   token: string;
@@ -16,17 +17,34 @@ export type MemberProfileSession = {
 
 export function readMemberProfileSession(): MemberProfileSession | null {
   try {
-    const stored = sessionStorage.getItem(MEMBER_PROFILE_SESSION_KEY);
+    const stored = localStorage.getItem(MEMBER_PROFILE_SESSION_KEY) ?? sessionStorage.getItem(MEMBER_PROFILE_SESSION_KEY);
     if (!stored) return null;
     const value = JSON.parse(stored) as MemberProfileSession;
     if (!value.token || !value.expiresAt || value.expiresAt <= Date.now() || !value.member?.id) {
-      sessionStorage.removeItem(MEMBER_PROFILE_SESSION_KEY);
+      clearMemberProfileSession();
       return null;
     }
+    persistMemberProfileSession(value);
     return value;
   } catch {
     return null;
   }
+}
+
+export function persistMemberProfileSession(session: MemberProfileSession | null) {
+  try {
+    if (session) localStorage.setItem(MEMBER_PROFILE_SESSION_KEY, JSON.stringify(session));
+    else localStorage.removeItem(MEMBER_PROFILE_SESSION_KEY);
+  } catch { /* Fall back to this WebView session if persistent storage is unavailable. */ }
+  try {
+    if (session) sessionStorage.setItem(MEMBER_PROFILE_SESSION_KEY, JSON.stringify(session));
+    else sessionStorage.removeItem(MEMBER_PROFILE_SESSION_KEY);
+  } catch { /* Keep the in-memory session active when storage is blocked. */ }
+}
+
+export function clearMemberProfileSession() {
+  try { localStorage.removeItem(MEMBER_PROFILE_SESSION_KEY); } catch { /* Best effort. */ }
+  try { sessionStorage.removeItem(MEMBER_PROFILE_SESSION_KEY); } catch { /* Best effort. */ }
 }
 
 const copy = {
@@ -120,18 +138,17 @@ export function MemberSelfService({
   useEffect(() => {
     if (!auth) return;
     const timer = window.setTimeout(() => {
-      persistSession(null);
-      setSetupRequired(false);
-    }, Math.max(0, auth.expiresAt - Date.now()));
+      if (auth.expiresAt <= Date.now()) {
+        persistSession(null);
+        setSetupRequired(false);
+      }
+    }, Math.min(Math.max(0, auth.expiresAt - Date.now()), 2_147_000_000));
     return () => window.clearTimeout(timer);
   }, [auth]);
 
   function persistSession(next: MemberProfileSession | null) {
     setAuth(next);
-    try {
-      if (next) sessionStorage.setItem(MEMBER_PROFILE_SESSION_KEY, JSON.stringify(next));
-      else sessionStorage.removeItem(MEMBER_PROFILE_SESSION_KEY);
-    } catch { /* The active page remains usable if browser storage is unavailable. */ }
+    persistMemberProfileSession(next);
     onSessionChange?.(next);
   }
 
@@ -232,7 +249,7 @@ export function MemberPasswordSettings({ language, session, onSessionChange }: {
       if (password !== confirmPassword) throw new Error("Passwords do not match.");
       await setMemberProfilePassword(session.token, password);
       const updated = { ...session, setupRequired: false };
-      sessionStorage.setItem(MEMBER_PROFILE_SESSION_KEY, JSON.stringify(updated));
+      persistMemberProfileSession(updated);
       onSessionChange(updated);
       setPassword(""); setConfirmPassword(""); setSaved(true);
     } catch (cause) {
