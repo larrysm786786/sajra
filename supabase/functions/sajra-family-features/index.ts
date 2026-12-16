@@ -501,6 +501,25 @@ Deno.serve(async (req) => {
     return respond({ ok: true });
   }
 
+  if (action === "list_public_member_gallery") {
+    const page = Number(body.page ?? 0);
+    if (!Number.isSafeInteger(page) || page < 0 || page > 100000) return fail("Invalid gallery page.");
+    const pageSize = 48, start = page * pageSize;
+    const [{ data, error }, { data: stateData, error: stateError }] = await Promise.all([
+      admin.from("member_gallery_submissions").select("id,member_id,caption,media_path,submitted_at").eq("status", "approved").not("media_path", "is", null).order("submitted_at", { ascending: false }).range(start, start + pageSize - 1),
+      admin.from("sajra_state").select("state").eq("id", "main").maybeSingle()
+    ]);
+    if (error || stateError) return fail("Could not load family gallery photos.", 500);
+    const members = new Map<number, { name: string; uniqueId: string | null }>((stateData?.state?.members ?? []).map((member: { id: number; name?: string; uniqueId?: string | null }) => [member.id, { name: text(member.name, 180) || `Member #${member.id}`, uniqueId: text(member.uniqueId, 40) || null }]));
+    const rows = data ?? [];
+    const photos = await Promise.all(rows.map(async row => {
+      const member = members.get(row.member_id);
+      const mediaUrl = await signed(row.media_path);
+      return mediaUrl ? { id: row.id, memberId: row.member_id, memberName: member?.name ?? `Member #${row.member_id}`, memberUniqueId: member?.uniqueId ?? null, caption: row.caption, submittedAt: row.submitted_at, mediaUrl } : null;
+    }));
+    return respond({ photos: photos.filter(Boolean), hasMore: rows.length === pageSize });
+  }
+
   if (action === "list_member_photos") {
     const memberId = Number(body.memberId);
     if (!Number.isSafeInteger(memberId) || memberId <= 0) return fail("Invalid member.");

@@ -113,7 +113,7 @@ import { t, tGender } from "./i18n";
 import SajraChat from "./SajraChat";
 import AppUpdaterCard, { appNotifications, appPrint, checkForAppUpdate } from "./AppUpdater";
 import { BranchPage } from "./FamilyTools";
-import { FamilyFeaturePages, MemberGallery, MemberGalleryReview } from "./FamilyFeaturePages";
+import { FamilyFeaturePages, FamilyReels, MemberGallery, MemberGalleryReview } from "./FamilyFeaturePages";
 import { SajraDaily, SajraDailyPreview } from "./SajraDaily";
 import { MemberPasswordSettings, MemberSelfService, MEMBER_PROFILE_SESSION_DURATION_MS, clearMemberProfileSession, persistMemberProfileSession, readMemberProfileSession } from "./MemberSelfService";
 import type { MemberProfileSession } from "./MemberSelfService";
@@ -290,7 +290,7 @@ function parseRoute(): RouteState {
   // Keep old shared links working while the public route now uses its accurate name.
   const page = routePage === "calendar" ? "notifications" : routePage;
   if ((page === "member" || page === "branch" || page === "update") && id) return { page, memberId: Number(id) || undefined, ...(page === "update" ? { updateToken: new URLSearchParams(query).get("token") ?? undefined } : {}) };
-  if (page === "home" || page === "tree" || page === "gallery" || page === "admin" || page === "about" || page === "guide" || page === "roots" || page === "notifications" || page === "settings" || page === "live" || page === "memory" || page === "dua" || page === "update" || page === "memberProfile" || page === "familyBook" || page === "donations" || page === "quiz" || page === "committees" || page === "sajraDaily") {
+  if (page === "home" || page === "tree" || page === "gallery" || page === "reels" || page === "admin" || page === "about" || page === "guide" || page === "roots" || page === "notifications" || page === "settings" || page === "live" || page === "memory" || page === "dua" || page === "update" || page === "memberProfile" || page === "familyBook" || page === "donations" || page === "quiz" || page === "committees" || page === "sajraDaily") {
     return { page };
   }
   return { page: "home" };
@@ -612,6 +612,10 @@ function CalendarIcon() {
   return <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 10h18" /><path d="M12 13.5a3 3 0 1 0 2.8 4 2.4 2.4 0 0 1-2.8-4Z" />
   </svg>;
+}
+
+function ReelsNavIcon() {
+  return <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="m8 3 4 5m1-5 4 5M4 9h16"/><path d="m10 12 5 3-5 3z"/></svg>;
 }
 
 function HomeNavIcon() {
@@ -4658,6 +4662,10 @@ export default function App() {
       return <SajraDaily isStaff={canManageFamilyFeatures} language={language} member={dailyMemberIdentity} />;
     }
 
+    if (route.page === "reels") {
+      return <FamilyReels language={language} onOpenMember={(id) => navigate({ page: "member", memberId: id })} />;
+    }
+
     if (route.page === "quiz" || route.page === "committees") {
       return <FamilyFeaturePages page={route.page} members={state.members} isStaff={canManageFamilyFeatures} canManage={canManageFamilyFeatures} memberId={isMemberLoggedIn && !memberProfileSession?.setupRequired ? Number(memberProfileSession?.member.id) : undefined} memberToken={isMemberLoggedIn && !memberProfileSession?.setupRequired ? memberProfileSession?.token : undefined} language={language} onBroadcast={broadcastFamilyFeature} onAdminAlert={(message) => void sendAdminAlertNotification("committee_join", message, null)} />;
     }
@@ -5541,19 +5549,22 @@ export default function App() {
 
       {content}
       {isNativeApp ? <nav className="native-bottom-bar" aria-label={language === "ur" ? "ایپ نیویگیشن" : "App navigation"}>
-        <button type="button" className={`native-bottom-item${route.page === "home" ? " active" : ""}`} aria-label={language === "ur" ? "ہوم" : "Home"} title={language === "ur" ? "ہوم" : "Home"} onClick={() => navigate({ page: "home" })}>
+        <button type="button" className={`native-bottom-item native-bottom-home${route.page === "home" ? " active" : ""}`} aria-label={language === "ur" ? "ہوم" : "Home"} title={language === "ur" ? "ہوم" : "Home"} onClick={() => navigate({ page: "home" })}>
           <HomeNavIcon /><span className="native-bottom-label">{language === "ur" ? "ہوم" : "Home"}</span>
         </button>
-        <button type="button" className={`native-bottom-item${hijriCalendarOpen ? " active" : ""}`} aria-label={language === "ur" ? "کیلنڈر" : "Calendar"} title={language === "ur" ? "کیلنڈر" : "Calendar"} onClick={() => { setHijriCalendarDate(new Date()); setHijriCalendarOpen(true); }}>
+        <button type="button" className={`native-bottom-item native-bottom-calendar${hijriCalendarOpen ? " active" : ""}`} aria-label={language === "ur" ? "کیلنڈر" : "Calendar"} title={language === "ur" ? "کیلنڈر" : "Calendar"} onClick={() => { setHijriCalendarDate(new Date()); setHijriCalendarOpen(true); }}>
           <CalendarIcon /><span className="native-bottom-label">{language === "ur" ? "کیلنڈر" : "Calendar"}</span>
         </button>
-        <button type="button" className="native-bottom-item" aria-label={language === "ur" ? "تلاش" : "Search"} title={language === "ur" ? "تلاش" : "Search"} onClick={focusHomeSearch}>
+        <button type="button" className={`native-bottom-item native-bottom-reels${route.page === "reels" ? " active" : ""}`} aria-label={language === "ur" ? "خاندانی تصاویر" : "Reels"} title={language === "ur" ? "خاندانی تصاویر" : "Reels"} onClick={() => navigate({ page: "reels" })}>
+          <ReelsNavIcon /><span className="native-bottom-label">{language === "ur" ? "تصاویر" : "Reels"}</span>
+        </button>
+        <button type="button" className="native-bottom-item native-bottom-search" aria-label={language === "ur" ? "تلاش" : "Search"} title={language === "ur" ? "تلاش" : "Search"} onClick={focusHomeSearch}>
           <SearchNavIcon /><span className="native-bottom-label">{language === "ur" ? "تلاش" : "Search"}</span>
         </button>
-        <button type="button" className={`native-bottom-item${route.page === "notifications" ? " active" : ""}`} aria-label={language === "ur" ? "اطلاعات" : "Alerts"} title={language === "ur" ? "اطلاعات" : "Alerts"} onClick={() => { setNotificationListOpen(false); navigate({ page: "notifications" }); }}>
+        <button type="button" className={`native-bottom-item native-bottom-alerts${route.page === "notifications" ? " active" : ""}`} aria-label={language === "ur" ? "اطلاعات" : "Alerts"} title={language === "ur" ? "اطلاعات" : "Alerts"} onClick={() => { setNotificationListOpen(false); navigate({ page: "notifications" }); }}>
           <span className="native-bottom-icon-wrap"><BellIcon />{notificationBellBadgeCount > 0 ? <span className="native-bottom-badge">{notificationBellBadgeCount > 99 ? "99+" : formatNumber(notificationBellBadgeCount, language)}</span> : null}</span><span className="native-bottom-label">{language === "ur" ? "اطلاعات" : "Alerts"}</span>
         </button>
-        <button type="button" className={`native-bottom-item${route.page === "settings" ? " active" : ""}`} aria-label={language === "ur" ? "ترتیبات" : "Settings"} title={language === "ur" ? "ترتیبات" : "Settings"} onClick={() => navigate({ page: "settings" })}>
+        <button type="button" className={`native-bottom-item native-bottom-settings${route.page === "settings" ? " active" : ""}`} aria-label={language === "ur" ? "ترتیبات" : "Settings"} title={language === "ur" ? "ترتیبات" : "Settings"} onClick={() => navigate({ page: "settings" })}>
           <SettingsNavIcon /><span className="native-bottom-label">{language === "ur" ? "ترتیبات" : "Settings"}</span>
         </button>
         <button type="button" className="native-bottom-item native-bottom-auth" aria-label={isHeaderLoggedIn ? t(language, "settingsTitle") : t(language, "navLoginLabel")} title={isHeaderLoggedIn ? t(language, "settingsTitle") : t(language, "navLoginLabel")} onClick={() => isHeaderLoggedIn ? navigate({ page: "settings" }) : navigate({ page: "admin" })}>

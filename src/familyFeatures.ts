@@ -1,6 +1,7 @@
 import { getSupabaseClient } from "./supabase";
 
 export type MemberPhotoSubmission = { id: string; memberId: number; caption: string | null; mediaPath: string; status: "pending" | "approved" | "rejected"; submittedAt: string; mediaUrl?: string | null };
+export type PublicMemberGalleryPhoto = { id: string; memberId: number; memberName: string; memberUniqueId: string | null; caption: string | null; submittedAt: string; mediaUrl: string };
 export type Competition = { id: string; title: string; description: string | null; prize: string; startsAt: string; endsAt: string; durationSeconds: number; status: "draft" | "open" | "closed" | "completed" | "cancelled"; winnerEntryId?: string | null; winnerName?: string | null; winnerFatherName?: string | null; winnerScore?: number | null; isWinner?: boolean; prizeHandoverStatus?: "pending" | "contacted" | "handed_over"; prizeHandoverNote?: string | null; entries?: number };
 export type QuizQuestion = { id?: string; prompt: string; choices: string[]; correctIndex: number };
 export type PublicQuizQuestion = { id: string; prompt: string; choices: string[] };
@@ -42,6 +43,10 @@ export async function uploadFamilyFeatureMedia(file: File, purpose: "member_phot
 }
 
 export async function listMemberPhotos(memberId: number) { return (await invoke("list_member_photos", { memberId })).photos as MemberPhotoSubmission[]; }
+export async function listPublicMemberGallery(page = 0) {
+  const result = await invoke("list_public_member_gallery", { page });
+  return { photos: result.photos as PublicMemberGalleryPhoto[], hasMore: Boolean(result.hasMore) };
+}
 export async function submitMemberPhoto(input: { memberId: number; caption: string; mediaPath: string }) { return (await invoke("submit_member_photo", input)).submission as MemberPhotoSubmission; }
 export async function listPendingMemberPhotos() { return (await invoke("list_pending_member_photos")).photos as MemberPhotoSubmission[]; }
 export async function countPendingMemberPhotos() { return Number((await invoke("count_pending_member_photos")).count ?? 0); }

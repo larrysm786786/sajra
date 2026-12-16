@@ -8,12 +8,12 @@ import { memberProfileLogin } from "./supabase";
 import { FeatureModal } from "./Modal";
 import {
   chooseQuizWinner, createCommittee, createCompetition, deleteCommittee, deleteCompetition, deleteQuizWinnerRecord, enterQuiz, getQuizGuestToken, joinCommittee, listQuizWinnerRecords,
-  listCommittees, listCompetitions, listMemberPhotos, listPendingMemberPhotos, listQuizEntries,
+  listCommittees, listCompetitions, listMemberPhotos, listPublicMemberGallery, listPendingMemberPhotos, listQuizEntries,
   lockCommittee, markCommitteeContribution, markCommitteePayout, setCommitteePayoutUpi, submitCommitteePayment, reviewCommitteeMember,
   reviewMemberPhoto, setCommitteeStatus, setCompetitionStatus, startQuiz,
   submitMemberPhoto, submitQuiz, uploadFamilyFeatureMedia, requestQuizGuestOtp, verifyQuizGuestOtp, setQuizPrizeHandover, deleteMemberPhoto
 } from "./familyFeatures";
-import type { Competition, MemberPhotoSubmission, PublicQuizQuestion, QuizAnswerReview, QuizWinnerRecord, SavingsCommittee } from "./familyFeatures";
+import type { Competition, MemberPhotoSubmission, PublicMemberGalleryPhoto, PublicQuizQuestion, QuizAnswerReview, QuizWinnerRecord, SavingsCommittee } from "./familyFeatures";
 
 type Props = { page: "quiz" | "committees"; members: Member[]; isStaff: boolean; canManage: boolean; memberId?: number; memberToken?: string; language: "en" | "ur" };
 function pendingLabel(language: "en" | "ur", id: string) {
@@ -306,6 +306,42 @@ class FamilyFeatureErrorBoundary extends Component<{ children: ReactNode; page: 
 
 export function FamilyFeaturePages(props: Props & {onBroadcast?:(message:string,targetPage?:"quiz"|"committees")=>void;onAdminAlert?:(message:string)=>void}) {
   return <FamilyFeatureErrorBoundary key={props.page} page={props.page}><FamilyFeaturePagesContent {...props}/></FamilyFeatureErrorBoundary>;
+}
+
+export function FamilyReels({language,onOpenMember}:{language:"en"|"ur";onOpenMember:(id:number)=>void}) {
+  const [photos,setPhotos]=useState<PublicMemberGalleryPhoto[]>([]);
+  const [hasMore,setHasMore]=useState(true);
+  const [loading,setLoading]=useState(false);
+  const [error,setError]=useState("");
+  const nextPage=useRef(0);
+  const loadingRef=useRef(false);
+  async function loadMore(){
+    if(loadingRef.current||!hasMore)return;
+    loadingRef.current=true;setLoading(true);setError("");
+    try{
+      const result=await listPublicMemberGallery(nextPage.current);
+      setPhotos(current=>[...current,...result.photos.filter(photo=>photo.mediaUrl)]);
+      setHasMore(result.hasMore);nextPage.current+=1;
+    }catch(e){setError(errMessage(e));}
+    finally{loadingRef.current=false;setLoading(false);}
+  }
+  useEffect(()=>{void loadMore();},[]);
+  const ur=language==="ur";
+  return <section className="section family-reels-page" dir={ur?"rtl":"ltr"}>
+    <div className="section-head"><div><span className="eyebrow">{ur?"اپنا سجرا":"APNA SAJRA"}</span><h2 className="section-title" style={{marginTop:12}}>{ur?"خاندانی تصاویر":"Family Reels"}</h2><p className="section-subtitle">{ur?"تمام منظور شدہ خاندانی تصاویر دیکھیں۔":"Browse approved photos shared by family members."}</p></div></div>
+    {error?<div className="notice danger" role="alert">{error}<button type="button" className="btn-ghost" onClick={()=>void loadMore()}>{ur?"دوبارہ کوشش کریں":"Try again"}</button></div>:null}
+    {!photos.length&&!loading&&!error?<div className="empty">{ur?"ابھی کوئی منظور شدہ خاندانی تصویر دستیاب نہیں۔":"No approved family photos are available yet."}</div>:null}
+    {photos.length?<div className="family-reels-feed" aria-label={ur?"خاندانی تصاویر":"Family photo reels"} onScroll={event=>{const el=event.currentTarget;if(hasMore&&el.scrollTop+el.clientHeight>=el.scrollHeight-el.clientHeight)void loadMore();}}>
+      {photos.map(photo=><article className="family-reels-slide" key={photo.id}>
+        <img className="family-reels-image" src={photo.mediaUrl} alt={photo.caption||photo.memberName} loading="lazy" />
+        <div className="family-reels-shade" />
+        <div className="family-reels-caption"><p className="family-reels-member">{photo.memberName}{photo.memberUniqueId?` · ${photo.memberUniqueId}`:""}</p>{photo.caption?<p className="family-reels-text">{photo.caption}</p>:null}<button type="button" className="btn family-reels-profile" onClick={()=>onOpenMember(photo.memberId)}>{ur?"پروفائل دیکھیں":"View profile"}</button></div>
+      </article>)}
+      {loading?<div className="family-reels-loading" role="status">{ur?"تصاویر لوڈ ہو رہی ہیں…":"Loading photos…"}</div>:null}
+      {!hasMore?<div className="family-reels-end">{ur?"تمام تصاویر دکھا دی گئیں":"You’ve reached the end of the gallery."}</div>:null}
+    </div>:null}
+    {loading&&!photos.length?<div className="empty" role="status">{ur?"تصاویر لوڈ ہو رہی ہیں…":"Loading family photos…"}</div>:null}
+  </section>;
 }
 
 export function MemberGalleryReview({language}:{language:"en"|"ur"}){
