@@ -5314,7 +5314,7 @@ export default function App() {
   });
 
   return (
-    <div className={`app-shell${isNativeApp ? " native-app-shell" : ""}`} onTouchStart={handlePullTouchStart} onTouchMove={handlePullTouchMove} onTouchEnd={handlePullTouchEnd}>
+    <div className={`app-shell${isNativeApp ? " native-app-shell" : ""}${route.page === "reels" ? " reels-shell" : ""}`} onTouchStart={handlePullTouchStart} onTouchMove={handlePullTouchMove} onTouchEnd={handlePullTouchEnd}>
       {pullStatus !== "idle" || pullDistance > 0 ? (
         <div
           className={`pull-refresh-indicator${pullStatus !== "idle" ? ` ${pullStatus}` : ""}`}

@@ -327,8 +327,8 @@ export function FamilyReels({language,onOpenMember}:{language:"en"|"ur";onOpenMe
   }
   useEffect(()=>{void loadMore();},[]);
   const ur=language==="ur";
-  return <section className="section family-reels-page" dir={ur?"rtl":"ltr"}>
-    <div className="section-head"><div><span className="eyebrow">{ur?"اپنا سجرا":"APNA SAJRA"}</span><h2 className="section-title" style={{marginTop:12}}>{ur?"خاندانی تصاویر":"Family Reels"}</h2><p className="section-subtitle">{ur?"تمام منظور شدہ خاندانی تصاویر دیکھیں۔":"Browse approved photos shared by family members."}</p></div></div>
+  return <section className="family-reels-page" dir={ur?"rtl":"ltr"} aria-label={ur?"خاندانی تصاویر":"Family Reels"}>
+    <h1 className="family-reels-heading">{ur?"خاندانی تصاویر":"Family Reels"}</h1>
     {error?<div className="notice danger" role="alert">{error}<button type="button" className="btn-ghost" onClick={()=>void loadMore()}>{ur?"دوبارہ کوشش کریں":"Try again"}</button></div>:null}
     {!photos.length&&!loading&&!error?<div className="empty">{ur?"ابھی کوئی منظور شدہ خاندانی تصویر دستیاب نہیں۔":"No approved family photos are available yet."}</div>:null}
     {photos.length?<div className="family-reels-feed" aria-label={ur?"خاندانی تصاویر":"Family photo reels"} onScroll={event=>{const el=event.currentTarget;if(hasMore&&el.scrollTop+el.clientHeight>=el.scrollHeight-el.clientHeight)void loadMore();}}>
