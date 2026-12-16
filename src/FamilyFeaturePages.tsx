@@ -322,6 +322,8 @@ export function FamilyReels({language,onClose,onOpenMember}:{language:"en"|"ur";
   const [commentBusy,setCommentBusy]=useState(false);
   const [expandedCaptions,setExpandedCaptions]=useState<Record<string,boolean>>({});
   const [shareMessage,setShareMessage]=useState("");
+  const [soundOnPhotoId,setSoundOnPhotoId]=useState<string|null>(null);
+  const videoRefs=useRef(new Map<string,HTMLVideoElement>());
   const nextPage=useRef(0);
   const loadingRef=useRef(false);
   async function loadMore(){
@@ -373,6 +375,15 @@ export function FamilyReels({language,onClose,onOpenMember}:{language:"en"|"ur";
       else {await navigator.clipboard.writeText(url);setShareMessage("Profile link copied.");window.setTimeout(()=>setShareMessage(""),2200);}
     }catch(e){if(e instanceof Error&&e.name!=="AbortError")setShareMessage("Could not share this profile.");}
   }
+  function toggleVideoSound(photoId:string){
+    const video=videoRefs.current.get(photoId);
+    if(!video)return;
+    if(soundOnPhotoId===photoId){video.muted=true;setSoundOnPhotoId(null);return;}
+    videoRefs.current.forEach(element=>{element.muted=true;});
+    video.muted=false;
+    setSoundOnPhotoId(photoId);
+    void video.play().catch(()=>{video.muted=true;setSoundOnPhotoId(null);});
+  }
   const ur=language==="ur";
   return createPortal(<div className="family-reels-backdrop"><section className="family-reels-page" dir={ur?"rtl":"ltr"} role="dialog" aria-modal="true" aria-label="Apna Reels">
     <button type="button" className="family-reels-close" aria-label="Back" onClick={onClose}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /><path d="M9 12h12" /></svg></button>
@@ -382,9 +393,10 @@ export function FamilyReels({language,onClose,onOpenMember}:{language:"en"|"ur";
     {!photos.length&&!loading&&!error?<div className="empty">{ur?"ابھی کوئی منظور شدہ خاندانی تصویر دستیاب نہیں۔":"No approved family photos or videos are available yet."}</div>:null}
     {photos.length?<div className="family-reels-feed" aria-label="Family photo reels" onScroll={event=>{const el=event.currentTarget;if(hasMore&&el.scrollTop+el.clientHeight>=el.scrollHeight-el.clientHeight)void loadMore();}}>
       {photos.map(photo=><article className="family-reels-slide" key={photo.id}>
-        {photo.mediaType==="video"?<video className="family-reels-image" src={photo.mediaUrl} aria-label={photo.caption||photo.memberName} autoPlay muted loop playsInline controls preload="metadata" />:<img className="family-reels-image" src={photo.mediaUrl} alt={photo.caption||photo.memberName} loading="lazy" />}
+        {photo.mediaType==="video"?<video ref={element=>{if(element)videoRefs.current.set(photo.id,element);else videoRefs.current.delete(photo.id);}} className="family-reels-image" src={photo.mediaUrl} aria-label={photo.caption||photo.memberName} autoPlay muted={soundOnPhotoId!==photo.id} loop playsInline controls preload="metadata" />:<img className="family-reels-image" src={photo.mediaUrl} alt={photo.caption||photo.memberName} loading="lazy" />}
         <div className="family-reels-shade" />
         <div className="family-reels-actions" aria-label="Photo actions">
+          {photo.mediaType==="video"?<button type="button" className="family-reels-action" aria-label={soundOnPhotoId===photo.id?"Mute video":"Unmute video"} aria-pressed={soundOnPhotoId===photo.id} onClick={()=>toggleVideoSound(photo.id)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/>{soundOnPhotoId===photo.id?<><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></>:<path d="m16 9 5 6m0-6-5 6"/>}</svg><span>{soundOnPhotoId===photo.id?"Sound on":"Sound off"}</span></button>:null}
           <button type="button" className={`family-reels-action${photo.liked?" is-liked":""}`} aria-label={photo.liked?"Unlike photo":"Like photo"} aria-pressed={photo.liked} disabled={busyLikeId===photo.id} onClick={()=>void toggleLike(photo.id)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"/></svg><span>{photo.likes}</span></button>
           <button type="button" className="family-reels-action" aria-label="Comments" onClick={()=>void openComments(photo.id)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2v-5.5A7.5 7.5 0 1 1 20 11.5Z"/><path d="M8 11h.01M12 11h.01M16 11h.01"/></svg><span>Comments</span></button>
           <button type="button" className="family-reels-action" aria-label="Share photo" onClick={()=>void sharePhoto(photo)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4 20-7Z"/><path d="M22 2 11 13"/></svg><span>Share</span></button>
