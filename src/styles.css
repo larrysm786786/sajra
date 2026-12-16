@@ -3003,6 +3003,12 @@ html[lang="ur"] .select {
 .family-reels-text { margin: 7px 0 12px; color: rgba(255,255,255,.92); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
 .family-reels-profile { min-height: 38px; padding: 8px 14px; border-color: rgba(255,255,255,.8); color: #2e5185; background: #fff; }
 .family-reels-loading, .family-reels-end { display: grid; min-height: 48px; flex: 0 0 auto; place-items: center; color: var(--muted); font-size: 13px; }
+.family-reels-backdrop { position: fixed; inset: 0; z-index: 200; width: 100%; height: 100%; height: 100dvh; overflow: hidden; background: #050505; }
+.family-reels-page { position: absolute; inset: 0; width: 100%; height: 100%; height: 100dvh; margin: 0; }
+.family-reels-close { position: absolute; z-index: 5; top: max(14px, env(safe-area-inset-top, 0px)); right: max(14px, env(safe-area-inset-right, 0px)); display: grid; width: 42px; height: 42px; place-items: center; padding: 0; border: 1px solid rgba(255,255,255,.62); border-radius: 50%; color: #fff; background: rgba(15,20,28,.48); cursor: pointer; backdrop-filter: blur(8px); }
+.family-reels-close svg { width: 22px; height: 22px; }
+.family-reels-close:hover { background: rgba(15,20,28,.8); }
+.family-reels-caption { bottom: max(20px, env(safe-area-inset-bottom, 0px)); }
 @media (max-width: 640px) {
   .reels-shell:not(.native-app-shell) { --reels-topbar-height: 68px; }
   .family-reels-feed { width: 100%; }

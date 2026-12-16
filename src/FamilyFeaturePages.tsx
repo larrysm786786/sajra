@@ -308,7 +308,7 @@ export function FamilyFeaturePages(props: Props & {onBroadcast?:(message:string,
   return <FamilyFeatureErrorBoundary key={props.page} page={props.page}><FamilyFeaturePagesContent {...props}/></FamilyFeatureErrorBoundary>;
 }
 
-export function FamilyReels({language,onOpenMember}:{language:"en"|"ur";onOpenMember:(id:number)=>void}) {
+export function FamilyReels({language,onClose,onOpenMember}:{language:"en"|"ur";onClose:()=>void;onOpenMember:(id:number)=>void}) {
   const [photos,setPhotos]=useState<PublicMemberGalleryPhoto[]>([]);
   const [hasMore,setHasMore]=useState(true);
   const [loading,setLoading]=useState(false);
@@ -326,8 +326,16 @@ export function FamilyReels({language,onOpenMember}:{language:"en"|"ur";onOpenMe
     finally{loadingRef.current=false;setLoading(false);}
   }
   useEffect(()=>{void loadMore();},[]);
+  useEffect(()=>{
+    const previousOverflow=document.body.style.overflow;
+    document.body.style.overflow="hidden";
+    const closeOnEscape=(event:KeyboardEvent)=>{if(event.key==="Escape")onClose();};
+    window.addEventListener("keydown",closeOnEscape);
+    return()=>{document.body.style.overflow=previousOverflow;window.removeEventListener("keydown",closeOnEscape);};
+  },[onClose]);
   const ur=language==="ur";
-  return <section className="family-reels-page" dir={ur?"rtl":"ltr"} aria-label={ur?"خاندانی تصاویر":"Family Reels"}>
+  return createPortal(<div className="family-reels-backdrop"><section className="family-reels-page" dir={ur?"rtl":"ltr"} role="dialog" aria-modal="true" aria-label={ur?"خاندانی تصاویر":"Family Reels"}>
+    <button type="button" className="family-reels-close" aria-label="Close Reels" onClick={onClose}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12" /></svg></button>
     <h1 className="family-reels-heading">{ur?"خاندانی تصاویر":"Family Reels"}</h1>
     {error?<div className="notice danger" role="alert">{error}<button type="button" className="btn-ghost" onClick={()=>void loadMore()}>{ur?"دوبارہ کوشش کریں":"Try again"}</button></div>:null}
     {!photos.length&&!loading&&!error?<div className="empty">{ur?"ابھی کوئی منظور شدہ خاندانی تصویر دستیاب نہیں۔":"No approved family photos are available yet."}</div>:null}
@@ -341,7 +349,7 @@ export function FamilyReels({language,onOpenMember}:{language:"en"|"ur";onOpenMe
       {!hasMore?<div className="family-reels-end">{ur?"تمام تصاویر دکھا دی گئیں":"You’ve reached the end of the gallery."}</div>:null}
     </div>:null}
     {loading&&!photos.length?<div className="empty" role="status">{ur?"تصاویر لوڈ ہو رہی ہیں…":"Loading family photos…"}</div>:null}
-  </section>;
+  </section></div>,document.body);
 }
 
 export function MemberGalleryReview({language}:{language:"en"|"ur"}){

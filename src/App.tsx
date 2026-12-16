@@ -290,7 +290,7 @@ function parseRoute(): RouteState {
   // Keep old shared links working while the public route now uses its accurate name.
   const page = routePage === "calendar" ? "notifications" : routePage;
   if ((page === "member" || page === "branch" || page === "update") && id) return { page, memberId: Number(id) || undefined, ...(page === "update" ? { updateToken: new URLSearchParams(query).get("token") ?? undefined } : {}) };
-  if (page === "home" || page === "tree" || page === "gallery" || page === "reels" || page === "admin" || page === "about" || page === "guide" || page === "roots" || page === "notifications" || page === "settings" || page === "live" || page === "memory" || page === "dua" || page === "update" || page === "memberProfile" || page === "familyBook" || page === "donations" || page === "quiz" || page === "committees" || page === "sajraDaily") {
+  if (page === "home" || page === "tree" || page === "gallery" || page === "admin" || page === "about" || page === "guide" || page === "roots" || page === "notifications" || page === "settings" || page === "live" || page === "memory" || page === "dua" || page === "update" || page === "memberProfile" || page === "familyBook" || page === "donations" || page === "quiz" || page === "committees" || page === "sajraDaily") {
     return { page };
   }
   return { page: "home" };
@@ -969,6 +969,7 @@ export default function App() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [hijriCalendarOpen, setHijriCalendarOpen] = useState(false);
   const [hijriCalendarDate, setHijriCalendarDate] = useState(() => new Date());
+  const [familyReelsOpen, setFamilyReelsOpen] = useState(false);
   const supabaseConfigured = useMemo(() => isSupabaseConfigured(), []);
   const [memberQuery, setMemberQuery] = useState("");
   const [memberAccessCodeBusyId, setMemberAccessCodeBusyId] = useState<number | null>(null);
@@ -4662,10 +4663,6 @@ export default function App() {
       return <SajraDaily isStaff={canManageFamilyFeatures} language={language} member={dailyMemberIdentity} />;
     }
 
-    if (route.page === "reels") {
-      return <FamilyReels language={language} onOpenMember={(id) => navigate({ page: "member", memberId: id })} />;
-    }
-
     if (route.page === "quiz" || route.page === "committees") {
       return <FamilyFeaturePages page={route.page} members={state.members} isStaff={canManageFamilyFeatures} canManage={canManageFamilyFeatures} memberId={isMemberLoggedIn && !memberProfileSession?.setupRequired ? Number(memberProfileSession?.member.id) : undefined} memberToken={isMemberLoggedIn && !memberProfileSession?.setupRequired ? memberProfileSession?.token : undefined} language={language} onBroadcast={broadcastFamilyFeature} onAdminAlert={(message) => void sendAdminAlertNotification("committee_join", message, null)} />;
     }
@@ -5314,7 +5311,7 @@ export default function App() {
   });
 
   return (
-    <div className={`app-shell${isNativeApp ? " native-app-shell" : ""}${route.page === "reels" ? " reels-shell" : ""}`} onTouchStart={handlePullTouchStart} onTouchMove={handlePullTouchMove} onTouchEnd={handlePullTouchEnd}>
+    <div className={`app-shell${isNativeApp ? " native-app-shell" : ""}`} onTouchStart={handlePullTouchStart} onTouchMove={handlePullTouchMove} onTouchEnd={handlePullTouchEnd}>
       {pullStatus !== "idle" || pullDistance > 0 ? (
         <div
           className={`pull-refresh-indicator${pullStatus !== "idle" ? ` ${pullStatus}` : ""}`}
@@ -5555,7 +5552,7 @@ export default function App() {
         <button type="button" className={`native-bottom-item native-bottom-calendar${hijriCalendarOpen ? " active" : ""}`} aria-label={language === "ur" ? "کیلنڈر" : "Calendar"} title={language === "ur" ? "کیلنڈر" : "Calendar"} onClick={() => { setHijriCalendarDate(new Date()); setHijriCalendarOpen(true); }}>
           <CalendarIcon /><span className="native-bottom-label">{language === "ur" ? "کیلنڈر" : "Calendar"}</span>
         </button>
-        <button type="button" className={`native-bottom-item native-bottom-reels${route.page === "reels" ? " active" : ""}`} aria-label={language === "ur" ? "خاندانی تصاویر" : "Reels"} title={language === "ur" ? "خاندانی تصاویر" : "Reels"} onClick={() => navigate({ page: "reels" })}>
+        <button type="button" className={`native-bottom-item native-bottom-reels${familyReelsOpen ? " active" : ""}`} aria-label="Reels" title="Reels" aria-haspopup="dialog" aria-expanded={familyReelsOpen} onClick={() => setFamilyReelsOpen(true)}>
           <ReelsNavIcon /><span className="native-bottom-label">{language === "ur" ? "تصاویر" : "Reels"}</span>
         </button>
         <button type="button" className="native-bottom-item native-bottom-search" aria-label={language === "ur" ? "تلاش" : "Search"} title={language === "ur" ? "تلاش" : "Search"} onClick={focusHomeSearch}>
@@ -5590,6 +5587,8 @@ export default function App() {
       {isLoggedIn && saveToast ? (
         <div className={`sync-toast ${saveToast.tone}`} role="status" aria-live="polite">{t(language, saveToast.key)}</div>
       ) : null}
+
+      {familyReelsOpen ? <FamilyReels language={language} onClose={() => setFamilyReelsOpen(false)} onOpenMember={(id) => { setFamilyReelsOpen(false); navigate({ page: "member", memberId: id }); }} /> : null}
 
       {hijriCalendarOpen ? (
         <Modal className="hijri-calendar-modal" title="English · Hijri Calendar" subtitle={`Today: ${formatHijriUrdu(new Date())}`} onClose={() => setHijriCalendarOpen(false)}>
