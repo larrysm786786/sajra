@@ -1,6 +1,6 @@
 import { getSupabaseClient } from "./supabase";
 
-export type MemberPhotoSubmission = { id: string; memberId: number; caption: string | null; mediaPath: string; mediaType: "image" | "video"; status: "pending" | "approved" | "rejected"; submittedAt: string; mediaUrl?: string | null; likes?: number; commentCount?: number; shares?: number; views?: number };
+export type MemberPhotoSubmission = { id: string; memberId: number; caption: string | null; mediaPath: string; mediaType: "image" | "video"; status: "pending" | "approved" | "rejected"; submittedAt: string; mediaUrl?: string | null; liked?: boolean; likes?: number; commentCount?: number; shares?: number; views?: number };
 export type PublicMemberGalleryPhoto = { id: string; memberId: number; memberName: string; memberUniqueId: string | null; caption: string | null; mediaType: "image" | "video"; submittedAt: string; mediaUrl: string; likes: number; liked: boolean; commentCount: number; shares: number; views: number };
 export type MemberGalleryComment = { id: string; author: string; body: string; createdAt: string };
 export type Competition = { id: string; title: string; description: string | null; prize: string; startsAt: string; endsAt: string; durationSeconds: number; status: "draft" | "open" | "closed" | "completed" | "cancelled"; winnerEntryId?: string | null; winnerName?: string | null; winnerFatherName?: string | null; winnerScore?: number | null; isWinner?: boolean; prizeHandoverStatus?: "pending" | "contacted" | "handed_over"; prizeHandoverNote?: string | null; entries?: number };

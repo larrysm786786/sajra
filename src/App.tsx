@@ -5565,7 +5565,11 @@ export default function App() {
         <button type="button" className={`native-bottom-item native-bottom-settings${route.page === "settings" ? " active" : ""}`} aria-label={language === "ur" ? "ترتیبات" : "Settings"} title={language === "ur" ? "ترتیبات" : "Settings"} onClick={() => navigate({ page: "settings" })}>
           <SettingsNavIcon /><span className="native-bottom-label">{language === "ur" ? "ترتیبات" : "Settings"}</span>
         </button>
-        <button type="button" className="native-bottom-item native-bottom-auth" aria-label={isHeaderLoggedIn ? t(language, "settingsTitle") : t(language, "navLoginLabel")} title={isHeaderLoggedIn ? t(language, "settingsTitle") : t(language, "navLoginLabel")} onClick={() => isHeaderLoggedIn ? navigate({ page: "settings" }) : navigate({ page: "admin" })}>
+        <button type="button" className={`native-bottom-item native-bottom-auth${isMemberLoggedIn && route.page === "member" && Number(route.memberId) === Number(memberProfileSession?.member.id) ? " active" : ""}`} aria-label={isMemberLoggedIn ? (language === "ur" ? "میرا پروفائل" : "My profile") : isHeaderLoggedIn ? t(language, "settingsTitle") : t(language, "navLoginLabel")} title={isMemberLoggedIn ? (language === "ur" ? "میرا پروفائل" : "My profile") : isHeaderLoggedIn ? t(language, "settingsTitle") : t(language, "navLoginLabel")} onClick={() => {
+          if (isMemberLoggedIn && memberProfileSession) navigate({ page: "member", memberId: Number(memberProfileSession.member.id) });
+          else if (isHeaderLoggedIn) navigate({ page: "settings" });
+          else navigate({ page: "admin" });
+        }}>
           <span className={`native-bottom-auth-avatar${isHeaderLoggedIn ? " is-authenticated" : ""}`}>
             {isHeaderLoggedIn ? (navProfilePhoto ? <img src={photoSrc(navProfilePhoto)} alt="" /> : <span>{initialsOf(navProfileName || t(language, isAdmin ? "adminOption" : isMemberLoggedIn ? "membersLabel" : "editorOption"))}</span>) : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0M19 8h4m-2-2v4" /></svg>}
           </span>
