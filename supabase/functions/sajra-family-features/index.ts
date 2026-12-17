@@ -20,11 +20,12 @@ function indiaDayNumber(value: string | number) {
 function dailyQuestionBatch(questionCount: number, startsAt: string, now = Date.now()) {
   const daysPerCycle = Math.max(1, Math.ceil(questionCount / DAILY_QUESTION_BATCH_SIZE));
   const daysSinceStart = Math.max(0, indiaDayNumber(now) - indiaDayNumber(startsAt));
-  const dayInCycle = daysSinceStart % daysPerCycle;
-  const cycleNumber = Math.floor(daysSinceStart / daysPerCycle);
+  const dayInCycle = Math.min(daysSinceStart, daysPerCycle - 1);
+  const cycleNumber = 0;
   const startIndex = dayInCycle * DAILY_QUESTION_BATCH_SIZE;
-  const questionIndices = Array.from({ length: Math.max(0, Math.min(DAILY_QUESTION_BATCH_SIZE, questionCount - startIndex)) }, (_, index) => startIndex + index);
-  return { cycleNumber, dayInCycle, questionIndices };
+  const isFinal = daysSinceStart >= daysPerCycle;
+  const questionIndices = isFinal ? [] : Array.from({ length: Math.max(0, Math.min(DAILY_QUESTION_BATCH_SIZE, questionCount - startIndex)) }, (_, index) => startIndex + index);
+  return { cycleNumber, dayInCycle, questionIndices, isFinal };
 }
 function shuffle<T>(values: T[]): T[] {
   const out = [...values];
@@ -217,7 +218,7 @@ Deno.serve(async (req) => {
       activityRows = [...(latestQuiz ? [latestQuiz] : []), ...activityRows.filter((item) => item.kind !== "quiz")];
     }
     if (privileged) currentQuizId = activityRows.find((item) => item.kind === "quiz" && item.is_published)?.id;
-    const visibleActivities = privileged ? activityRows : activityRows.filter((item) => item.kind !== "quiz" || item.id === currentQuizId);
+    const visibleActivities = privileged ? activityRows : activityRows.filter((item) => item.kind !== "quiz" || item.id === currentQuizId || dailyQuestionBatch(Array.isArray(item.questions) && item.questions.length ? item.questions.length : 1, item.starts_at).isFinal);
     const ids = visibleActivities.map((item) => item.id);
     const loadDailyParticipants = async () => {
       const rows: Array<Record<string, unknown>> = [];
@@ -257,7 +258,7 @@ Deno.serve(async (req) => {
       const base = {
         id: item.id, kind: item.kind, title: item.title, prompt: item.prompt, options, questions, myAnswers: myQuestionResults,
         explanation: item.explanation, reference: item.reference, startsAt: item.starts_at, endsAt: item.kind === "quiz" ? (item.id === currentQuizId ? "9999-12-31T23:59:59.999Z" : item.starts_at) : item.ends_at,
-        ...(dailyBatch ? { dailyCycleNumber: dailyBatch.cycleNumber, dailyBatchDay: dailyBatch.dayInCycle, dailyQuestionIndices: dailyBatch.questionIndices } : {}),
+        ...(dailyBatch ? { dailyCycleNumber: dailyBatch.cycleNumber, dailyBatchDay: dailyBatch.dayInCycle, dailyQuestionIndices: dailyBatch.questionIndices, isFinal: dailyBatch.isFinal } : {}),
         ...(item.kind === "quiz" ? { participants: activityParticipants.map((entry) => ({ id: entry.id, participantType: entry.participant_type, displayName: entry.display_name, uniqueId: entry.unique_id, score: entry.score, questionCount: entry.question_count, completedAt: entry.completed_at })), myParticipant: myParticipant ? { id: myParticipant.id, participantType: myParticipant.participant_type, displayName: myParticipant.display_name, uniqueId: myParticipant.unique_id, score: myParticipant.score, questionCount: myParticipant.question_count, completedAt: myParticipant.completed_at } : null } : {}),
         createdAt: item.created_at, responseCount: item.kind === "quiz" ? Math.max(list.length, uniqueQuizParticipants) : list.length, counts,
         answered: item.kind === "quiz" ? (questions.length > 0 && myQuestionResults.length >= questions.length) || Boolean(own) : Boolean(own),
@@ -271,6 +272,12 @@ Deno.serve(async (req) => {
 
   if (action === "create_daily_activity") {
     const actor = await staff(); if (actor instanceof Response) return actor;
+    const { data: currentQuiz, error: currentQuizError } = await admin.from("sajra_daily_activities").select("id,questions,prompt,starts_at,is_published").eq("kind", "quiz").eq("is_published", true).lte("starts_at", new Date().toISOString()).order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (currentQuizError) return fail("Could not check the current Daily Challenge.", 500);
+    if (currentQuiz) {
+      const questionCount = Array.isArray(currentQuiz.questions) && currentQuiz.questions.length ? currentQuiz.questions.length : 1;
+      if (!dailyQuestionBatch(questionCount, currentQuiz.starts_at).isFinal) return fail("Finish the current Daily Challenge and wait for its final results before adding another activity.", 409);
+    }
     const kind = text(body.kind, 12), title = text(body.title, 90), prompt = text(body.prompt, 500);
     const options = Array.isArray(body.options) ? body.options.map((option) => text(option, 160)).filter(Boolean).slice(0, 6) : [];
     const correctIndex = body.correctIndex;
@@ -393,10 +400,47 @@ Deno.serve(async (req) => {
     const actor = await staff(); if (actor instanceof Response) return actor;
     const id = body.activityId;
     if (!uuid(id)) return fail("Invalid activity.");
+    const { data: activeQuiz, error: activeQuizError } = await admin.from("sajra_daily_activities").select("id,questions,starts_at").eq("kind", "quiz").eq("is_published", true).lte("starts_at", new Date().toISOString()).order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (activeQuizError) return fail("Could not check the current Daily Challenge.", 500);
+    if (activeQuiz?.id === id) {
+      const questionCount = Array.isArray(activeQuiz.questions) && activeQuiz.questions.length ? activeQuiz.questions.length : 1;
+      if (!dailyQuestionBatch(questionCount, activeQuiz.starts_at).isFinal) return fail("Finish the current Daily Challenge and wait for its final results before removing it.", 409);
+    }
     const { error } = await admin.from("sajra_daily_activities").delete().eq("id", id);
     if (error) return fail("Could not delete this daily activity.", 500);
     await audit(actor, "sajra_daily", id, "permanently_deleted");
     return respond({ deleted: true });
+  }
+
+  if (action === "update_daily_question" || action === "delete_daily_question") {
+    const actor = await staff(); if (actor instanceof Response) return actor;
+    const activityId = body.activityId, questionIndex = Number(body.questionIndex);
+    if (!uuid(activityId) || !Number.isInteger(questionIndex) || questionIndex < 0) return fail("Choose a valid question.");
+    const { data: activity, error: activityError } = await admin.from("sajra_daily_activities").select("id,kind,questions,prompt,options,correct_index,starts_at,is_published").eq("id", activityId).maybeSingle();
+    if (activityError || !activity || activity.kind !== "quiz") return fail("Could not find this Daily Challenge question.", 404);
+    const questions = Array.isArray(activity.questions) && activity.questions.length ? [...activity.questions] as Array<Record<string, unknown>> : [{ prompt: activity.prompt, options: activity.options, correctIndex: activity.correct_index }];
+    if (questionIndex >= questions.length) return fail("This question is no longer available.", 404);
+    if (dailyQuestionBatch(questions.length, activity.starts_at).isFinal) return fail("Final results are published; these questions are locked.", 409);
+    const responseQuery = await admin.from("sajra_daily_question_responses").select("question_index").eq("activity_id", activityId).eq("cycle_number", 0);
+    if (responseQuery.error) return fail("Could not check whether this question has answers.", 500);
+    const answeredIndices = new Set((responseQuery.data ?? []).map((row) => Number(row.question_index)));
+    if (action === "update_daily_question") {
+      if (answeredIndices.has(questionIndex)) return fail("This question already has answers and cannot be edited without changing the published scores.", 409);
+      const prompt = text(body.prompt, 500);
+      const options = Array.isArray(body.options) ? body.options.map((option) => text(option, 160)).filter(Boolean).slice(0, 5) : [];
+      const correctIndex = Number(body.correctIndex);
+      if (!prompt || options.length < 2 || !Number.isInteger(correctIndex) || correctIndex < 0 || correctIndex >= options.length) return fail("Add a question, at least two options, and a valid correct answer.");
+      questions[questionIndex] = { prompt, options, correctIndex };
+    } else {
+      if (questions.length <= 1) return fail("A Daily Challenge must keep at least one question.");
+      if ([...answeredIndices].some((index) => index >= questionIndex)) return fail("This question and later questions already have responses; deleting them would alter participant scores.", 409);
+      questions.splice(questionIndex, 1);
+    }
+    const first = questions[0] as { prompt?: string; options?: unknown[]; correctIndex?: number };
+    const { error: saveError } = await admin.from("sajra_daily_activities").update({ questions, prompt: first.prompt ?? "", options: first.options ?? [], correct_index: Number(first.correctIndex ?? 0) }).eq("id", activityId);
+    if (saveError) return fail("Could not save this question change.", 500);
+    await audit(actor, "sajra_daily", activityId, action === "update_daily_question" ? "question_updated" : "question_deleted", { questionIndex });
+    return respond({ saved: true, questions });
   }
 
   if (action === "delete_daily_participant") {
@@ -524,22 +568,44 @@ Deno.serve(async (req) => {
     const members = new Map<number, { name: string; uniqueId: string | null }>((stateData?.state?.members ?? []).map((member: { id: number; name?: string; uniqueId?: string | null }) => [member.id, { name: text(member.name, 180) || `Member #${member.id}`, uniqueId: text(member.uniqueId, 40) || null }]));
     const rows = data ?? [];
     const rowIds = rows.map(row => row.id);
-    const { data: likes, error: likesError } = rowIds.length
-      ? await admin.from("member_gallery_likes").select("photo_id,actor_hash").in("photo_id", rowIds)
+    const { data: interactionCounts, error: interactionError } = rowIds.length
+      ? await admin.rpc("member_gallery_interaction_counts", { photo_ids: rowIds, actor_hash_input: viewerHash })
       : { data: [], error: null };
-    if (likesError) return fail("Could not load family gallery likes.", 500);
-    const likeCounts = new Map<string, number>();
-    const likedByViewer = new Set<string>();
-    for (const like of likes ?? []) {
-      likeCounts.set(like.photo_id, (likeCounts.get(like.photo_id) ?? 0) + 1);
-      if (like.actor_hash === viewerHash) likedByViewer.add(like.photo_id);
-    }
+    if (interactionError) return fail("Could not load family gallery counts.", 500);
+    const countsByPhoto = new Map<string, { photo_id: string; likes: number; comments: number; shares: number; views: number; liked: boolean }>((interactionCounts ?? []).map((item: { photo_id: string; likes: number; comments: number; shares: number; views: number; liked: boolean }): [string, { photo_id: string; likes: number; comments: number; shares: number; views: number; liked: boolean }] => [item.photo_id, item]));
     const photos = await Promise.all(rows.map(async row => {
       const member = members.get(row.member_id);
+      const counts = countsByPhoto.get(row.id);
       const mediaUrl = await signed(row.media_path);
-      return mediaUrl ? { id: row.id, memberId: row.member_id, memberName: member?.name ?? `Member #${row.member_id}`, memberUniqueId: member?.uniqueId ?? null, caption: row.caption, mediaType: row.media_type ?? "image", submittedAt: row.submitted_at, mediaUrl, likes: likeCounts.get(row.id) ?? 0, liked: likedByViewer.has(row.id) } : null;
+      return mediaUrl ? { id: row.id, memberId: row.member_id, memberName: member?.name ?? `Member #${row.member_id}`, memberUniqueId: member?.uniqueId ?? null, caption: row.caption, mediaType: row.media_type ?? "image", submittedAt: row.submitted_at, mediaUrl, likes: Number(counts?.likes ?? 0), liked: Boolean(counts?.liked), commentCount: Number(counts?.comments ?? 0), shares: Number(counts?.shares ?? 0), views: Number(counts?.views ?? 0) } : null;
     }));
     return respond({ photos: photos.filter(Boolean), hasMore: rows.length === pageSize });
+  }
+
+  if (action === "record_member_gallery_view") {
+    const photoId = body.photoId, viewerToken = body.viewerToken;
+    if (!uuid(photoId) || !validGuestToken(viewerToken)) return fail("Invalid photo or device session.");
+    const { data: photo, error: photoError } = await admin.from("member_gallery_submissions").select("id").eq("id", photoId).eq("status", "approved").maybeSingle();
+    if (photoError || !photo) return fail("This family photo is not available.", 404);
+    const actorHash = await hashToken(`member-gallery:${viewerToken}`);
+    const { error } = await admin.from("member_gallery_views").upsert({ photo_id: photoId, actor_hash: actorHash }, { onConflict: "photo_id,actor_hash", ignoreDuplicates: true });
+    if (error) return fail("Could not record this view.", 500);
+    const { data: counts, error: countError } = await admin.rpc("member_gallery_interaction_counts", { photo_ids: [photoId], actor_hash_input: actorHash });
+    if (countError) return fail("View recorded, but its count could not be loaded.", 500);
+    return respond({ views: Number(counts?.[0]?.views ?? 0) });
+  }
+
+  if (action === "record_member_gallery_share") {
+    const photoId = body.photoId, viewerToken = body.viewerToken;
+    if (!uuid(photoId) || !validGuestToken(viewerToken)) return fail("Invalid photo or device session.");
+    const { data: photo, error: photoError } = await admin.from("member_gallery_submissions").select("id").eq("id", photoId).eq("status", "approved").maybeSingle();
+    if (photoError || !photo) return fail("This family photo is not available.", 404);
+    const actorHash = await hashToken(`member-gallery:${viewerToken}`);
+    const { error } = await admin.from("member_gallery_shares").insert({ photo_id: photoId, actor_hash: actorHash });
+    if (error) return fail("Could not record this share.", 500);
+    const { data: counts, error: countError } = await admin.rpc("member_gallery_interaction_counts", { photo_ids: [photoId], actor_hash_input: actorHash });
+    if (countError) return fail("Shared, but its count could not be loaded.", 500);
+    return respond({ shares: Number(counts?.[0]?.shares ?? 0) });
   }
 
   if (action === "toggle_member_gallery_like") {
@@ -590,7 +656,17 @@ Deno.serve(async (req) => {
     if (!Number.isSafeInteger(memberId) || memberId <= 0) return fail("Invalid member.");
     const { data, error } = await admin.from("member_gallery_submissions").select("id,member_id,caption,media_path,media_type,status,submitted_at").eq("member_id", memberId).eq("status", "approved").order("submitted_at", { ascending: false });
     if (error) return fail("Could not load this member's gallery.", 500);
-    return respond({ photos: await Promise.all((data ?? []).map(async (row) => ({ id: row.id, memberId: row.member_id, caption: row.caption, mediaPath: row.media_path, mediaType: row.media_type ?? "image", status: row.status, submittedAt: row.submitted_at, mediaUrl: await signed(row.media_path) }))) });
+    const rows = data ?? [];
+    const photoIds = rows.map(row => row.id);
+    const { data: interactionCounts, error: interactionError } = photoIds.length
+      ? await admin.rpc("member_gallery_interaction_counts", { photo_ids: photoIds, actor_hash_input: "" })
+      : { data: [], error: null };
+    if (interactionError) return fail("Could not load gallery activity counts.", 500);
+    const countsByPhoto = new Map<string, { photo_id: string; likes: number; comments: number; shares: number; views: number; liked: boolean }>((interactionCounts ?? []).map((item: { photo_id: string; likes: number; comments: number; shares: number; views: number; liked: boolean }): [string, { photo_id: string; likes: number; comments: number; shares: number; views: number; liked: boolean }] => [item.photo_id, item]));
+    return respond({ photos: await Promise.all(rows.map(async row => {
+      const counts = countsByPhoto.get(row.id);
+      return { id: row.id, memberId: row.member_id, caption: row.caption, mediaPath: row.media_path, mediaType: row.media_type ?? "image", status: row.status, submittedAt: row.submitted_at, mediaUrl: await signed(row.media_path), likes: Number(counts?.likes ?? 0), commentCount: Number(counts?.comments ?? 0), shares: Number(counts?.shares ?? 0), views: Number(counts?.views ?? 0) };
+    })) });
   }
 
   if (action === "submit_member_photo") {
@@ -648,7 +724,10 @@ Deno.serve(async (req) => {
   }
 
   if (action === "delete_member_photo") {
-    const actor = await staff("reviewMemberGallery"); if (actor instanceof Response) return actor;
+    const staffActor = await staff("reviewMemberGallery");
+    const ownerMemberId = Number(body.memberId);
+    const ownerAuthorized = Number.isSafeInteger(ownerMemberId) && ownerMemberId > 0 && await verifyMemberSession(ownerMemberId, body.memberToken);
+    if (staffActor instanceof Response && !ownerAuthorized) return staffActor;
     const id = body.id;
     if (!uuid(id)) return fail("Invalid member photo.");
     const { data: photo, error: photoError } = await admin.from("member_gallery_submissions").select("id,member_id,media_path,status").eq("id", id).maybeSingle();
@@ -656,10 +735,11 @@ Deno.serve(async (req) => {
     // Idempotent success lets a persisted client retry queue clear after a lost response.
     if (!photo) return respond({ ok: true, deleted: true });
     if (!["approved", "rejected"].includes(photo.status)) return fail("This approved photo was not found.", 404);
+    if (staffActor instanceof Response && photo.member_id !== ownerMemberId) return fail("You can only delete media from your own family gallery.", 403);
     const mediaPath = text(photo.media_path, 300);
     if (mediaPath && !mediaPath.startsWith(`member-gallery/${photo.member_id}/`)) return fail("The photo storage path is invalid.", 400);
     if (photo.status === "approved") {
-      const { data: hidden, error } = await admin.from("member_gallery_submissions").update({ status: "rejected", reviewed_by: actor.user.id, reviewed_at: new Date().toISOString() }).eq("id", id).eq("status", "approved").select("id").maybeSingle();
+      const { data: hidden, error } = await admin.from("member_gallery_submissions").update({ status: "rejected", ...(staffActor instanceof Response ? {} : { reviewed_by: staffActor.user.id }), reviewed_at: new Date().toISOString() }).eq("id", id).eq("status", "approved").select("id").maybeSingle();
       if (error || !hidden) return fail("Could not hide the photo before deleting it.", 500);
     }
     if (mediaPath) {
@@ -668,7 +748,7 @@ Deno.serve(async (req) => {
     }
     const { error: deleteError } = await admin.from("member_gallery_submissions").delete().eq("id", id).eq("status", "rejected");
     if (deleteError) return fail("The photo file was deleted, but its gallery record could not be removed.", 500);
-    await audit(actor, "member_gallery", String(id), "permanently_deleted", { memberId: photo.member_id });
+    if (!(staffActor instanceof Response)) await audit(staffActor, "member_gallery", String(id), "permanently_deleted", { memberId: photo.member_id });
     return respond({ ok: true, deleted: true });
   }
 

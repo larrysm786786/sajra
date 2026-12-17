@@ -3832,7 +3832,7 @@ export default function App() {
                   ) : (
                     <IconActionButton icon="family" label={t(language, "setAsMyFamilyButton")} onClick={() => setAsMyFamily(member.id)} />
                   )}
-                  <MemberGallery member={member} language={language} memberToken={isMemberLoggedIn && !memberProfileSession?.setupRequired && myMemberId === member.id ? memberProfileSession?.token : undefined} canUpload={Boolean(isMemberLoggedIn && !memberProfileSession?.setupRequired && myMemberId === member.id)} canDelete={canReviewMemberGallery} onSubmitted={() => void sendAdminAlertNotification("member_gallery", `A photo was submitted for ${displayName(member, language)} (Sajra ID ${member.uniqueId ?? member.id}).`, null)} />
+                  <MemberGallery member={member} language={language} memberToken={isMemberLoggedIn && !memberProfileSession?.setupRequired && myMemberId === member.id ? memberProfileSession?.token : undefined} canUpload={Boolean(isMemberLoggedIn && !memberProfileSession?.setupRequired && myMemberId === member.id)} canDelete={canReviewMemberGallery || Boolean(isMemberLoggedIn && !memberProfileSession?.setupRequired && myMemberId === member.id)} onSubmitted={() => void sendAdminAlertNotification("member_gallery", `A photo was submitted for ${displayName(member, language)} (Sajra ID ${member.uniqueId ?? member.id}).`, null)} />
                 </div>
                 {suggestionSent ? <p className="hint no-print">{t(language, "suggestionSentMessage")}</p> : null}
                 {shareNotice ? <p className="hint no-print">{shareNotice}</p> : null}
@@ -4224,7 +4224,7 @@ export default function App() {
         );
       } else if (activeSection.key === "profileUpdates") {
         sectionBody = <>
-          {canReviewMemberGallery ? <div className="member-gallery-review"><h3>Member gallery submissions</h3><MemberGalleryReview language={language} /></div> : null}
+          {canReviewMemberGallery ? <MemberGalleryReview language={language} members={state.members} /> : null}
           {canReviewProfileUpdates && state.memberUpdateRequests.length ? (
           <div className="list">
             {state.memberUpdateRequests.map((request) => (

@@ -1,7 +1,7 @@
 import { getSupabaseClient } from "./supabase";
 
-export type MemberPhotoSubmission = { id: string; memberId: number; caption: string | null; mediaPath: string; mediaType: "image" | "video"; status: "pending" | "approved" | "rejected"; submittedAt: string; mediaUrl?: string | null };
-export type PublicMemberGalleryPhoto = { id: string; memberId: number; memberName: string; memberUniqueId: string | null; caption: string | null; mediaType: "image" | "video"; submittedAt: string; mediaUrl: string; likes: number; liked: boolean };
+export type MemberPhotoSubmission = { id: string; memberId: number; caption: string | null; mediaPath: string; mediaType: "image" | "video"; status: "pending" | "approved" | "rejected"; submittedAt: string; mediaUrl?: string | null; likes?: number; commentCount?: number; shares?: number; views?: number };
+export type PublicMemberGalleryPhoto = { id: string; memberId: number; memberName: string; memberUniqueId: string | null; caption: string | null; mediaType: "image" | "video"; submittedAt: string; mediaUrl: string; likes: number; liked: boolean; commentCount: number; shares: number; views: number };
 export type MemberGalleryComment = { id: string; author: string; body: string; createdAt: string };
 export type Competition = { id: string; title: string; description: string | null; prize: string; startsAt: string; endsAt: string; durationSeconds: number; status: "draft" | "open" | "closed" | "completed" | "cancelled"; winnerEntryId?: string | null; winnerName?: string | null; winnerFatherName?: string | null; winnerScore?: number | null; isWinner?: boolean; prizeHandoverStatus?: "pending" | "contacted" | "handed_over"; prizeHandoverNote?: string | null; entries?: number };
 export type QuizQuestion = { id?: string; prompt: string; choices: string[]; correctIndex: number };
@@ -63,9 +63,12 @@ export function getGalleryViewerToken() {
 }
 export async function listPublicMemberGallery(page = 0) {
   const result = await invoke("list_public_member_gallery", { page, viewerToken: getGalleryViewerToken() });
-  return { photos: result.photos as PublicMemberGalleryPhoto[], hasMore: Boolean(result.hasMore) };
+  const photos = (result.photos as PublicMemberGalleryPhoto[]).map(photo => ({ ...photo, commentCount: Number(photo.commentCount ?? 0), shares: Number(photo.shares ?? 0), views: Number(photo.views ?? 0) }));
+  return { photos, hasMore: Boolean(result.hasMore) };
 }
 export async function toggleMemberGalleryLike(photoId: string) { return await invoke("toggle_member_gallery_like", { photoId, viewerToken: getGalleryViewerToken() }) as { liked: boolean; likes: number }; }
+export async function recordMemberGalleryView(photoId: string) { return await invoke("record_member_gallery_view", { photoId, viewerToken: getGalleryViewerToken() }) as { views: number }; }
+export async function recordMemberGalleryShare(photoId: string) { return await invoke("record_member_gallery_share", { photoId, viewerToken: getGalleryViewerToken() }) as { shares: number }; }
 export async function listMemberGalleryComments(photoId: string) { return (await invoke("list_member_gallery_comments", { photoId })).comments as MemberGalleryComment[]; }
 export async function addMemberGalleryComment(photoId: string, body: string) { return (await invoke("add_member_gallery_comment", { photoId, body, viewerToken: getGalleryViewerToken() })).comment as MemberGalleryComment; }
 export async function submitMemberPhoto(input: { memberId: number; memberToken: string; caption: string; mediaPath: string; mediaType: string }) { return (await invoke("submit_member_photo", input)).submission as MemberPhotoSubmission; }
@@ -93,10 +96,10 @@ export async function reviewMemberPhoto(id: string, decision: "approved" | "reje
   try { await invoke("review_member_photo", { id, decision }); clearGalleryCleanup(pending); }
   catch (error) { if (decision === "rejected") queueGalleryCleanup(pending); throw error; }
 }
-export async function deleteMemberPhoto(id: string) {
+export async function deleteMemberPhoto(id: string, memberId?: number, memberToken?: string) {
   const pending: PendingGalleryCleanup = { action: "delete_member_photo", id };
-  try { await invoke("delete_member_photo", { id }); clearGalleryCleanup(pending); }
-  catch (error) { queueGalleryCleanup(pending); throw error; }
+  try { await invoke("delete_member_photo", { id, ...(memberId && memberToken ? { memberId, memberToken } : {}) }); clearGalleryCleanup(pending); }
+  catch (error) { if (!memberToken) queueGalleryCleanup(pending); throw error; }
 }
 export async function retryPendingGalleryCleanup() {
   for (const pending of readPendingGalleryCleanup().slice(0, 10)) {
