@@ -631,7 +631,7 @@ export function MemberGallery({member,language,onSubmitted,showInlineUpload=fals
        {canUpload&&uploadOpen?<section className="member-gallery-upload-panel"><h3>{c.addPhoto}</h3>{uploadForm}</section>:null}
        <div className="member-gallery-grid" aria-label={c.gallery}>
        {photos.map((photo,index)=><div className="member-gallery-tile" key={photo.id}><button type="button" className="member-gallery-thumb" onClick={()=>choosePhoto(index)} aria-label={`${c.gallery}: ${photo.caption||member.name}`}>
-           {photo.mediaUrl?(photo.mediaType==="video"?<video src={photo.mediaUrl} muted playsInline preload="metadata" aria-label={photo.caption||member.name}/>:<img src={photo.mediaUrl} alt="" loading="lazy"/>):null}{photo.caption?<span>{photo.caption}</span>:null}<MemberGalleryStats photo={photo}/>
+           <span className="member-gallery-media-frame">{photo.mediaUrl?(photo.mediaType==="video"?<video src={photo.mediaUrl} muted playsInline preload="metadata" aria-label={photo.caption||member.name}/>:<img src={photo.mediaUrl} alt="" loading="lazy"/>):null}</span>{photo.caption?<span className="member-gallery-caption">{photo.caption}</span>:null}<MemberGalleryStats photo={photo}/>
          </button>{canDelete?<button type="button" className="member-gallery-delete" aria-label={`Delete photo from ${member.name}'s gallery`} title="Delete photo" disabled={deletingId===photo.id} onClick={()=>void removePhoto(photo)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M5 7l1 13h12l1-13M9 7V4h6v3"/></svg></button>:null}</div>)}
          {!photos.length?<div className="empty">{c.noMemberPhoto}</div>:null}
        </div>
