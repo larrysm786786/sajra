@@ -3393,6 +3393,8 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .sajra-daily-page.is-admin-editor > .sajra-daily-card { margin-top: 18px; }
 .sajra-daily-create { margin-top: 18px; }
 .sajra-daily-create > .feature-form-title { margin: 0; color: var(--ink); font-family: inherit; font-size: inherit; line-height: 1.45; }
+.sajra-daily-duration-field { display: grid; gap: 7px; }
+.sajra-daily-duration-field small { color: var(--muted); font-size: .86rem; line-height: 1.45; }
 .sajra-daily-source-help { margin: -6px 0 0; }
 .sajra-daily-list { display: grid; gap: 14px; margin-top: 20px; }
 .sajra-daily-card { display: grid; gap: 12px; min-width: 0; padding: clamp(16px, 2.3vw, 24px); border-top: 3px solid color-mix(in oklab, var(--accent) 72%, white); }

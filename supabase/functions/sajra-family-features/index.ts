@@ -17,14 +17,16 @@ function indiaDayNumber(value: string | number) {
   const shifted = new Date(new Date(value).getTime() + 330 * 60 * 1000);
   return Math.floor(Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate()) / 86400000);
 }
-function dailyQuestionBatch(questionCount: number, startsAt: string, now = Date.now()) {
-  const daysPerCycle = Math.max(1, Math.ceil(questionCount / DAILY_QUESTION_BATCH_SIZE));
+function dailyQuestionBatch(questionCount: number, startsAt: string, durationDays?: number | null, now = Date.now()) {
+  const configuredDays = typeof durationDays === "number" && Number.isInteger(durationDays) && durationDays > 0 ? durationDays : null;
+  const daysPerCycle = configuredDays ?? Math.max(1, Math.ceil(questionCount / DAILY_QUESTION_BATCH_SIZE));
   const daysSinceStart = Math.max(0, indiaDayNumber(now) - indiaDayNumber(startsAt));
   const dayInCycle = Math.min(daysSinceStart, daysPerCycle - 1);
   const cycleNumber = 0;
-  const startIndex = dayInCycle * DAILY_QUESTION_BATCH_SIZE;
+  const startIndex = configuredDays ? Math.floor(dayInCycle * questionCount / daysPerCycle) : dayInCycle * DAILY_QUESTION_BATCH_SIZE;
+  const endIndex = configuredDays ? Math.floor((dayInCycle + 1) * questionCount / daysPerCycle) : Math.min(questionCount, startIndex + DAILY_QUESTION_BATCH_SIZE);
   const isFinal = daysSinceStart >= daysPerCycle;
-  const questionIndices = isFinal ? [] : Array.from({ length: Math.max(0, Math.min(DAILY_QUESTION_BATCH_SIZE, questionCount - startIndex)) }, (_, index) => startIndex + index);
+  const questionIndices = isFinal ? [] : Array.from({ length: Math.max(0, endIndex - startIndex) }, (_, index) => startIndex + index);
   return { cycleNumber, dayInCycle, questionIndices, isFinal };
 }
 function shuffle<T>(values: T[]): T[] {
@@ -205,20 +207,20 @@ Deno.serve(async (req) => {
     const participantHashResult = await dailyParticipantHash();
     if (participantHashResult instanceof Response) return participantHashResult;
     const participantHash = participantHashResult;
-    let query = admin.from("sajra_daily_activities").select("id,kind,title,prompt,options,correct_index,questions,explanation,reference,starts_at,ends_at,created_at,is_published").order("created_at", { ascending: false }).limit(30);
+    let query = admin.from("sajra_daily_activities").select("id,kind,title,prompt,options,correct_index,questions,duration_days,explanation,reference,starts_at,ends_at,created_at,is_published").order("created_at", { ascending: false }).limit(30);
     if (!privileged) query = query.eq("is_published", true).lte("starts_at", new Date().toISOString()).or(`kind.eq.quiz,ends_at.gte.${new Date(Date.now() - 7 * 86400000).toISOString()}`);
     const { data: activities, error } = await query;
     if (error) return fail("Could not load Sajra Daily activities.", 500);
     let activityRows = activities ?? [];
     let currentQuizId: string | undefined;
     if (!privileged) {
-      const { data: latestQuiz, error: latestQuizError } = await admin.from("sajra_daily_activities").select("id,kind,title,prompt,options,correct_index,questions,explanation,reference,starts_at,ends_at,created_at,is_published").eq("kind", "quiz").eq("is_published", true).lte("starts_at", new Date().toISOString()).order("created_at", { ascending: false }).limit(1).maybeSingle();
+      const { data: latestQuiz, error: latestQuizError } = await admin.from("sajra_daily_activities").select("id,kind,title,prompt,options,correct_index,questions,duration_days,explanation,reference,starts_at,ends_at,created_at,is_published").eq("kind", "quiz").eq("is_published", true).lte("starts_at", new Date().toISOString()).order("created_at", { ascending: false }).limit(1).maybeSingle();
       if (latestQuizError) return fail("Could not load the current Sajra Daily quiz.", 500);
       currentQuizId = latestQuiz?.id;
       activityRows = [...(latestQuiz ? [latestQuiz] : []), ...activityRows.filter((item) => item.kind !== "quiz")];
     }
     if (privileged) currentQuizId = activityRows.find((item) => item.kind === "quiz" && item.is_published)?.id;
-    const visibleActivities = privileged ? activityRows : activityRows.filter((item) => item.kind !== "quiz" || item.id === currentQuizId || dailyQuestionBatch(Array.isArray(item.questions) && item.questions.length ? item.questions.length : 1, item.starts_at).isFinal);
+    const visibleActivities = privileged ? activityRows : activityRows.filter((item) => item.kind !== "quiz" || item.id === currentQuizId || dailyQuestionBatch(Array.isArray(item.questions) && item.questions.length ? item.questions.length : 1, item.starts_at, item.duration_days).isFinal);
     const ids = visibleActivities.map((item) => item.id);
     const loadDailyParticipants = async () => {
       const rows: Array<Record<string, unknown>> = [];
@@ -246,7 +248,7 @@ Deno.serve(async (req) => {
         prompt: text(question.prompt, 500), options: Array.isArray(question.options) ? question.options.map((option: unknown) => text(option, 160)) : [],
         ...(privileged ? { correctIndex: Number(question.correctIndex) } : {})
       })) : [];
-      const dailyBatch = item.kind === "quiz" ? dailyQuestionBatch(questions.length, item.starts_at) : null;
+      const dailyBatch = item.kind === "quiz" ? dailyQuestionBatch(questions.length, item.starts_at, item.duration_days) : null;
       const questionResults = (questionResponses ?? []).filter((entry) => entry.activity_id === item.id);
       const myQuestionResults = (myQuestionResponses ?? []).filter((entry) => entry.activity_id === item.id).map((entry) => ({ questionIndex: entry.question_index, answerIndex: entry.answer_index, correct: entry.is_correct, cycleNumber: entry.cycle_number }));
       const activityParticipants = (dailyParticipants ?? []).filter((entry) => entry.activity_id === item.id && (item.kind !== "quiz" || !dailyBatch || entry.cycle_number === dailyBatch.cycleNumber));
@@ -258,7 +260,7 @@ Deno.serve(async (req) => {
       const base = {
         id: item.id, kind: item.kind, title: item.title, prompt: item.prompt, options, questions, myAnswers: myQuestionResults,
         explanation: item.explanation, reference: item.reference, startsAt: item.starts_at, endsAt: item.kind === "quiz" ? (item.id === currentQuizId ? "9999-12-31T23:59:59.999Z" : item.starts_at) : item.ends_at,
-        ...(dailyBatch ? { dailyCycleNumber: dailyBatch.cycleNumber, dailyBatchDay: dailyBatch.dayInCycle, dailyQuestionIndices: dailyBatch.questionIndices, isFinal: dailyBatch.isFinal } : {}),
+        ...(dailyBatch ? { dailyCycleNumber: dailyBatch.cycleNumber, dailyBatchDay: dailyBatch.dayInCycle, dailyQuestionIndices: dailyBatch.questionIndices, durationDays: item.duration_days, isFinal: dailyBatch.isFinal } : {}),
         ...(item.kind === "quiz" ? { participants: activityParticipants.map((entry) => ({ id: entry.id, participantType: entry.participant_type, displayName: entry.display_name, uniqueId: entry.unique_id, score: entry.score, questionCount: entry.question_count, completedAt: entry.completed_at })), myParticipant: myParticipant ? { id: myParticipant.id, participantType: myParticipant.participant_type, displayName: myParticipant.display_name, uniqueId: myParticipant.unique_id, score: myParticipant.score, questionCount: myParticipant.question_count, completedAt: myParticipant.completed_at } : null } : {}),
         createdAt: item.created_at, responseCount: item.kind === "quiz" ? Math.max(list.length, uniqueQuizParticipants) : list.length, counts,
         answered: item.kind === "quiz" ? (questions.length > 0 && myQuestionResults.length >= questions.length) || Boolean(own) : Boolean(own),
@@ -272,11 +274,11 @@ Deno.serve(async (req) => {
 
   if (action === "create_daily_activity") {
     const actor = await staff(); if (actor instanceof Response) return actor;
-    const { data: currentQuiz, error: currentQuizError } = await admin.from("sajra_daily_activities").select("id,questions,prompt,starts_at,is_published").eq("kind", "quiz").eq("is_published", true).lte("starts_at", new Date().toISOString()).order("created_at", { ascending: false }).limit(1).maybeSingle();
+    const { data: currentQuiz, error: currentQuizError } = await admin.from("sajra_daily_activities").select("id,questions,prompt,duration_days,starts_at,is_published").eq("kind", "quiz").eq("is_published", true).lte("starts_at", new Date().toISOString()).order("created_at", { ascending: false }).limit(1).maybeSingle();
     if (currentQuizError) return fail("Could not check the current Daily Challenge.", 500);
     if (currentQuiz) {
       const questionCount = Array.isArray(currentQuiz.questions) && currentQuiz.questions.length ? currentQuiz.questions.length : 1;
-      if (!dailyQuestionBatch(questionCount, currentQuiz.starts_at).isFinal) return fail("Finish the current Daily Challenge and wait for its final results before adding another activity.", 409);
+      if (!dailyQuestionBatch(questionCount, currentQuiz.starts_at, currentQuiz.duration_days).isFinal) return fail("Finish the current Daily Challenge and wait for its final results before adding another activity.", 409);
     }
     const kind = text(body.kind, 12), title = text(body.title, 90), prompt = text(body.prompt, 500);
     const options = Array.isArray(body.options) ? body.options.map((option) => text(option, 160)).filter(Boolean).slice(0, 6) : [];
@@ -284,17 +286,19 @@ Deno.serve(async (req) => {
     const questions = Array.isArray(body.questions) ? body.questions.slice(0, 50).map((raw: any) => ({
       prompt: text(raw?.prompt, 500), options: Array.isArray(raw?.options) ? raw.options.map((option: unknown) => text(option, 160)).filter(Boolean).slice(0, 5) : [], correctIndex: raw?.correctIndex
     })) : [];
+    const requestedDurationDays = body.durationDays === null || body.durationDays === undefined ? null : Number(body.durationDays);
     if (Array.isArray(body.questions) && body.questions.length > 50) return fail("Add no more than 50 questions.");
     const explanation = text(body.explanation, 500), reference = text(body.reference, 240);
     const endDate = typeof body.endsAt === "string" ? Date.parse(body.endsAt) : NaN;
     const quizQuestions = kind === "quiz" ? (questions.length ? questions : [{ prompt, options, correctIndex }]) : [];
     if (!(kind === "quiz" || kind === "poll") || !title || !Number.isFinite(endDate) || endDate <= Date.now() || endDate > Date.now() + 90 * 86400000) return fail("Add a title, valid questions, and a deadline within the next 90 days.");
     if (kind === "quiz" && (!quizQuestions.length || quizQuestions.some((question: any) => !question.prompt || question.options.length < 2 || question.options.length > 5 || !Number.isInteger(question.correctIndex) || question.correctIndex < 0 || question.correctIndex >= question.options.length))) return fail("Add valid questions with 2 to 5 options and a correct answer for each.");
+    if (kind === "quiz" && requestedDurationDays !== null && (!Number.isInteger(requestedDurationDays) || requestedDurationDays < 1 || requestedDurationDays > quizQuestions.length)) return fail("Choose a duration from 1 day up to the number of questions.");
     const firstQuestion = kind === "quiz" ? quizQuestions[0] : { prompt, options, correctIndex: null };
     if (!firstQuestion.prompt || firstQuestion.options.length < 2 || firstQuestion.options.length > 5) return fail("Add a question and 2 to 5 answer options.");
     if (kind === "poll" && correctIndex !== null) return fail("Polls do not have a correct answer.");
     const savedQuestions = quizQuestions.map((question: any) => ({ ...question, correctIndex: Number(question.correctIndex) }));
-    const { data, error } = await admin.from("sajra_daily_activities").insert({ kind, title, prompt: firstQuestion.prompt, options: firstQuestion.options, correct_index: kind === "quiz" ? firstQuestion.correctIndex : null, questions: savedQuestions, explanation: explanation || null, reference: reference || null, starts_at: new Date().toISOString(), ends_at: new Date(endDate).toISOString(), is_published: true, created_by: actor.user.id }).select("id").single();
+    const { data, error } = await admin.from("sajra_daily_activities").insert({ kind, title, prompt: firstQuestion.prompt, options: firstQuestion.options, correct_index: kind === "quiz" ? firstQuestion.correctIndex : null, questions: savedQuestions, duration_days: kind === "quiz" ? requestedDurationDays : null, explanation: explanation || null, reference: reference || null, starts_at: new Date().toISOString(), ends_at: new Date(endDate).toISOString(), is_published: true, created_by: actor.user.id }).select("id").single();
     if (error || !data) return fail("Could not publish this Sajra Daily activity.", 500);
     await audit(actor, "sajra_daily", data.id, "published", { kind, title });
     return respond({ published: true, id: data.id });
@@ -306,7 +310,7 @@ Deno.serve(async (req) => {
     const participantHashResult = await dailyParticipantHash();
     if (participantHashResult instanceof Response) return participantHashResult;
     const participantHash = participantHashResult;
-    const { data: item, error: itemError } = await admin.from("sajra_daily_activities").select("id,kind,questions,prompt,options,correct_index,starts_at,ends_at,is_published").eq("id", activityId).maybeSingle();
+    const { data: item, error: itemError } = await admin.from("sajra_daily_activities").select("id,kind,questions,prompt,options,correct_index,duration_days,starts_at,ends_at,is_published").eq("id", activityId).maybeSingle();
     if (itemError || !item) return fail("This activity is no longer available.", 404);
     if (item.kind !== "quiz" || !item.is_published || Date.now() < Date.parse(item.starts_at)) return fail("This quiz is not open for answers.", 409);
     const { data: latestQuiz, error: latestError } = await admin.from("sajra_daily_activities").select("id").eq("kind", "quiz").eq("is_published", true).lte("starts_at", new Date().toISOString()).order("created_at", { ascending: false }).limit(1).maybeSingle();
@@ -314,8 +318,8 @@ Deno.serve(async (req) => {
     if (latestQuiz?.id !== activityId) return fail("A newer Sajra Daily quiz is now active. Refresh to continue.", 409);
     const storedQuestions = Array.isArray(item.questions) ? item.questions : [];
     const allQuestions = storedQuestions.length ? storedQuestions : [{ prompt: item.prompt, options: item.options, correctIndex: item.correct_index }];
-    const batch = dailyQuestionBatch(allQuestions.length, item.starts_at);
-    if (Number(cycleNumber) !== batch.cycleNumber || !batch.questionIndices.includes(Number(questionIndex))) return fail("Today's five questions have changed. Refresh to continue.", 409);
+    const batch = dailyQuestionBatch(allQuestions.length, item.starts_at, item.duration_days);
+    if (Number(cycleNumber) !== batch.cycleNumber || !batch.questionIndices.includes(Number(questionIndex))) return fail("Today's questions have changed. Refresh to continue.", 409);
     const question: any = allQuestions[Number(questionIndex)];
     if (!question || !Array.isArray(question.options) || Number(answerIndex) >= question.options.length || !Number.isInteger(question.correctIndex)) return fail("Choose a valid answer.");
     const { data: previousAnswers, error: progressError } = await admin.from("sajra_daily_question_responses").select("question_index").eq("activity_id", activityId).eq("participant_hash", participantHash).eq("cycle_number", Number(cycleNumber)).order("question_index", { ascending: true });
@@ -338,14 +342,14 @@ Deno.serve(async (req) => {
     const participantHashResult = await dailyParticipantHash();
     if (participantHashResult instanceof Response) return participantHashResult;
     const participantHash = participantHashResult;
-    const { data: item, error: itemError } = await admin.from("sajra_daily_activities").select("id,kind,questions,prompt,options,correct_index,starts_at,is_published").eq("id", activityId).maybeSingle();
+    const { data: item, error: itemError } = await admin.from("sajra_daily_activities").select("id,kind,questions,prompt,options,correct_index,duration_days,starts_at,is_published").eq("id", activityId).maybeSingle();
     if (itemError || !item || item.kind !== "quiz" || !item.is_published || Date.now() < Date.parse(item.starts_at)) return fail("This Sajra Daily quiz is no longer available.", 404);
     const { data: latestQuiz, error: latestError } = await admin.from("sajra_daily_activities").select("id").eq("kind", "quiz").eq("is_published", true).lte("starts_at", new Date().toISOString()).order("created_at", { ascending: false }).limit(1).maybeSingle();
     if (latestError) return fail("Could not verify the current Sajra Daily quiz.", 500);
     if (latestQuiz?.id !== activityId) return fail("A newer Sajra Daily quiz is active.", 409);
     const storedQuestions = Array.isArray(item.questions) ? item.questions : [];
     const questions = storedQuestions.length ? storedQuestions : [{ prompt: item.prompt, options: item.options, correctIndex: item.correct_index }];
-    const batch = dailyQuestionBatch(questions.length, item.starts_at);
+    const batch = dailyQuestionBatch(questions.length, item.starts_at, item.duration_days);
     if (Number(cycleNumber) !== batch.cycleNumber) return fail("Today's Sajra Daily questions have changed. Refresh and try again.", 409);
     const { data: answerRows, error: answerError } = await admin.from("sajra_daily_question_responses").select("question_index,is_correct,cycle_number").eq("activity_id", activityId).eq("participant_hash", participantHash);
     if (answerError) return fail("Could not verify your answers.", 500);
@@ -400,11 +404,11 @@ Deno.serve(async (req) => {
     const actor = await staff(); if (actor instanceof Response) return actor;
     const id = body.activityId;
     if (!uuid(id)) return fail("Invalid activity.");
-    const { data: activeQuiz, error: activeQuizError } = await admin.from("sajra_daily_activities").select("id,questions,starts_at").eq("kind", "quiz").eq("is_published", true).lte("starts_at", new Date().toISOString()).order("created_at", { ascending: false }).limit(1).maybeSingle();
+    const { data: activeQuiz, error: activeQuizError } = await admin.from("sajra_daily_activities").select("id,questions,duration_days,starts_at").eq("kind", "quiz").eq("is_published", true).lte("starts_at", new Date().toISOString()).order("created_at", { ascending: false }).limit(1).maybeSingle();
     if (activeQuizError) return fail("Could not check the current Daily Challenge.", 500);
     if (activeQuiz?.id === id) {
       const questionCount = Array.isArray(activeQuiz.questions) && activeQuiz.questions.length ? activeQuiz.questions.length : 1;
-      if (!dailyQuestionBatch(questionCount, activeQuiz.starts_at).isFinal) return fail("Finish the current Daily Challenge and wait for its final results before removing it.", 409);
+      if (!dailyQuestionBatch(questionCount, activeQuiz.starts_at, activeQuiz.duration_days).isFinal) return fail("Finish the current Daily Challenge and wait for its final results before removing it.", 409);
     }
     const { error } = await admin.from("sajra_daily_activities").delete().eq("id", id);
     if (error) return fail("Could not delete this daily activity.", 500);
@@ -416,11 +420,11 @@ Deno.serve(async (req) => {
     const actor = await staff(); if (actor instanceof Response) return actor;
     const activityId = body.activityId, questionIndex = Number(body.questionIndex);
     if (!uuid(activityId) || !Number.isInteger(questionIndex) || questionIndex < 0) return fail("Choose a valid question.");
-    const { data: activity, error: activityError } = await admin.from("sajra_daily_activities").select("id,kind,questions,prompt,options,correct_index,starts_at,is_published").eq("id", activityId).maybeSingle();
+    const { data: activity, error: activityError } = await admin.from("sajra_daily_activities").select("id,kind,questions,prompt,options,correct_index,duration_days,starts_at,is_published").eq("id", activityId).maybeSingle();
     if (activityError || !activity || activity.kind !== "quiz") return fail("Could not find this Daily Challenge question.", 404);
     const questions = Array.isArray(activity.questions) && activity.questions.length ? [...activity.questions] as Array<Record<string, unknown>> : [{ prompt: activity.prompt, options: activity.options, correctIndex: activity.correct_index }];
     if (questionIndex >= questions.length) return fail("This question is no longer available.", 404);
-    if (dailyQuestionBatch(questions.length, activity.starts_at).isFinal) return fail("Final results are published; these questions are locked.", 409);
+    if (dailyQuestionBatch(questions.length, activity.starts_at, activity.duration_days).isFinal) return fail("Final results are published; these questions are locked.", 409);
     const responseQuery = await admin.from("sajra_daily_question_responses").select("question_index").eq("activity_id", activityId).eq("cycle_number", 0);
     if (responseQuery.error) return fail("Could not check whether this question has answers.", 500);
     const answeredIndices = new Set((responseQuery.data ?? []).map((row) => Number(row.question_index)));

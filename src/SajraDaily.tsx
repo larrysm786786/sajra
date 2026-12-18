@@ -17,7 +17,7 @@ type DailyItem = {
   questions?: Array<{ prompt: string; options: string[]; correctIndex?: number }>;
   myAnswers?: Array<{ questionIndex: number; answerIndex: number; correct: boolean; cycleNumber?: number }>;
   participants?: DailyParticipant[]; myParticipant?: DailyParticipant | null;
-  dailyCycleNumber?: number; dailyBatchDay?: number; dailyQuestionIndices?: number[]; isFinal?: boolean;
+  dailyCycleNumber?: number; dailyBatchDay?: number; dailyQuestionIndices?: number[]; durationDays?: number | null; isFinal?: boolean;
 };
 const TOKEN_KEY = "sajra-daily-participant-v1";
 const GUEST_NAME_KEY = "sajra-daily-guest-name-v1";
@@ -29,18 +29,20 @@ function indiaDayNumber(value: string | number) {
   const shifted = new Date(new Date(value).getTime() + 330 * 60 * 1000);
   return Math.floor(Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate()) / 86400000);
 }
-function dailyBatchInfo(questionCount: number, startsAt: string, now = Date.now()) {
-  const daysPerCycle = Math.max(1, Math.ceil(questionCount / DAILY_QUESTION_BATCH_SIZE));
+function dailyBatchInfo(questionCount: number, startsAt: string, durationDays?: number | null, now = Date.now()) {
+  const configuredDays = typeof durationDays === "number" && Number.isInteger(durationDays) && durationDays > 0 ? durationDays : null;
+  const daysPerCycle = configuredDays ?? Math.max(1, Math.ceil(questionCount / DAILY_QUESTION_BATCH_SIZE));
   const daysSinceStart = Math.max(0, indiaDayNumber(now) - indiaDayNumber(startsAt));
   const dayInCycle = Math.min(daysSinceStart, daysPerCycle - 1);
   const cycleNumber = 0;
-  const startIndex = dayInCycle * DAILY_QUESTION_BATCH_SIZE;
+  const startIndex = configuredDays ? Math.floor(dayInCycle * questionCount / daysPerCycle) : dayInCycle * DAILY_QUESTION_BATCH_SIZE;
+  const endIndex = configuredDays ? Math.floor((dayInCycle + 1) * questionCount / daysPerCycle) : Math.min(questionCount, startIndex + DAILY_QUESTION_BATCH_SIZE);
   const isFinal = daysSinceStart >= daysPerCycle;
-  const questionIndices = isFinal ? [] : Array.from({ length: Math.max(0, Math.min(DAILY_QUESTION_BATCH_SIZE, questionCount - startIndex)) }, (_, index) => startIndex + index);
+  const questionIndices = isFinal ? [] : Array.from({ length: Math.max(0, endIndex - startIndex) }, (_, index) => startIndex + index);
   return { cycleNumber, dayInCycle, questionIndices, isFinal };
 }
 function activityBatchInfo(activity: DailyItem, questionCount: number) {
-  const fallback = dailyBatchInfo(questionCount, activity.startsAt);
+  const fallback = dailyBatchInfo(questionCount, activity.startsAt, activity.durationDays);
   return {
     cycleNumber: activity.dailyCycleNumber ?? fallback.cycleNumber,
     dayInCycle: activity.dailyBatchDay ?? fallback.dayInCycle,
@@ -81,6 +83,7 @@ export function SajraDaily({ isStaff, isAdminEditor = isStaff, language, member 
   const [title, setTitle] = useState("");
   const [prompt, setPrompt] = useState("");
   const [quizQuestionLine, setQuizQuestionLine] = useState("");
+  const [durationDays, setDurationDays] = useState("");
   const [optionsText, setOptionsText] = useState("");
   const now = new Date();
   const [endsAt, setEndsAt] = useState(() => { const end = new Date(now.getTime() + 24 * 60 * 60 * 1000); return localDateTime(end); });
@@ -93,6 +96,9 @@ export function SajraDaily({ isStaff, isAdminEditor = isStaff, language, member 
   const [actionId, setActionId] = useState("");
   const [tick, setTick] = useState(Date.now());
   const [editingQuestion, setEditingQuestion] = useState<{ activityId: string; index: number; prompt: string; optionsText: string; correctIndex: number } | null>(null);
+  const quizLineCount = quizQuestionLine.split(/\r?\n/).filter((line) => line.trim()).length;
+  const defaultDurationDays = Math.max(1, Math.ceil(quizLineCount / DAILY_QUESTION_BATCH_SIZE));
+  const selectedDurationDays = Math.min(Number(durationDays) || defaultDurationDays, Math.max(1, quizLineCount));
   const labels = useMemo(() => ur ? {
     eyebrow: "روزانہ چیلنج", title: "روزانہ چیلنج", intro: "خاندان کی تاریخ کے مختصر سوالات اور دلچسپ پول میں حصہ لیں۔", poll: "خاندانی پول", quiz: "روزانہ کوئز", familyPoll: "خاندانی پول", titleLabel: "عنوان", question: "سوال", pollQuestion: "پول کا سوال", choices: "جواب کے اختیارات (ہر سطر میں ایک)", correct: "درست جواب", explanation: "مختصر وضاحت", reference: "حوالہ یا پس منظر (اختیاری)", closes: "جواب دینے کی آخری تاریخ", publish: "شائع کریں", publishing: "شائع ہو رہا ہے…", answered: "آپ کا جواب محفوظ ہو گیا۔", voted: "آپ کا ووٹ محفوظ ہو گیا۔", result: "نتائج", right: "درست جواب!", wrong: "اگلی بار بہتر ہوگا۔", expired: "مدت ختم", closesAt: "آخری وقت", delete: "حذف کریں", deleteConfirm: "اس روزانہ سرگرمی اور اس کے نتائج کو مستقل حذف کریں؟", noItems: "ابھی کوئی روزانہ سرگرمی دستیاب نہیں۔", submit: "جواب جمع کریں", pollSubmit: "ووٹ دیں", remaining: "باقی وقت", referenceLabel: "حوالہ", loadError: "روزانہ سرگرمی لوڈ نہیں ہو سکی۔", optionsError: "2 سے 5 اختیارات درج کریں۔", sourceHelp: "اسلامی معلومات والے سوالات کے لیے معتبر حوالہ ضرور درج کریں۔"
   } : {
@@ -130,11 +136,12 @@ export function SajraDaily({ isStaff, isAdminEditor = isStaff, language, member 
       }
       activityPrompt = quizQuestions[0].prompt; choices = quizQuestions[0].options; activityCorrectIndex = quizQuestions[0].correctIndex;
     } else if (choices.length < 2 || choices.length > 5) { setBusy(false); setPublishError(labels.optionsError); return; }
+    if (kind === "quiz" && (!Number.isInteger(selectedDurationDays) || selectedDurationDays < 1 || selectedDurationDays > quizQuestions.length)) { setBusy(false); setPublishError("Choose a duration from 1 day up to the number of questions."); return; }
     const end = kind === "quiz" ? new Date(Date.now() + 24 * 60 * 60 * 1000) : new Date(endsAt);
     if (Number.isNaN(end.getTime()) || end.getTime() <= Date.now()) { setBusy(false); setPublishError("Choose a future response deadline."); return; }
     try {
-      await callDaily("create_daily_activity", { kind, title, prompt: activityPrompt, options: choices, correctIndex: activityCorrectIndex, questions: quizQuestions, explanation: "", reference: "", endsAt: end.toISOString() }, member);
-      setTitle(""); setPrompt(""); setQuizQuestionLine(""); setOptionsText(""); setPublishNotice(kind === "quiz" ? "Quiz published. Visitors will get five questions each day until you publish a new quiz." : "Activity published. Visitors can answer until the deadline.");
+      await callDaily("create_daily_activity", { kind, title, prompt: activityPrompt, options: choices, correctIndex: activityCorrectIndex, questions: quizQuestions, durationDays: kind === "quiz" && durationDays ? selectedDurationDays : null, explanation: "", reference: "", endsAt: end.toISOString() }, member);
+      setTitle(""); setPrompt(""); setQuizQuestionLine(""); setOptionsText(""); setDurationDays(""); setPublishNotice(kind === "quiz" ? "Quiz published. Visitors will get questions each day for the selected duration." : "Activity published. Visitors can answer until the deadline.");
       await refresh();
     } catch (reason) { setPublishError(reason instanceof Error ? reason.message : "Could not publish this activity."); }
     finally { setBusy(false); }
@@ -205,11 +212,14 @@ export function SajraDaily({ isStaff, isAdminEditor = isStaff, language, member 
       <div className="form-grid feature-form-grid">
         <label className="span-12"><span className="sr-only">Activity type</span><select className="field" value={kind} onChange={(event) => setKind(event.target.value as DailyKind)}><option value="quiz">{labels.quiz}</option><option value="poll">{labels.familyPoll}</option></select></label>
         <label className="span-12"><span className="sr-only">{labels.titleLabel}</span><input className="field" required maxLength={90} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="For example: Today's family question" /></label>
-        {kind === "quiz" ? <label className="span-12"><span className="sr-only">Question, options and correct answer</span><textarea className="field textarea" required rows={5} maxLength={60000} value={quizQuestionLine} onChange={(event) => setQuizQuestionLine(event.target.value)} placeholder={"Question 1 | Option 1 | Option 2 | Option 3 | Correct #\nQuestion 2 | Option 1 | Option 2 | Option 3 | Correct #\nQuestion 3 | Option 1 | Option 2 | Option 3 | Correct #"} /></label> : <>
+        {kind === "quiz" ? <>
+          <label className="span-12"><span className="sr-only">Question, options and correct answer</span><textarea className="field textarea" required rows={5} maxLength={60000} value={quizQuestionLine} onChange={(event) => setQuizQuestionLine(event.target.value)} placeholder={"Question 1 | Option 1 | Option 2 | Option 3 | Correct #\nQuestion 2 | Option 1 | Option 2 | Option 3 | Correct #\nQuestion 3 | Option 1 | Option 2 | Option 3 | Correct #"} /></label>
+          <label className="span-12 sajra-daily-duration-field">{ur ? "چیلنج کتنے دن چلے؟" : "Challenge duration (days)"}<input className="field" type="number" min={1} max={Math.max(1, quizLineCount)} step={1} required value={selectedDurationDays} onChange={(event) => setDurationDays(event.target.value)} disabled={!quizLineCount} /><small>{ur ? `سوال منتخب دنوں میں تقسیم ہوں گے۔ پہلے سے طے شدہ مدت ${defaultDurationDays} دن ہے۔` : `Questions are split as evenly as possible. Default: ${defaultDurationDays} day${defaultDurationDays === 1 ? "" : "s"} (five questions per day).`}</small></label>
+        </> : <>
           <label className="span-12"><span className="sr-only">{labels.pollQuestion}</span><textarea className="field textarea" required maxLength={500} value={prompt} onChange={(event) => setPrompt(event.target.value)} placeholder="Briefly describe today's poll question" /></label>
           <label className="span-12"><span className="sr-only">{labels.choices}</span><textarea className="field textarea" required rows={4} value={optionsText} onChange={(event) => setOptionsText(event.target.value)} placeholder={"First answer\nSecond answer\nThird answer"} /></label>
         </>}
-        {kind === "poll" ? <label className="span-12">{labels.closes}<input className="field" required type="datetime-local" value={endsAt} onChange={(event) => setEndsAt(event.target.value)} /></label> : <p className="sajra-daily-cycle-note">Add up to 50 questions. Visitors get five questions each day. Final results appear after the full question set is complete.</p>}
+        {kind === "poll" ? <label className="span-12">{labels.closes}<input className="field" required type="datetime-local" value={endsAt} onChange={(event) => setEndsAt(event.target.value)} /></label> : <p className="sajra-daily-cycle-note">Questions are split as evenly as possible across {selectedDurationDays} day{selectedDurationDays === 1 ? "" : "s"}. Final results appear after the full question set is complete.</p>}
       </div>
       <div className="actions-row"><button className="btn" type="submit" disabled={busy}>{busy ? labels.publishing : labels.publish}</button></div>
       {publishError ? <p className="notice danger" role="alert">{publishError}</p> : null}
