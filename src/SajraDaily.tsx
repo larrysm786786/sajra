@@ -317,6 +317,8 @@ function DailyQuizRunner({ activity, language, isClosed = false, member, onCompl
   const achievement = !celebrateCompleted && questions.length === 5
     ? score === 5 ? "Divine" : score === 4 ? "Excellent" : score === 3 ? "Superb" : score === 2 ? "Good" : score === 1 ? "Poor" : "Try Again"
     : null;
+  const displayedScore = celebrateCompleted ? activity.myParticipant?.score ?? score : score;
+  const displayedQuestionCount = celebrateCompleted ? activity.myParticipant?.questionCount ?? questions.length : questions.length;
   const rankedParticipants = [...(activity.participants ?? [])].sort((left, right) => right.score - left.score || left.displayName.localeCompare(right.displayName));
   const participantRank = activity.myParticipant ? 1 + rankedParticipants.filter((participant) => participant.score > activity.myParticipant!.score).length : 0;
   const completionDetail = celebrateCompleted
@@ -329,7 +331,7 @@ function DailyQuizRunner({ activity, language, isClosed = false, member, onCompl
       <span className="sajra-daily-celebration-medal" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path d="M15 7h18v10a9 9 0 0 1-18 0V7Z" stroke="currentColor" strokeWidth="2.5"/><path d="M15 11H8v4a9 9 0 0 0 8 9M33 11h7v4a9 9 0 0 1-8 9M24 26v8m-7 7h14l-2-7h-10l-2 7Z" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/><path d="m24 10 1.5 3 3.5.5-2.5 2.5.6 3.5-3.1-1.7-3.1 1.7.6-3.5-2.5-2.5 3.5-.5L24 10Z" fill="currentColor"/></svg></span>
       <div className="sajra-daily-congratulations"><strong>{celebrateCompleted ? activity.myParticipant?.displayName || participantName || (ur ? "\u0622\u067e \u06a9\u0627 \u0646\u062a\u06cc\u062c\u06c1" : "Your result") : achievement ?? (ur ? "\u0645\u0628\u0627\u0631\u06a9 \u06c1\u0648!" : "Congratulations!")}</strong>{celebrateCompleted ? <p>{completionDetail}</p> : null}</div>
     </> : null}
-    <span className="sajra-daily-score-badge">{ur ? `\u0627\u0633\u06a9\u0648\u0631: ${score} / ${questions.length}` : `Your score: ${score} / ${questions.length}`}</span>
+    <span className="sajra-daily-score-badge">{ur ? `${celebrateCompleted ? "\u0645\u062c\u0645\u0648\u0639\u06cc \u0627\u0633\u06a9\u0648\u0631" : "\u0627\u0633\u06a9\u0648\u0631"}: ${displayedScore} / ${displayedQuestionCount}` : `${celebrateCompleted ? "Your total score" : "Your score"}: ${displayedScore} / ${displayedQuestionCount}`}</span>
     {participantSaved ? null : member ? <div className="sajra-daily-participant-entry"><p>{participantBusy ? "Adding your Sajra profile to the public list..." : "Your Sajra profile will appear in the public participants list."}</p>{participantError ? <p className="notice danger" role="alert">{participantError}</p> : null}{participantError ? <button className="btn" type="button" disabled={participantBusy} onClick={() => void saveParticipant("")}>{participantBusy ? "Submitting..." : "Try again"}</button> : null}</div> : <form className="sajra-daily-participant-entry" onSubmit={(event) => { event.preventDefault(); void saveParticipant(); }}>
       <label className="sr-only" htmlFor={`sajra-daily-name-${activity.id}`}>Your name</label>
       <input id={`sajra-daily-name-${activity.id}`} className="field" required maxLength={80} value={participantName} onChange={(event) => setParticipantName(event.target.value)} placeholder="Enter your name" disabled={Boolean(activity.myParticipant) || participantBusy} />

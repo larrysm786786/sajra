@@ -59,18 +59,15 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Noto Nastaliq Urdu renders visibly larger than Inter at the same declared size (its
-   calligraphic, connected letterforms carry more visual weight), so every rem-based size in the
-   app (which all scale off this root value) is nudged down a bit for Urdu to read proportionate
-   to the English/Inter sizing - this only ever touches font-size, since rem is used for nothing
-   else in this stylesheet. */
+/* Keep Urdu on the device's system font so its appearance does not change when the network is
+   unavailable and remotely hosted fonts cannot load. */
 html[lang="ur"] { font-size: 14px; }
 
 html[lang="ur"] body,
 html[lang="ur"] .brand-title strong,
 html[lang="ur"] .hero h1,
 html[lang="ur"] .section-title {
-  font-family: "Noto Nastaliq Urdu", "Inter", serif;
+  font-family: system-ui, sans-serif;
 }
 
 html[lang="ur"] .hero h1 {
@@ -3342,7 +3339,7 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
   /* Nastaliq needs more line height to stay readable even though the font itself is smaller. */
   html[lang="ur"] body { line-height: 1.85; }
   html[lang="ur"] .sajra-chat-widget,
-  html[lang="ur"] .sajra-chat-panel { font-family: "Noto Nastaliq Urdu", "Inter", serif; }
+  html[lang="ur"] .sajra-chat-panel { font-family: system-ui, sans-serif; }
   html[lang="ur"] .sajra-chat-header { padding-block: 12px; }
   html[lang="ur"] .sajra-chat-header strong { font-size: 14px; }
   html[lang="ur"] .sajra-chat-welcome { padding-block: 24px; }

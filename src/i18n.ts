@@ -273,6 +273,11 @@ const STRINGS = {
     settingsSubtitle: "Check for app updates and manage notification preferences.",
     navNotificationsLabel: "Notifications",
     navSettingsLabel: "Settings",
+    homeInamiMuqablaLabel: "Inami muqabla",
+    homeAddInamiMuqablaLabel: "Add Inami muqabla",
+    homeDailyChallengeLabel: "Daily Challenge",
+    homeFamilyCommitteeLabel: "Family Committee",
+    homeAddCommitteeLabel: "Add Committee",
     aboutParagraph: "Apna Sajra is our family's own shajra nasab - a living record of who we are and where we come from. It brings together the family tree, individual profiles, photographs, and the small moments worth remembering, all in one place every generation can return to. Browse the tree to see how everyone connects, open a profile to read someone's story, or follow a Silsila all the way back to where the family began.",
     aboutNotice: "Every name added, every photo shared, and every story written here becomes part of what we pass on to the next generation.",
 
@@ -936,6 +941,11 @@ const STRINGS = {
     settingsSubtitle: "ایپ اپ ڈیٹس چیک کریں اور اطلاعات کی ترجیحات کا انتظام کریں۔",
     navNotificationsLabel: "اطلاعات",
     navSettingsLabel: "ترتیبات",
+    homeInamiMuqablaLabel: "انعامی مقابلہ",
+    homeAddInamiMuqablaLabel: "انعامی مقابلہ شامل کریں",
+    homeDailyChallengeLabel: "روزانہ کا چیلنج",
+    homeFamilyCommitteeLabel: "خاندانی کمیٹی",
+    homeAddCommitteeLabel: "کمیٹی شامل کریں",
     aboutParagraph: "اپنا شجرہ ہمارے خاندان کا اپنا شجرہ نسب ہے - ہم کون ہیں اور کہاں سے آئے، اس کا زندہ ریکارڈ۔ یہ خاندانی شجرہ، ہر فرد کا پروفائل، تصاویر، اور یاد رکھنے کے قابل چھوٹی چھوٹی باتیں، سب کچھ ایک ہی جگہ جمع کرتا ہے، جہاں ہر نسل واپس آ سکے۔ شجرہ دیکھ کر معلوم کریں کہ ہر فرد ایک دوسرے سے کیسے جڑا ہے، کسی کا پروفائل کھول کر اُن کی کہانی پڑھیں، یا سلسلہ کے ذریعے خاندان کی جڑوں تک واپس جائیں۔",
     aboutNotice: "یہاں شامل کیا گیا ہر نام، شیئر کی گئی ہر تصویر، اور لکھی گئی ہر کہانی، اگلی نسل کو ملنے والی میراث کا حصہ بن جاتی ہے۔",
 
