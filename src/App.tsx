@@ -113,11 +113,12 @@ import { t, tGender } from "./i18n";
 import SajraChat from "./SajraChat";
 import AppUpdaterCard, { appNotifications, appPrint, checkForAppUpdate } from "./AppUpdater";
 import { BranchPage } from "./FamilyTools";
-import { FamilyFeaturePages, FamilyReels, MemberGallery, MemberGalleryReview } from "./FamilyFeaturePages";
+import { FamilyFeaturePages, FamilyReels, MemberGallery } from "./FamilyFeaturePages";
 import { SajraDaily, SajraDailyPreview } from "./SajraDaily";
 import { MemberPasswordSettings, MemberSelfService, MEMBER_PROFILE_SESSION_DURATION_MS, clearMemberProfileSession, persistMemberProfileSession, readMemberProfileSession } from "./MemberSelfService";
 import type { MemberProfileSession } from "./MemberSelfService";
-import { countPendingMemberPhotos, deleteMemberGallery, retryPendingGalleryCleanup } from "./familyFeatures";
+import { deleteMemberGallery, listPendingMemberPhotos, reviewMemberPhoto, retryPendingGalleryCleanup } from "./familyFeatures";
+import type { MemberPhotoSubmission } from "./familyFeatures";
 import type { StringKey } from "./i18n";
 
 const NAV_LABELS: Record<Language, { home: string; tree: string; gallery: string; about: string; guide: string; roots: string }> = {
@@ -1014,6 +1015,9 @@ export default function App() {
   const [recoveryMode, setRecoveryMode] = useState(false);
   const [adminSection, setAdminSection] = useState<AdminSection>("overview");
   const [pendingMemberPhotoCount, setPendingMemberPhotoCount] = useState(0);
+  const [pendingMemberPhotos, setPendingMemberPhotos] = useState<MemberPhotoSubmission[]>([]);
+  const [memberPhotoReviewError, setMemberPhotoReviewError] = useState("");
+  const [memberPhotoReviewBusyId, setMemberPhotoReviewBusyId] = useState("");
   const [logsPage, setLogsPage] = useState(0);
   const [memberLoginHistory, setMemberLoginHistory] = useState<MemberLoginHistoryEntry[]>([]);
   const [memberLoginHistoryLoading, setMemberLoginHistoryLoading] = useState(false);
@@ -1150,7 +1154,8 @@ export default function App() {
   // mfaPending keeps the admin area locked while a 2-step verification code is still owed,
   // even though signInWithPassword already issued a session (just one not yet at aal2).
   const isLoggedIn = Boolean(supabaseSession) && !mfaPending;
-  const isMemberLoggedIn = Boolean(memberProfileSession && !memberProfileSession.setupRequired);
+  const memberSessionId = Number(memberProfileSession?.member.id);
+  const isMemberLoggedIn = Boolean(memberProfileSession?.token?.trim() && Number.isSafeInteger(memberSessionId) && memberSessionId > 0 && !memberProfileSession.setupRequired);
   const isHeaderLoggedIn = isLoggedIn || isMemberLoggedIn;
   const userRole = supabaseSession?.user.app_metadata?.role as Role | undefined;
   // Accounts without a role (e.g. created by hand in the Supabase dashboard) count as admins.
@@ -1214,7 +1219,7 @@ export default function App() {
   useEffect(() => {
     if (!canReviewMemberGallery) { setPendingMemberPhotoCount(0); return; }
     let live = true;
-    const refresh = () => { void countPendingMemberPhotos().then((count) => { if (live) setPendingMemberPhotoCount(count); }).catch(() => undefined); };
+    const refresh = () => { void listPendingMemberPhotos().then((photos) => { if (live) { setPendingMemberPhotos(photos); setPendingMemberPhotoCount(photos.length); } }).catch(() => undefined); };
     refresh();
     const timer = window.setInterval(refresh, 60_000);
     return () => { live = false; window.clearInterval(timer); };
@@ -2644,6 +2649,21 @@ export default function App() {
     }
   }
 
+  async function reviewPendingGalleryPhoto(id: string, decision: "approved" | "rejected") {
+    if (!canReviewMemberGallery || memberPhotoReviewBusyId) return;
+    setMemberPhotoReviewBusyId(`${id}-${decision}`);
+    setMemberPhotoReviewError("");
+    try {
+      await reviewMemberPhoto(id, decision);
+      setPendingMemberPhotos((current) => current.filter((photo) => photo.id !== id));
+      setPendingMemberPhotoCount((count) => Math.max(0, count - 1));
+    } catch (error) {
+      setMemberPhotoReviewError(error instanceof Error ? error.message : "Could not update the gallery photo review.");
+    } finally {
+      setMemberPhotoReviewBusyId("");
+    }
+  }
+
   function approveMemberUpdateRequest(id: number) {
     if (!canReviewProfileUpdates) return;
     const actorEmail = supabaseSession?.user.email ?? null;
@@ -3715,7 +3735,7 @@ export default function App() {
     if (route.page === "memberProfile") return <MemberSelfService members={state.members} language={language} onSubmitted={(request) => {
       setState((current) => ({ ...current, memberUpdateRequests: [request, ...current.memberUpdateRequests.filter((item) => item.id !== request.id)].slice(0, 200) }));
       if (supabaseConfigured) void sendAdminAlertNotification("profile_update", `${request.memberName} submitted a profile update for review`, request.memberName);
-    }} onSessionChange={setMemberProfileSession} onAuthenticated={(memberId) => { setMemberProfileSession(readMemberProfileSession()); navigate({ page: "member", memberId }); }} onRequestLogin={() => navigate({ page: "admin" })} onPhotoSubmitted={(member) => { if (supabaseConfigured) void sendAdminAlertNotification("member_gallery", `A photo was submitted for ${displayName(member, language)} (Sajra ID ${member.uniqueId ?? member.id}).`, null); }} />;
+    }} onSessionChange={setMemberProfileSession} onAuthenticated={(memberId) => { setMemberProfileSession(readMemberProfileSession()); navigate({ page: "member", memberId }); }} onRequestLogin={() => navigate({ page: "admin" })} />;
     if (route.page === "branch" && selectedMember) return <BranchPage member={selectedMember} members={state.members} language={language} onOpen={(id) => navigate({ page: "member", memberId: id })} />;
     if (route.page === "notifications") {
       return (
@@ -3832,7 +3852,7 @@ export default function App() {
                   ) : (
                     <IconActionButton icon="family" label={t(language, "setAsMyFamilyButton")} onClick={() => setAsMyFamily(member.id)} />
                   )}
-                  <MemberGallery member={member} language={language} memberToken={isMemberLoggedIn && !memberProfileSession?.setupRequired && Number(memberProfileSession?.member.id) === member.id ? memberProfileSession?.token : undefined} canUpload={Boolean(isMemberLoggedIn && !memberProfileSession?.setupRequired && Number(memberProfileSession?.member.id) === member.id)} canDelete={canReviewMemberGallery || Boolean(isMemberLoggedIn && !memberProfileSession?.setupRequired && Number(memberProfileSession?.member.id) === member.id)} onSubmitted={() => void sendAdminAlertNotification("member_gallery", `A photo was submitted for ${displayName(member, language)} (Sajra ID ${member.uniqueId ?? member.id}).`, null)} />
+                  <MemberGallery member={member} language={language} memberToken={isMemberLoggedIn && memberSessionId === member.id ? memberProfileSession?.token : undefined} canUpload={Boolean(isMemberLoggedIn && memberSessionId === member.id)} canDelete={canReviewMemberGallery || Boolean(isMemberLoggedIn && memberSessionId === member.id)} onSubmitted={() => void sendAdminAlertNotification("member_gallery", `A photo was submitted for ${displayName(member, language)} (Sajra ID ${member.uniqueId ?? member.id}).`, null)} />
                 </div>
                 {suggestionSent ? <p className="hint no-print">{t(language, "suggestionSentMessage")}</p> : null}
                 {shareNotice ? <p className="hint no-print">{shareNotice}</p> : null}
@@ -4223,16 +4243,17 @@ export default function App() {
           <div className="empty">{t(language, "noSuggestionsYet")}</div>
         );
       } else if (activeSection.key === "profileUpdates") {
+        const profileUpdateRequests = canReviewProfileUpdates ? state.memberUpdateRequests : [];
         sectionBody = <>
-          {canReviewMemberGallery ? <MemberGalleryReview language={language} members={state.members} /> : null}
-          {canReviewProfileUpdates && state.memberUpdateRequests.length ? (
+          {memberPhotoReviewError ? <p className="notice danger" role="alert">{memberPhotoReviewError}</p> : null}
+          {canReviewProfileUpdates && profileUpdateRequests.length || canReviewMemberGallery && pendingMemberPhotos.length ? (
           <div className="list">
-            {state.memberUpdateRequests.map((request) => (
+            {profileUpdateRequests.map((request) => (
               <div key={request.id} className="card admin-suggestion-card admin-profile-update-card" style={{ opacity: request.status === "pending" ? 1 : 0.6 }}>
                 <div className="admin-suggestion-content">
                   <div className="tree-name">{request.memberName}{request.name && request.name !== request.memberName ? ` → ${request.name}` : ""}</div>
                   <div className={`admin-profile-update-body${request.photo ? "" : " no-photo"}`}>
-                    {request.photo ? <img className="avatar admin-profile-update-avatar" src={photoSrc(request.photo)} alt={request.memberName} /> : null}
+                    {(request.photo || state.members.find((member) => member.id === request.memberId)?.photo) ? <img className="avatar admin-profile-update-avatar" src={photoSrc(request.photo || state.members.find((member) => member.id === request.memberId)?.photo || null)} alt={request.memberName} /> : null}
                     <div className="admin-profile-update-details">
                       {request.nameUr ? <p className="tree-sub">Urdu name: {request.nameUr}</p> : null}
                       {request.fatherId !== undefined ? <p className="tree-sub">Father: {request.fatherId == null ? "Not listed" : state.members.find((member) => member.id === request.fatherId)?.name ?? `Member #${request.fatherId}`}</p> : null}
@@ -4254,6 +4275,29 @@ export default function App() {
                     {request.status !== "pending" ? ` | ${request.status === "approved" ? t(language, "updateRequestApprovedLabel") : t(language, "updateRequestRejectedLabel")}` : ""}
                   </div>
                 </div>
+                {canReviewMemberGallery && profileUpdateRequests.findIndex((item) => item.memberId === request.memberId) === profileUpdateRequests.indexOf(request) ? (
+                  <div className="admin-profile-gallery-pending-list">
+                    {pendingMemberPhotos.filter((photo) => photo.memberId === request.memberId).map((photo) => (
+                      <section className="admin-profile-gallery-pending-item" key={photo.id}>
+                        <div className="admin-gallery-approval-media">
+                          <strong>Family gallery submission</strong>
+                          {photo.mediaUrl ? (photo.mediaType === "video"
+                            ? <video className="feature-photo" src={photo.mediaUrl} controls playsInline preload="metadata" aria-label={photo.caption ?? "Submitted family video"} />
+                            : <img className="feature-photo" src={photo.mediaUrl} alt={photo.caption ?? "Submitted member photo"} loading="lazy" />) : null}
+                          {photo.caption ? <p>{photo.caption}</p> : null}
+                        </div>
+                        <div className="actions-row admin-gallery-approval-actions">
+                          <button className="btn" type="button" disabled={Boolean(memberPhotoReviewBusyId)} onClick={() => void reviewPendingGalleryPhoto(photo.id, "approved")}>
+                            {memberPhotoReviewBusyId === `${photo.id}-approved` ? "Approving…" : t(language, "approveButton")}
+                          </button>
+                          <button className="btn-ghost danger" type="button" disabled={Boolean(memberPhotoReviewBusyId)} onClick={() => void reviewPendingGalleryPhoto(photo.id, "rejected")}>
+                            {memberPhotoReviewBusyId === `${photo.id}-rejected` ? "Rejecting…" : t(language, "rejectButton")}
+                          </button>
+                        </div>
+                      </section>
+                    ))}
+                  </div>
+                ) : null}
                 <div className="actions-row admin-suggestion-actions admin-profile-update-actions">
                   {request.status === "pending" ? (
                     <>
@@ -4265,8 +4309,38 @@ export default function App() {
                 </div>
               </div>
             ))}
+            {canReviewMemberGallery ? pendingMemberPhotos
+              .filter((photo) => !profileUpdateRequests.some((request) => request.memberId === photo.memberId))
+              .map((photo) => {
+                const member = state.members.find((item) => item.id === photo.memberId);
+                return (
+                  <article className="card admin-suggestion-card admin-profile-update-card admin-profile-gallery-only-card" key={`gallery-${photo.id}`}>
+                    <div className="admin-gallery-approval-member">
+                      <img className="avatar" src={photoSrc(member?.photo ?? null)} alt={member?.name ?? "Family member"} />
+                      <div><strong>{member?.name ?? `Member #${photo.memberId}`}</strong>{member?.uniqueId ? <span>{member.uniqueId}</span> : null}</div>
+                    </div>
+                    <section className="admin-profile-gallery-pending-item">
+                      <div className="admin-gallery-approval-media">
+                        <strong>Family gallery submission</strong>
+                        {photo.mediaUrl ? (photo.mediaType === "video"
+                          ? <video className="feature-photo" src={photo.mediaUrl} controls playsInline preload="metadata" aria-label={photo.caption ?? "Submitted family video"} />
+                          : <img className="feature-photo" src={photo.mediaUrl} alt={photo.caption ?? "Submitted member photo"} loading="lazy" />) : null}
+                        {photo.caption ? <p>{photo.caption}</p> : null}
+                      </div>
+                      <div className="actions-row admin-gallery-approval-actions">
+                        <button className="btn" type="button" disabled={Boolean(memberPhotoReviewBusyId)} onClick={() => void reviewPendingGalleryPhoto(photo.id, "approved")}>
+                          {memberPhotoReviewBusyId === `${photo.id}-approved` ? "Approving…" : t(language, "approveButton")}
+                        </button>
+                        <button className="btn-ghost danger" type="button" disabled={Boolean(memberPhotoReviewBusyId)} onClick={() => void reviewPendingGalleryPhoto(photo.id, "rejected")}>
+                          {memberPhotoReviewBusyId === `${photo.id}-rejected` ? "Rejecting…" : t(language, "rejectButton")}
+                        </button>
+                      </div>
+                    </section>
+                  </article>
+                );
+              }) : null}
           </div>
-          ) : canReviewProfileUpdates ? (
+          ) : canReviewProfileUpdates || canReviewMemberGallery ? (
           <div className="empty">{t(language, "noProfileUpdatesYet")}</div>
           ) : null}
         </>;

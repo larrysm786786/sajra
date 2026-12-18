@@ -184,7 +184,7 @@ export async function listMemberLoginHistory(): Promise<MemberLoginHistoryEntry[
 
 export async function memberProfileLogin(uniqueId: string, credential: string): Promise<{ sessionToken: string; setupRequired: boolean; member: Record<string, unknown> }> {
   const result = await invokeMemberProfile({ action: "member_login", uniqueId, credential });
-  if (typeof result.sessionToken !== "string" || !result.member || typeof result.member !== "object") throw new Error("Member login returned an invalid response.");
+  if (typeof result.sessionToken !== "string" || !result.sessionToken.trim() || !result.member || typeof result.member !== "object") throw new Error("Member login did not return a valid session. Please try signing in again.");
   return result as { sessionToken: string; setupRequired: boolean; member: Record<string, unknown> };
 }
 

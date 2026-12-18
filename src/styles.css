@@ -3513,6 +3513,10 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .admin-gallery-approval-media .feature-photo { max-width: min(100%, 520px); max-height: 320px; object-fit: contain; border-radius: 10px; background: #111; }
 .admin-gallery-approval-media p { margin: 7px 0 0; color: var(--muted); }
 .admin-gallery-approval-actions { margin-top: 0; }
+.admin-profile-gallery-pending-list { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--border); }
+.admin-profile-gallery-pending-item { display: grid; gap: 10px; min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: color-mix(in oklab, var(--surface-strong) 72%, var(--accent-soft, #edf7fc)); }
+.admin-profile-gallery-pending-item .admin-gallery-approval-media > strong { display: block; margin-bottom: 8px; color: var(--accent-strong, var(--accent)); }
+.admin-profile-gallery-only-card { gap: 12px; }
 [data-theme="dark"] .sajra-daily-answer.is-correct { color: #c2f5d4; background: color-mix(in oklab, #39a96b 27%, var(--surface-strong)); }
 [data-theme="dark"] .sajra-daily-answer.is-wrong { color: #ffd0d0; background: color-mix(in oklab, #dc4c52 25%, var(--surface-strong)); }
 [data-theme="dark"] .sajra-daily-answer.is-correct .sajra-daily-answer-mark { color: #c2f5d4; }
@@ -3712,7 +3716,6 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .member-password-change-panel h2 { margin: 0; color: var(--text); font-size: 1rem; }
 .member-password-change-panel > label { gap: 8px; color: var(--muted); font-size: 0.92rem; font-weight: 400; }
 .member-password-change-panel .field { min-height: 44px; padding: 11px 14px; border-radius: 11px; font-size: 0.94rem; }
-.member-profile-edit-form .member-self-gallery-upload,
 .member-profile-edit-form .member-self-publications-editor,
 .member-profile-edit-form .member-self-publications-editor > .publication-fields { border-top: 1px solid var(--border); }
 .member-self-login { margin-top: 18px; padding: clamp(16px, 2.5vw, 24px); border: 1px solid var(--border); border-top: 3px solid var(--accent); border-radius: 16px; background: var(--surface-strong); }
@@ -3739,14 +3742,9 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .member-self-photo img { width: 92px; height: 92px; border: 1px solid var(--border); border-radius: 16px; object-fit: cover; }
 .member-self-photo label { position: relative; overflow: hidden; cursor: pointer; }
 .member-self-photo input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-.member-self-gallery-upload { display: grid; gap: 12px; padding: clamp(14px, 2.5vw, 20px); border: 1px solid var(--border); border-top: 3px solid var(--accent); border-radius: 14px; background: var(--surface-strong); }
 .member-self-publications-editor { display: grid; gap: 12px; min-width: 0; padding: clamp(14px, 2.5vw, 20px); border: 1px solid var(--border); border-top: 3px solid var(--accent); border-radius: 14px; background: var(--surface-strong); }
 .member-self-publications-editor > .section-head { margin: 0; }
 .member-self-publications-editor > .publication-fields { margin: 0; background: var(--surface); }
-.member-self-gallery-upload h2 { margin: 0; color: var(--accent-strong); font-size: 1.05rem; }
-.member-self-gallery-upload > label { display: grid; gap: 7px; font-weight: 650; }
-.member-self-gallery-upload input[type="file"] { width: 100%; min-width: 0; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; }
-.member-self-gallery-upload .muted { margin: 0; overflow-wrap: anywhere; }
 .member-access-tools { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; padding: 16px; }
 .member-access-tools .hint { margin: 4px 0 0; }
 .member-access-batch-result { width: 100%; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--border); }

@@ -34,8 +34,9 @@ export async function uploadFamilyFeatureMedia(file: File, purpose: "member_phot
   const maxBytes = isVideo ? 50 * 1024 * 1024 : 8 * 1024 * 1024;
   if (![...imageTypes, ...videoTypes].includes(mediaType)) throw new Error("Choose a JPG, PNG, WebP, MP4, WebM or MOV file.");
   if (file.size > maxBytes) throw new Error(`File is too large. Maximum size is ${isVideo ? 50 : 8} MB.`);
-  if (!Number.isSafeInteger(memberId) || !memberToken) throw new Error("Sign in to your Sajra member profile before uploading.");
-  const upload = await invoke("create_upload", { purpose, memberId, memberToken, mediaType, fileSize: file.size, fileName: file.name });
+  const sessionToken = memberToken?.trim() ?? "";
+  if (!Number.isSafeInteger(memberId) || !sessionToken) throw new Error("Your Sajra member session is missing or expired. Sign in with your member ID again before uploading.");
+  const upload = await invoke("create_upload", { purpose, memberId, memberToken: sessionToken, mediaType, fileSize: file.size, fileName: file.name });
   const path = String(upload.path ?? "");
   const token = String(upload.token ?? "");
   if (!path || !token) throw new Error("Could not prepare a secure media upload.");
