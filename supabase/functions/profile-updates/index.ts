@@ -78,6 +78,8 @@ Deno.serve(async (req) => {
       const rows = await Promise.all(codes.map(async (entry) => ({ member_id: entry.memberId, password_salt: null, password_hash: null, setup_salt: null, setup_hash: await hashToken(entry.setupCode), setup_expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(), session_hash: null, session_expires_at: null, failed_attempts: 0, locked_until: null, updated_at: now })));
       const { error: insertError } = await admin.from("member_profile_access").upsert(rows);
       if (insertError) return fail("Could not create member setup codes.", 500);
+      const { error: revokeError } = await admin.from("member_profile_sessions").delete().in("member_id", codes.map((entry: { memberId: number }) => entry.memberId));
+      if (revokeError) return fail("Could not refresh member setup access.", 500);
     }
     return respond({ codes, alreadyIssued: existingIds.size });
   }
@@ -107,6 +109,8 @@ Deno.serve(async (req) => {
       session_expires_at: null, failed_attempts: 0, locked_until: null, updated_at: new Date().toISOString()
     });
     if (saveError) return fail("Could not create a one-time member setup code.", 500);
+    const { error: revokeError } = await admin.from("member_profile_sessions").delete().eq("member_id", memberId);
+    if (revokeError) return fail("Could not refresh member setup access.", 500);
     return respond({ memberId, uniqueId: member.uniqueId, setupCode });
   }
 
@@ -130,10 +134,14 @@ Deno.serve(async (req) => {
       return fail("Unique ID or password is incorrect.", 401);
     }
     const sessionToken = randomToken();
+    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
     const { error: sessionError } = await admin.from("member_profile_access").update({
-      failed_attempts: 0, locked_until: null, session_hash: await hashToken(sessionToken),
-      session_expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(), updated_at: new Date().toISOString()
+      failed_attempts: 0, locked_until: null, updated_at: new Date().toISOString()
     }).eq("member_id", member.id);
+    if (!sessionError) {
+      const { error: saveSessionError } = await admin.from("member_profile_sessions").insert({ session_hash: await hashToken(sessionToken), member_id: member.id, expires_at: expiresAt });
+      if (saveSessionError) return fail("Could not start your member session.", 500);
+    }
     if (sessionError) return fail("Could not start your member session.", 500);
     // Login history is best-effort so an audit-table outage never blocks a valid member login.
     await admin.from("member_login_history").insert({ member_id: member.id, unique_id: member.uniqueId, member_name: member.name, logged_in_at: new Date().toISOString() });
@@ -157,7 +165,9 @@ Deno.serve(async (req) => {
     const password = typeof body.password === "string" ? body.password : "";
     if (password.length < 10 || password.length > 128) return fail("Choose a password with at least 10 characters.");
     const sessionHash = await hashToken(sessionToken);
-    const { data: access } = await admin.from("member_profile_access").select("member_id").eq("session_hash", sessionHash).gt("session_expires_at", new Date().toISOString()).maybeSingle();
+    const { data: session } = await admin.from("member_profile_sessions").select("member_id").eq("session_hash", sessionHash).gt("expires_at", new Date().toISOString()).maybeSingle();
+    const { data: legacyAccess } = session ? { data: null } : await admin.from("member_profile_access").select("member_id").eq("session_hash", sessionHash).gt("session_expires_at", new Date().toISOString()).maybeSingle();
+    const access = session ?? legacyAccess;
     if (!access) return fail("Your setup session expired. Sign in again with your setup code.", 401);
     const salt = randomToken(16);
     const { error } = await admin.from("member_profile_access").update({ password_salt: salt, password_hash: await deriveSecret(password, salt), setup_salt: null, setup_hash: null, setup_expires_at: null, updated_at: new Date().toISOString() }).eq("member_id", access.member_id);
@@ -168,8 +178,11 @@ Deno.serve(async (req) => {
   if (action === "member_submit_update") {
     const sessionToken = typeof body.sessionToken === "string" ? body.sessionToken : "";
     const sessionHash = await hashToken(sessionToken);
-    const { data: access, error: accessError } = await admin.from("member_profile_access").select("member_id,password_hash").eq("session_hash", sessionHash).gt("session_expires_at", new Date().toISOString()).maybeSingle();
-    if (accessError || !access) return fail("Your member session expired. Sign in again.", 401);
+    const { data: session } = await admin.from("member_profile_sessions").select("member_id").eq("session_hash", sessionHash).gt("expires_at", new Date().toISOString()).maybeSingle();
+    const { data: legacyAccess, error: accessError } = session ? { data: null, error: null } : await admin.from("member_profile_access").select("member_id").eq("session_hash", sessionHash).gt("session_expires_at", new Date().toISOString()).maybeSingle();
+    const memberId = Number(session?.member_id ?? legacyAccess?.member_id);
+    const { data: access, error: profileAccessError } = Number.isSafeInteger(memberId) ? await admin.from("member_profile_access").select("member_id,password_hash").eq("member_id", memberId).maybeSingle() : { data: null, error: null };
+    if (accessError || profileAccessError || !access) return fail("Your member session expired. Sign in again.", 401);
     if (!access.password_hash) return fail("Create your personal password before submitting profile changes.", 403);
     const photo = cleanText(body.photo, 1_500_000);
     if (photo && !(photo.startsWith("data:image/") || /^https:\/\//i.test(photo))) return fail("The profile photo must be an image.");

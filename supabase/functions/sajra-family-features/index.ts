@@ -53,7 +53,11 @@ Deno.serve(async (req) => {
   async function verifyMemberSession(memberId: number, tokenValue: unknown) {
     const token = typeof tokenValue === "string" ? tokenValue : "";
     if (!token || token.length < 32 || token.length > 128) return false;
-    const { data, error } = await admin.from("member_profile_access").select("member_id").eq("session_hash", await hashToken(token)).gt("session_expires_at", new Date().toISOString()).maybeSingle();
+    const sessionHash = await hashToken(token);
+    const { data: session, error: sessionError } = await admin.from("member_profile_sessions").select("member_id").eq("session_hash", sessionHash).gt("expires_at", new Date().toISOString()).maybeSingle();
+    if (sessionError) return false;
+    if (Number(session?.member_id) === memberId) return true;
+    const { data, error } = await admin.from("member_profile_access").select("member_id").eq("session_hash", sessionHash).gt("session_expires_at", new Date().toISOString()).maybeSingle();
     return !error && Number(data?.member_id) === memberId;
   }
 
