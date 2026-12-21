@@ -5300,7 +5300,6 @@ export default function App() {
     ...(canManageFamilyFeatures ? [{ key: "family-quiz", label: "Add Inami muqabla", onClick: () => navigate({ page: "quiz" }) }, { key: "family-committee", label: "Family committee", onClick: () => navigate({ page: "committees" }) }] : []),
     ...(canManageFamilyFeatures ? [{ key: "ads", label: "Family Business Ads", onClick: () => navigate({ page: "ads" }) }] : []),
     { key: "sajra-daily", label: "Daily Challenge", onClick: () => navigate({ page: "sajraDaily" }) },
-    { key: "ads", label: "Family Business Ads", onClick: () => navigate({ page: "ads" }) },
     ...(canAddAnnouncement ? [{ key: "announcement", label: t(language, "postAnnouncementButton"), badge: notificationBadgeCount, onClick: () => navigate({ page: "notifications" }) }] : []),
     { key: "live", label: t(language, "navLiveLabel"), badge: unseenLiveStreamCount, onClick: () => navigate({ page: "live" }) },
     { key: "settings", label: t(language, "navSettingsLabel"), badge: isNativeApp && appUpdateAvailable ? 1 : 0, onClick: () => navigate({ page: "settings" }) }
@@ -5317,6 +5316,7 @@ export default function App() {
     { key: "donations", label: "Add Donations", badge: pendingDonationCount, onClick: () => { navigate({ page: "admin" }); setAdminSection("donations"); } },
     { key: "family-quiz", label: "Add Inami muqabla", onClick: () => navigate({ page: "quiz" }) },
     { key: "sajra-daily", label: "Daily Challenge", onClick: () => navigate({ page: "sajraDaily" }) },
+    { key: "ads", label: "Family Business Ads", onClick: () => navigate({ page: "ads" }) },
     { key: "family-committee", label: "Add Committee", onClick: () => navigate({ page: "committees" }) },
     { key: "live", label: "Add Live Streaming", badge: unseenLiveStreamCount, onClick: () => navigate({ page: "live" }) },
     { key: "tree", label: "Family Tree", onClick: () => navigate({ page: "tree" }) },
