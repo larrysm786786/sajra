@@ -3687,6 +3687,8 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .member-gallery-review { margin-bottom: 24px; }
 .member-gallery-review .card { padding: 16px; }
 .quiz-questions { display: grid; gap: 14px; margin-top: 16px; }
+.quiz-question-timer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 12px; border: 1px solid var(--border, #cbd7e7); border-radius: 12px; background: var(--accent-soft, #eef8fb); color: var(--accent-strong, #2e5185); font-size: 14px; }
+.quiz-question-timer strong { font-variant-numeric: tabular-nums; }
 .quiz-questions fieldset { display: grid; gap: 8px; border: 1px solid var(--border, #cbd7e7); border-radius: 12px; padding: 14px; }
 .quiz-questions label { display: flex; align-items: center; gap: 8px; }
 .feature-intro { max-width: 76ch; margin: 12px 0 18px; color: var(--muted); line-height: 1.7; }

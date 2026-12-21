@@ -3,7 +3,7 @@ import { getSupabaseClient } from "./supabase";
 export type MemberPhotoSubmission = { id: string; memberId: number; caption: string | null; mediaPath: string; mediaType: "image" | "video"; status: "pending" | "approved" | "rejected"; submittedAt: string; mediaUrl?: string | null; liked?: boolean; likes?: number; commentCount?: number; shares?: number; views?: number };
 export type PublicMemberGalleryPhoto = { id: string; memberId: number; memberName: string; memberUniqueId: string | null; caption: string | null; mediaType: "image" | "video"; submittedAt: string; mediaUrl: string; likes: number; liked: boolean; commentCount: number; shares: number; views: number };
 export type MemberGalleryComment = { id: string; author: string; body: string; createdAt: string };
-export type Competition = { id: string; title: string; description: string | null; prize: string; startsAt: string; endsAt: string; durationSeconds: number; status: "draft" | "open" | "closed" | "completed" | "cancelled"; winnerEntryId?: string | null; winnerName?: string | null; winnerFatherName?: string | null; winnerScore?: number | null; isWinner?: boolean; prizeHandoverStatus?: "pending" | "contacted" | "handed_over"; prizeHandoverNote?: string | null; entries?: number };
+export type Competition = { id: string; title: string; description: string | null; prize: string; startsAt: string; endsAt: string; durationSeconds: number; questionTimeSeconds: number; status: "draft" | "open" | "closed" | "completed" | "cancelled"; winnerEntryId?: string | null; winnerName?: string | null; winnerFatherName?: string | null; winnerScore?: number | null; isWinner?: boolean; prizeHandoverStatus?: "pending" | "contacted" | "handed_over"; prizeHandoverNote?: string | null; entries?: number };
 export type QuizQuestion = { id?: string; prompt: string; choices: string[]; correctIndex: number };
 export type PublicQuizQuestion = { id: string; prompt: string; choices: string[] };
 export type QuizAnswerReview = { question: string; choices: string[]; selectedAnswer: string; isCorrect: boolean };
@@ -120,7 +120,7 @@ export function getQuizGuestToken() {
 }
 export async function listCompetitions(input: { memberId?: number; memberToken?: string; guestToken?: string } = {}) { return (await invoke("list_competitions", input)).competitions as Competition[]; }
 export async function deleteCompetition(competitionId: string) { await invoke("delete_competition", { competitionId }); }
-export async function createCompetition(input: { title: string; description: string; prize: string; startsAt: string; endsAt: string; durationSeconds: number; questions: QuizQuestion[] }) {
+export async function createCompetition(input: { title: string; description: string; prize: string; startsAt: string; endsAt: string; durationSeconds: number; questionTimeSeconds: number; questions: QuizQuestion[] }) {
   return (await invoke("create_competition", input)).competition as Competition;
 }
 export async function setCompetitionStatus(id: string, status: "open" | "closed" | "completed" | "cancelled") { await invoke("set_competition_status", { id, status }); }
@@ -138,7 +138,7 @@ export async function verifyQuizGuestOtp(phone: string, token: string) {
   if (error) throw new Error(error.message);
   if (!data.user?.phone_confirmed_at) throw new Error("Verify the phone number before continuing.");
 }
-export async function startQuiz(input: { competitionId: string; entryId: string; memberToken?: string; guestToken?: string }) { return (await invoke("start_quiz", input)) as { entryId: string; startedAt: string; questions: PublicQuizQuestion[]; durationSeconds: number };
+export async function startQuiz(input: { competitionId: string; entryId: string; memberToken?: string; guestToken?: string }) { return (await invoke("start_quiz", input)) as { entryId: string; startedAt: string; questions: PublicQuizQuestion[]; durationSeconds: number; questionTimeSeconds: number };
 }
 export async function submitQuiz(input: { competitionId: string; entryId: string; memberToken?: string; guestToken?: string; answers: Array<{ questionId: string; choiceIndex: number }> }) {
   return (await invoke("submit_quiz", input)) as { entry: QuizEntry; review: QuizAnswerReview[] };
