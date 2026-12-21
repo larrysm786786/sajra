@@ -1,5 +1,6 @@
 ﻿import { Component, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useCallback } from "react";
 import type { Dispatch, FormEvent, ReactNode, SetStateAction } from "react";
 import { Capacitor } from "@capacitor/core";
 import { Share } from "@capacitor/share";
@@ -55,7 +56,7 @@ const copy = {
     competition:"Add Inami muqabla", quizDescription:"About this quiz", prize:"Prize", start:"Quiz opens", end:"Quiz closes", duration:"Time allowed (minutes)", questionTime:"Time per question (seconds)", questionTimeHelp:"Each question gets its own countdown. Unanswered questions are marked incorrect when time runs out.", questionNumber:"Question", remaining:"Time left", totalRemaining:"Quiz time left", finishQuestions:"All questions are complete. Submit your answers.",
     questions:"Quiz questions (one per line: question | option 1 | option 2 | correct option number)",
     questionsHelp:"Add at least 3 questions. Use 1 for the first correct option, 2 for the second, and so on.", minimumQuestions:"Please add at least 3 complete questions before publishing.", create:"Publish quiz", enter:"Join quiz", play:"Start quiz", send:"Submit answers", winner:"Select winner", deleteQuiz:"Delete quiz", deleteQuizConfirm:"Delete this quiz and its entries? Its separately saved winner record and scores will remain.",
-    participantType:"Participant type", sajraMember:"Sajra member", guest:"Guest", memberSearchPlaceholder:"Type a name or Unique ID", memberPassword:"Selected member's Sajra password", memberVerifyHint:"Enter this member's password to verify their identity.", memberSetupRequired:"Complete this member's password setup before joining the quiz.", searchMembers:"Search Sajra members by name or ID", chooseMember:"Select a member from the results", otherToggle:"I'm not in the Sajra family tree", otherName:"Participant name", otherPlaceholder:"Enter your full name", noMemberMatches:"No matching Sajra members. You can join as a guest.", selectedMember:"Selected Sajra member", guestLabel:"Guest participant", changeParticipant:"Choose a Sajra member instead", uniqueId:"Sajra ID", quizOpensAt:"Entries open", quizClosed:"The entry period for this quiz has ended.", startsIn:"Quiz opens in", closesIn:"Quiz closes in", quizLiveNow:"Quiz is open now", noQuiz:"No prize quizzes are available right now.",
+    participantType:"Participant type", sajraMember:"Sajra member", guest:"Guest", memberSearchPlaceholder:"Type a name or Unique ID", memberPassword:"Member Password", memberVerifyHint:"Verify with password.", memberSetupRequired:"Complete this member's password setup before joining the quiz.", searchMembers:"Search Sajra members by name or ID", chooseMember:"Select a member from the results", otherToggle:"I'm not in the Sajra family tree", otherName:"Participant name", otherPlaceholder:"Enter your full name", noMemberMatches:"No matching Sajra members. You can join as a guest.", selectedMember:"Selected Sajra member", guestLabel:"Guest participant", changeParticipant:"Choose a Sajra member instead", uniqueId:"Sajra ID", quizOpensAt:"Entries open", quizClosed:"The entry period for this quiz has ended.", startsIn:"Quiz opens in", closesIn:"Quiz closes in", quizLiveNow:"Quiz is open now", noQuiz:"No prize quizzes are available right now.",
     committee:"Create a family savings committee", amount:"Monthly contribution per person (₹)", starts:"First monthly cycle", description:"How this committee will work", createCommittee:"Open committee for requests", join:"Request to join", lock:"Approve participants and draw the payout order", approve:"Approve", reject:"Reject", cycle:"Monthly payout schedule", contributions:"Mark contribution received", payout:"Mark payout paid", pause:"Pause committee", deleteCommittee:"Delete committee", deleteCommitteeConfirm:"Permanently delete “{title}” and all its participant, contribution, and payout records? This cannot be undone.", deletingCommittee:"Deleting...", committeeDeleted:"Committee permanently deleted.", emptyCommittee:"No family committees are open right now.", members:"Participant", state:"Status", score:"Score", draw:"Payout order", refresh:"Refresh", loading:"Please wait...", error:"Action could not be completed."
   },
   ur: {
@@ -551,20 +552,34 @@ function CompetitionCard({item,isStaff,canManage,busy,activeActionId,actionStatu
   const [quizTick,setQuizTick]=useState(Date.now());
   const [questionIndex,setQuestionIndex]=useState(0);
   const [questionStartedAt,setQuestionStartedAt]=useState(0);
+  const [questionTransitioning,setQuestionTransitioning]=useState(false);
+  const questionAdvanceTimer=useRef<number|null>(null);
   const authenticatedMember=members.find((member)=>member.id===memberId);
   useEffect(()=>{if(item.status!=="open")return;const timer=window.setInterval(()=>setClock(Date.now()),1000);return()=>window.clearInterval(timer);},[item.status]);
   const runningQuiz=activeQuiz?.competitionId===item.id;
-  useEffect(()=>{if(!runningQuiz)return;const now=Date.now();setQuizTick(now);setQuestionIndex(0);setQuestionStartedAt(now);const timer=window.setInterval(()=>setQuizTick(Date.now()),1000);return()=>window.clearInterval(timer);},[runningQuiz,activeQuiz?.entryId]);
+  useEffect(()=>{if(!runningQuiz)return;if(questionAdvanceTimer.current!==null)window.clearTimeout(questionAdvanceTimer.current);setQuestionTransitioning(false);const now=Date.now();setQuizTick(now);setQuestionIndex(0);setQuestionStartedAt(now);const timer=window.setInterval(()=>setQuizTick(Date.now()),1000);return()=>window.clearInterval(timer);},[runningQuiz,activeQuiz?.entryId]);
+  useEffect(()=>()=>{if(questionAdvanceTimer.current!==null)window.clearTimeout(questionAdvanceTimer.current);},[]);
+  const advanceCurrentQuestion=useCallback((choiceIndex:number)=>{
+    if(!activeQuiz||questionTransitioning)return;
+    const question=activeQuiz.questions[questionIndex];
+    if(!question)return;
+    setAnswers(previous=>({...previous,[question.id]:choiceIndex}));
+    setQuestionTransitioning(true);
+    questionAdvanceTimer.current=window.setTimeout(()=>{
+      setQuestionIndex(previous=>Math.min(activeQuiz.questions.length,previous+1));
+      setQuestionStartedAt(Date.now());
+      setQuestionTransitioning(false);
+      questionAdvanceTimer.current=null;
+    },280);
+  },[activeQuiz,questionIndex,questionTransitioning,setAnswers]);
   useEffect(()=>{
-    if(!runningQuiz||!activeQuiz)return;
+    if(!runningQuiz||!activeQuiz||questionTransitioning)return;
     const totalExpired=quizTick-Date.parse(activeQuiz.startedAt)>=activeQuiz.durationSeconds*1000;
     if(totalExpired){setAnswers(current=>({...current,...Object.fromEntries(activeQuiz.questions.filter(question=>current[question.id]===undefined).map(question=>[question.id,-1]))}));setQuestionIndex(activeQuiz.questions.length);return;}
     if(questionIndex>=activeQuiz.questions.length||quizTick-questionStartedAt<activeQuiz.questionTimeSeconds*1000)return;
     const question=activeQuiz.questions[questionIndex];
-    setAnswers(current=>current[question.id]===undefined?{...current,[question.id]:-1}:current);
-    setQuestionIndex(current=>Math.min(activeQuiz.questions.length,current+1));
-    setQuestionStartedAt(quizTick);
-  },[runningQuiz,activeQuiz,quizTick,questionIndex,questionStartedAt,setAnswers]);
+    if(answers[question.id]===undefined)advanceCurrentQuestion(-1);
+  },[runningQuiz,activeQuiz,quizTick,questionIndex,questionStartedAt,questionTransitioning,answers,advanceCurrentQuestion,setAnswers]);
   useEffect(()=>{if(isStaff) void listQuizEntries(item.id).then(rows=>setEntries(Array.isArray(rows)?rows.filter(entry=>entry&&typeof entry.id==="string"):[])).catch(()=>{});},[isStaff,item.id,item.winnerEntryId]);
   useEffect(()=>{setHandoverStatus(item.prizeHandoverStatus??"pending");setHandoverNote(item.prizeHandoverNote??"");},[item.prizeHandoverStatus,item.prizeHandoverNote]);
   const startsAt=Date.parse(item.startsAt), endsAt=Date.parse(item.endsAt);
@@ -589,12 +604,7 @@ function CompetitionCard({item,isStaff,canManage,busy,activeActionId,actionStatu
     <div className="feature-card-heading competition-card-heading"><div><h2>{item.title}</h2>{item.description?<p>{item.description}</p>:null}</div></div>
     <p className="competition-summary"><strong>{item.prize}</strong><span>{item.status}</span><span>{item.entries??0} {isStaff?"entries":"participants"}</span></p>
     <p className="tree-sub competition-dates"><span>{c.start}: {new Date(item.startsAt).toLocaleString()}</span><span>{c.end}: {new Date(item.endsAt).toLocaleString()}</span></p>
-    {!isStaff&&item.status==="open"?<div className="competition-countdowns" aria-live="off">
-      <span><strong>{c.startsIn}</strong>{clock<startsAt?formatRemaining(startsAt-clock):clock<=endsAt?c.quizLiveNow:c.quizClosed}</span>
-      <span><strong>{c.closesIn}</strong>{clock<endsAt?formatRemaining(endsAt-clock):c.quizClosed}</span>
-    </div>:null}
     {!isStaff&&item.isWinner?<p className="notice success">{flow.winnerCongrats} <strong>{item.prize}</strong></p>:null}
-    {!isStaff&&item.status==="open"&&!entryOpen?<p className="hint competition-entry-status">{clock<startsAt?`${c.quizOpensAt}: ${new Date(item.startsAt).toLocaleString()}`:c.quizClosed}</p>:null}
     {!isStaff&&entryOpen?<div className="quiz-participant-picker">
       {memberAuthenticated?<p className="notice">{flow.memberIdentity}: <strong>{authenticatedMember?.name} · {authenticatedMember?.uniqueId}</strong></p>:<>
         <label>{c.participantType}<select className="field" value={participantType} onChange={event=>{const next=event.target.value as "member"|"guest"|"";setParticipantType(next);setSelectedMember(null);setMemberSearch("");setMemberPassword("");setGuestName("");setGuestFatherName("");}}><option value="" disabled>{c.participantType}</option><option value="member">{c.sajraMember}</option><option value="guest">{c.guest}</option></select></label>
@@ -614,7 +624,7 @@ function CompetitionCard({item,isStaff,canManage,busy,activeActionId,actionStatu
     </div>:null}
     {runningQuiz&&activeQuiz?<div className="quiz-questions quiz-question-runner">
       <div className="quiz-question-timer"><strong>{c.totalRemaining}: {formatRemaining(totalSecondsLeft*1000)}</strong>{currentQuestion?<span>{c.questionNumber} {questionIndex+1} / {activeQuiz.questions.length} · {c.remaining}: {questionSecondsLeft}s</span>:null}</div>
-      {currentQuestion?<fieldset key={currentQuestion.id}><legend>{questionIndex+1}. {currentQuestion.prompt}</legend>{currentQuestion.choices.map((choice,index)=><label key={`${currentQuestion.id}-${index}`}><input type="radio" name={currentQuestion.id} checked={answers[currentQuestion.id]===index} onChange={()=>{setAnswers(previous=>({...previous,[currentQuestion.id]:index}));setQuestionIndex(previous=>Math.min(activeQuiz.questions.length,previous+1));setQuestionStartedAt(Date.now());}}/>{choice}</label>)}</fieldset>:<p className="hint">{c.finishQuestions}</p>}
+      {currentQuestion?<fieldset key={currentQuestion.id} className={questionTransitioning?"is-leaving":""} aria-busy={questionTransitioning}><legend>{questionIndex+1}. {currentQuestion.prompt}</legend>{currentQuestion.choices.map((choice,index)=><label key={`${currentQuestion.id}-${index}`}><input type="radio" name={currentQuestion.id} checked={answers[currentQuestion.id]===index} disabled={questionTransitioning} onChange={()=>advanceCurrentQuestion(index)}/>{choice}</label>)}</fieldset>:<p className="hint">{c.finishQuestions}</p>}
       <button className="btn" disabled={busy||questionIndex<activeQuiz.questions.length} onClick={()=>void run(submitCurrentQuiz,"Answers submitted.",`quiz-submit-${item.id}`)}>{busy&&activeActionId===`quiz-submit-${item.id}`?pendingLabel(language, activeActionId):c.send}</button>
     </div>:null}{actionStatus(`quiz-submit-${item.id}`)}
 {quizReview?.competitionId===item.id?<section className="quiz-review-panel"><div className="quiz-review-heading"><strong>{c.resultScore}: {quizReview.score} / {quizReview.questions.length}</strong><button type="button" className="btn-ghost quiz-download-icon" aria-label={c.downloadMyResult} title={c.downloadMyResult} onClick={()=>openQuizPdf(quizReview.title,[c.quiz,c.yourAnswer,c.outcome],quizReview.questions.map(question=>[question.question,question.selectedAnswer,question.isCorrect?c.correct:c.incorrect]))}><DownloadIcon/></button></div><ol>{quizReview.questions.map((question,index)=><li key={`${item.id}-review-${index}`}><div><strong>{index+1}. {question.question}</strong><span>{c.yourAnswer}: {question.selectedAnswer||"—"}</span></div><strong className={question.isCorrect?"quiz-answer-correct":"quiz-answer-incorrect"}>{question.isCorrect?c.correct:c.incorrect}</strong></li>)}</ol></section>:null}

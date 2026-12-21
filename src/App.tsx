@@ -117,8 +117,8 @@ import { FamilyFeaturePages, FamilyReels, MemberGallery } from "./FamilyFeatureP
 import { SajraDaily, SajraDailyPreview } from "./SajraDaily";
 import { MemberPasswordSettings, MemberSelfService, MEMBER_PROFILE_SESSION_DURATION_MS, clearMemberProfileSession, persistMemberProfileSession, readMemberProfileSession } from "./MemberSelfService";
 import type { MemberProfileSession } from "./MemberSelfService";
-import { deleteMemberGallery, listPendingMemberPhotos, reviewMemberPhoto, retryPendingGalleryCleanup } from "./familyFeatures";
-import type { MemberPhotoSubmission } from "./familyFeatures";
+import { deleteMemberGallery, getQuizGuestToken, listCompetitions, listPendingMemberPhotos, reviewMemberPhoto, retryPendingGalleryCleanup } from "./familyFeatures";
+import type { Competition, MemberPhotoSubmission } from "./familyFeatures";
 import type { StringKey } from "./i18n";
 
 const NAV_LABELS: Record<Language, { home: string; tree: string; gallery: string; about: string; guide: string; roots: string }> = {
@@ -136,6 +136,61 @@ type BellNotification = {
 };
 
 type AdminSection = "overview" | "members" | "users" | "gallery" | "suggestions" | "profileUpdates" | "donations" | "logs" | "backup" | "quality" | "analytics";
+
+function formatQuizHeaderRemaining(ms: number) {
+  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = Math.floor((totalSeconds % 86400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  return `${String(days).padStart(2, "0")}d ${String(hours).padStart(2, "0")}h ${String(minutes).padStart(2, "0")}m ${String(seconds).padStart(2, "0")}s`;
+}
+
+function HeaderQuizCountdown({ language }: { language: Language }) {
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [competitions, setCompetitions] = useState<Competition[]>([]);
+  const [now, setNow] = useState(Date.now());
+  const [currentId, setCurrentId] = useState("");
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => setSlot(document.getElementById("quiz-header-countdown-slot")), []);
+  useEffect(() => {
+    let active = true;
+    const refresh = () => { void listCompetitions({ guestToken: getQuizGuestToken() }).then(rows => { if (active) setCompetitions(rows.filter(item => item && typeof item.id === "string")); }).catch(() => {}); };
+    refresh();
+    const timer = window.setInterval(refresh, 30000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, []);
+  useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(timer); }, []);
+  useEffect(() => {
+    if (leaving) return;
+    if (currentId) {
+      const current = competitions.find(item => item.id === currentId);
+      if (current?.status === "open") {
+        if (Date.parse(current.endsAt) <= now) setLeaving(true);
+        return;
+      }
+      setCurrentId("");
+      return;
+    }
+    const available = competitions.filter(item => item.status === "open" && Date.parse(item.endsAt) > now);
+    const live = available.filter(item => Date.parse(item.startsAt) <= now).sort((a, b) => Date.parse(a.endsAt) - Date.parse(b.endsAt))[0];
+    const upcoming = available.filter(item => Date.parse(item.startsAt) > now).sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))[0];
+    const next = live ?? upcoming;
+    if (next) setCurrentId(next.id);
+  }, [competitions, currentId, leaving, now]);
+  useEffect(() => {
+    if (!leaving) return;
+    const timer = window.setTimeout(() => { setCurrentId(""); setLeaving(false); }, 360);
+    return () => window.clearTimeout(timer);
+  }, [leaving]);
+  const item = competitions.find(competition => competition.id === currentId && competition.status === "open");
+  if (!item || !slot) return null;
+  const startsAt = Date.parse(item.startsAt);
+  const opensNext = now < startsAt;
+  const target = opensNext ? startsAt : Date.parse(item.endsAt);
+  const label = language === "ur" ? opensNext ? "کوئز شروع ہونے میں" : "کوئز بند ہونے میں" : opensNext ? "Quiz opens in" : "Quiz closes in";
+  return createPortal(<div className={`quiz-header-countdown${leaving ? " is-leaving" : ""}`} dir={language === "ur" ? "rtl" : "ltr"} aria-live="off"><strong>{item.title}</strong><span><b>{label}</b> {formatQuizHeaderRemaining(Math.max(0, target - now))}</span></div>, slot);
+}
 
 const EDITOR_PERMISSION_OPTIONS: { key: keyof NonNullable<User["permissions"]>; labelKey: StringKey }[] = [
   { key: "addMember", labelKey: "permAddMemberLabel" },
@@ -5616,6 +5671,9 @@ export default function App() {
           )}
         </div>
       </header>
+
+      <div id="quiz-header-countdown-slot" />
+      <HeaderQuizCountdown language={language} />
 
       {mobileNavOpen && !isNativeApp ? <div className="nav-backdrop" onClick={() => setMobileNavOpen(false)} /> : null}
 

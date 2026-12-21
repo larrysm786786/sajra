@@ -114,6 +114,7 @@ button {
 }
 
 .app-shell {
+  --topbar-height: calc(73px + env(safe-area-inset-top, 0px));
   width: min(1240px, calc(100vw - 32px));
   margin: 0 auto;
   padding: 0 0 48px;
@@ -2274,6 +2275,7 @@ input[type="file"]:not([hidden]):focus-visible {
 
 @media (max-width: 720px) {
   .app-shell {
+    --topbar-height: 69px;
     width: min(100vw - 18px, 1240px);
     padding: 0px 0 32px;
   }
@@ -3617,6 +3619,14 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .competition-card > .competition-summary strong { color: var(--ink); font-size: 1.08rem; }
 .competition-card > .competition-summary span + span::before { content: "·"; margin-inline-end: 10px; color: var(--accent); }
 .competition-card > .competition-dates { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; color: var(--muted); font-size: 0.88rem; line-height: 1.5; overflow-wrap: anywhere; }
+#quiz-header-countdown-slot { position: sticky; top: var(--topbar-height); z-index: 19; width: 100vw; margin-left: calc(50% - 50vw); }
+.quiz-header-countdown { position: relative; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 14px; width: 100%; max-height: 90px; margin: 0 0 22px; padding: 11px max(20px, calc((100vw - 1240px) / 2)); overflow: hidden; border: 0; border-bottom: 1px solid color-mix(in oklab, var(--accent) 36%, var(--border)); border-radius: 0; background: color-mix(in oklab, var(--accent) 10%, var(--surface-strong)); color: var(--ink); animation: quiz-countdown-enter 220ms ease-out both; }
+.quiz-header-countdown > strong { min-width: 0; overflow-wrap: anywhere; font-family: "Playfair Display", Georgia, serif; font-size: 1rem; }
+.quiz-header-countdown > span { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 6px; color: var(--ink); font-size: 0.92rem; font-variant-numeric: tabular-nums; }
+.quiz-header-countdown > span b { color: var(--muted); font-size: 0.86rem; }
+.quiz-header-countdown.is-leaving { margin-bottom: 0; animation: quiz-countdown-exit 360ms ease-in forwards; pointer-events: none; }
+@keyframes quiz-countdown-enter { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes quiz-countdown-exit { to { max-height: 0; margin-bottom: 0; padding-top: 0; padding-bottom: 0; opacity: 0; transform: translateY(-5px); } }
 .competition-countdowns { display: flex; flex-wrap: wrap; gap: 8px; }
 .competition-countdowns span { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 5px; padding: 7px 10px; border: 1px solid color-mix(in oklab, var(--accent) 35%, var(--border)); border-radius: 10px; color: var(--ink); background: color-mix(in oklab, var(--accent) 9%, var(--surface-strong)); font-size: 0.88rem; font-variant-numeric: tabular-nums; }
 .competition-countdowns strong { color: var(--muted); font-size: 0.82rem; font-weight: 700; }
@@ -3690,6 +3700,10 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .quiz-question-timer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 12px; border: 1px solid var(--border, #cbd7e7); border-radius: 12px; background: var(--accent-soft, #eef8fb); color: var(--accent-strong, #2e5185); font-size: 14px; }
 .quiz-question-timer strong { font-variant-numeric: tabular-nums; }
 .quiz-questions fieldset { display: grid; gap: 8px; border: 1px solid var(--border, #cbd7e7); border-radius: 12px; padding: 14px; }
+.quiz-question-runner fieldset { transform-origin: top center; animation: quiz-question-enter 280ms ease-out both; }
+.quiz-question-runner fieldset.is-leaving { animation: quiz-question-exit 280ms ease-in forwards; pointer-events: none; }
+@keyframes quiz-question-enter { from { opacity: 0; transform: translateY(9px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes quiz-question-exit { to { opacity: 0.16; transform: translateY(-7px) scale(0.99); } }
 .quiz-questions label { display: flex; align-items: center; gap: 8px; }
 .feature-intro { max-width: 76ch; margin: 12px 0 18px; color: var(--muted); line-height: 1.7; }
 .family-feature-page > .feature-intro { margin-bottom: 12px; }
