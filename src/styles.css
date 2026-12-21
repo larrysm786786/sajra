@@ -3502,6 +3502,11 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .sajra-daily-question-actions .icon-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .sajra-daily-question-edit { grid-column: 1 / -1; display: grid; gap: 9px; padding-top: 10px; border-top: 1px solid var(--border); }
 .sajra-daily-question-edit label { display: grid; gap: 5px; color: var(--muted); font-size: .85rem; }
+.sajra-daily-append { display: grid; justify-items: start; gap: 10px; }
+.sajra-daily-append-trigger { display: inline-flex; align-items: center; gap: 8px; }
+.sajra-daily-append-trigger > span { display: inline-grid; width: 22px; height: 22px; place-items: center; border: 1px solid currentColor; border-radius: 50%; font-size: 1.15rem; line-height: 1; }
+.sajra-daily-append-form { display: grid; width: min(100%, 680px); gap: 9px; }
+.sajra-daily-append-form small { color: var(--muted); line-height: 1.45; }
 .sajra-daily-final-winners > p { margin: 0; color: var(--muted); }
 .sajra-daily-final-winners li { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 14px; padding: 11px 12px; border: 1px solid color-mix(in oklab, #d6a72c 48%, var(--border)); border-radius: 10px; background: color-mix(in oklab, #f3cf68 10%, var(--surface-strong)); }
 .sajra-daily-final-winners li span { color: var(--muted); }

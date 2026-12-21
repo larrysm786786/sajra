@@ -14,7 +14,7 @@ type DailyItem = {
   id: string; kind: DailyKind; title: string; prompt: string; options: string[]; explanation: string | null;
   reference: string | null; startsAt: string; endsAt: string; createdAt: string; responseCount: number;
   counts: number[]; answered: boolean; answerIndex?: number | null; correctIndex?: number | null; correct?: boolean | null;
-  questions?: Array<{ prompt: string; options: string[]; correctIndex?: number }>;
+  questions?: Array<{ prompt: string; options: string[]; correctIndex?: number; batchDay?: number }>;
   myAnswers?: Array<{ questionIndex: number; answerIndex: number; correct: boolean; cycleNumber?: number }>;
   participants?: DailyParticipant[]; myParticipant?: DailyParticipant | null;
   dailyCycleNumber?: number; dailyBatchDay?: number; dailyQuestionIndices?: number[]; durationDays?: number | null; isFinal?: boolean;
@@ -29,20 +29,21 @@ function indiaDayNumber(value: string | number) {
   const shifted = new Date(new Date(value).getTime() + 330 * 60 * 1000);
   return Math.floor(Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate()) / 86400000);
 }
-function dailyBatchInfo(questionCount: number, startsAt: string, durationDays?: number | null, now = Date.now()) {
+function dailyBatchInfo(questionCount: number, startsAt: string, durationDays?: number | null, now = Date.now(), questionDays?: number[]) {
   const configuredDays = typeof durationDays === "number" && Number.isInteger(durationDays) && durationDays > 0 ? durationDays : null;
   const daysPerCycle = configuredDays ?? Math.max(1, Math.ceil(questionCount / DAILY_QUESTION_BATCH_SIZE));
   const daysSinceStart = Math.max(0, indiaDayNumber(now) - indiaDayNumber(startsAt));
   const dayInCycle = Math.min(daysSinceStart, daysPerCycle - 1);
   const cycleNumber = 0;
+  const isFinal = daysSinceStart >= daysPerCycle;
+  const scheduled = questionDays?.length === questionCount && questionDays.every((day) => Number.isInteger(day) && day >= 0 && day < daysPerCycle);
   const startIndex = configuredDays ? Math.floor(dayInCycle * questionCount / daysPerCycle) : dayInCycle * DAILY_QUESTION_BATCH_SIZE;
   const endIndex = configuredDays ? Math.floor((dayInCycle + 1) * questionCount / daysPerCycle) : Math.min(questionCount, startIndex + DAILY_QUESTION_BATCH_SIZE);
-  const isFinal = daysSinceStart >= daysPerCycle;
-  const questionIndices = isFinal ? [] : Array.from({ length: Math.max(0, endIndex - startIndex) }, (_, index) => startIndex + index);
+  const questionIndices = isFinal ? [] : scheduled ? questionDays.flatMap((day, index) => day === dayInCycle ? [index] : []) : Array.from({ length: Math.max(0, endIndex - startIndex) }, (_, index) => startIndex + index);
   return { cycleNumber, dayInCycle, questionIndices, isFinal };
 }
 function activityBatchInfo(activity: DailyItem, questionCount: number) {
-  const fallback = dailyBatchInfo(questionCount, activity.startsAt, activity.durationDays);
+  const fallback = dailyBatchInfo(questionCount, activity.startsAt, activity.durationDays, Date.now(), activity.questions?.map((question) => question.batchDay ?? -1));
   return {
     cycleNumber: activity.dailyCycleNumber ?? fallback.cycleNumber,
     dayInCycle: activity.dailyBatchDay ?? fallback.dayInCycle,
@@ -96,6 +97,7 @@ export function SajraDaily({ isStaff, isAdminEditor = isStaff, language, member 
   const [actionId, setActionId] = useState("");
   const [tick, setTick] = useState(Date.now());
   const [editingQuestion, setEditingQuestion] = useState<{ activityId: string; index: number; prompt: string; optionsText: string; correctIndex: number } | null>(null);
+  const [addingQuestions, setAddingQuestions] = useState<{ activityId: string; text: string } | null>(null);
   const quizLineCount = quizQuestionLine.split(/\r?\n/).filter((line) => line.trim()).length;
   const defaultDurationDays = Math.max(1, Math.ceil(quizLineCount / DAILY_QUESTION_BATCH_SIZE));
   const selectedDurationDays = Math.min(Number(durationDays) || defaultDurationDays, Math.max(1, quizLineCount));
@@ -187,6 +189,31 @@ export function SajraDaily({ isStaff, isAdminEditor = isStaff, language, member 
     finally { setBusy(false); setActionId(""); }
   }
 
+  async function appendQuestions(item: DailyItem) {
+    if (!addingQuestions || addingQuestions.activityId !== item.id) return;
+    const lines = addingQuestions.text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    const currentCount = item.questions?.length ?? 1;
+    if (!lines.length) { setError("Add at least one question."); return; }
+    if (currentCount + lines.length > 50) { setError(`This challenge can contain up to 50 questions. You can add ${Math.max(0, 50 - currentCount)} more.`); return; }
+    const questions: Array<{ prompt: string; options: string[]; correctIndex: number }> = [];
+    for (const line of lines) {
+      const parts = line.split("|").map((value) => value.trim());
+      const correctNumber = Number(parts[parts.length - 1]);
+      const questionPrompt = parts[0] ?? "";
+      const options = parts.slice(1, -1);
+      if (!questionPrompt || options.length < 2 || options.length > 5 || !Number.isInteger(correctNumber) || correctNumber < 1 || correctNumber > options.length || options.some((option) => !option)) {
+        setError("Each line: Question | Option 1 | Option 2 | Correct # (use the correct option number)."); return;
+      }
+      questions.push({ prompt: questionPrompt, options, correctIndex: correctNumber - 1 });
+    }
+    setBusy(true); setError(""); setNotice(""); setActionId(`question-add-${item.id}`);
+    try {
+      await callDaily("append_daily_questions", { activityId: item.id, questions }, member);
+      setAddingQuestions(null); await refresh(); setNotice(`${questions.length} question${questions.length === 1 ? "" : "s"} added to the Daily Challenge.`);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not add these questions."); }
+    finally { setBusy(false); setActionId(""); }
+  }
+
   async function removeParticipant(item: DailyItem, participant: DailyParticipant) {
     if (!window.confirm(`Remove ${participant.displayName} from the Daily Challenge public list and clear their answers?`)) return;
     setBusy(true); setError(""); setActionId(`participant-${participant.id}`);
@@ -239,7 +266,7 @@ export function SajraDaily({ isStaff, isAdminEditor = isStaff, language, member 
           <div className="sajra-daily-question-copy"><strong>Question {index+1}</strong><p>{question.prompt}</p><small>{question.options.map((option,optionIndex)=>`${optionIndex+1}. ${option}${question.correctIndex===optionIndex?" ✓":""}`).join(" · ")}</small></div>
           <div className="sajra-daily-question-actions"><button type="button" className="icon-btn" aria-label={`Edit question ${index+1}`} title="Edit question" disabled={busy||Boolean(item.isFinal)} onClick={()=>editQuestion(item,index)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5 5 5M4 20l4.2-.8L19 8.4a2.1 2.1 0 0 0-3-3L5.2 16.2 4 20Z"/></svg></button><button type="button" className="icon-btn danger" aria-label={`Delete question ${index+1}`} title="Delete question" disabled={busy||Boolean(item.isFinal)} onClick={()=>void deleteQuestion(item,index)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M5 7l1 13h12l1-13M9 7V4h6v3"/></svg></button></div>
           {editingQuestion?.activityId===item.id&&editingQuestion.index===index?<form className="sajra-daily-question-edit" onSubmit={event=>{event.preventDefault();void saveQuestion(item);}}><input className="field" required maxLength={500} value={editingQuestion.prompt} onChange={event=>setEditingQuestion(current=>current?{...current,prompt:event.target.value}:current)} placeholder="Question"/><textarea className="field textarea" required rows={4} value={editingQuestion.optionsText} onChange={event=>setEditingQuestion(current=>current?{...current,optionsText:event.target.value}:current)} placeholder="One answer option per line"/><label>Correct option number<input className="field" type="number" min={1} max={5} required value={editingQuestion.correctIndex} onChange={event=>setEditingQuestion(current=>current?{...current,correctIndex:Number(event.target.value)}:current)}/></label><div className="actions-row"><button className="btn" type="submit" disabled={busy||actionId===`question-edit-${item.id}-${index}`}>{busy?"Saving...":"Save question"}</button><button className="btn-ghost" type="button" onClick={()=>setEditingQuestion(null)}>Cancel</button></div></form>:null}
-        </li>)}</ol></section>:null}
+        </li>)}</ol>{!item.isFinal&&questions.length<50?<div className="sajra-daily-append"><button type="button" className="btn-ghost sajra-daily-append-trigger" disabled={busy} onClick={()=>setAddingQuestions(current=>current?.activityId===item.id?null:{activityId:item.id,text:""})}><span aria-hidden="true">+</span> Add questions</button>{addingQuestions?.activityId===item.id?<form className="sajra-daily-append-form" onSubmit={event=>{event.preventDefault();void appendQuestions(item);}}><label className="sr-only" htmlFor={`daily-add-questions-${item.id}`}>Additional questions</label><textarea id={`daily-add-questions-${item.id}`} className="field textarea" rows={4} maxLength={60000} value={addingQuestions.text} onChange={event=>setAddingQuestions(current=>current?.activityId===item.id?{...current,text:event.target.value}:current)} placeholder={"Question | Option 1 | Option 2 | Option 3 | Correct #\nAdd one question per line"}/><small>These questions will be scheduled across the remaining challenge days. Maximum 50 questions total.</small><div className="actions-row"><button className="btn" type="submit" disabled={busy}>{actionId===`question-add-${item.id}`?"Adding...":"Add questions"}</button><button className="btn-ghost" type="button" disabled={busy} onClick={()=>setAddingQuestions(null)}>Cancel</button></div></form>:null}</div>:null}</section>:null}
       </article>;
     })}
     <div className="sajra-daily-list">
