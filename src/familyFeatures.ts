@@ -3,6 +3,7 @@ import { getSupabaseClient } from "./supabase";
 export type MemberPhotoSubmission = { id: string; memberId: number; caption: string | null; mediaPath: string; mediaType: "image" | "video"; status: "pending" | "approved" | "rejected"; submittedAt: string; mediaUrl?: string | null; liked?: boolean; likes?: number; commentCount?: number; shares?: number; views?: number };
 export type PublicMemberGalleryPhoto = { id: string; memberId: number; memberName: string; memberUniqueId: string | null; caption: string | null; mediaType: "image" | "video"; submittedAt: string; mediaUrl: string; likes: number; liked: boolean; commentCount: number; shares: number; views: number };
 export type MemberGalleryComment = { id: string; author: string; body: string; createdAt: string };
+export type BusinessAd = { id: string; businessName: string; videoUrl: string; ctaLabel: string | null; ctaUrl: string | null; placements: string[]; durationSeconds: number; startsAt: string; endsAt: string; active: boolean; createdAt: string };
 export type Competition = { id: string; title: string; description: string | null; prize: string; startsAt: string; endsAt: string; durationSeconds: number; questionTimeSeconds: number; status: "draft" | "open" | "closed" | "completed" | "cancelled"; winnerEntryId?: string | null; winnerName?: string | null; winnerFatherName?: string | null; winnerScore?: number | null; isWinner?: boolean; prizeHandoverStatus?: "pending" | "contacted" | "handed_over"; prizeHandoverNote?: string | null; entries?: number };
 export type QuizQuestion = { id?: string; prompt: string; choices: string[]; correctIndex: number };
 export type PublicQuizQuestion = { id: string; prompt: string; choices: string[] };
@@ -25,6 +26,12 @@ async function invoke(action: string, payload: Record<string, unknown> = {}) {
   if (data.error) throw new Error(String(data.error));
   return data as Record<string, unknown>;
 }
+
+export async function listBusinessAds(includeInactive = false) {
+  const result = await invoke("list_business_ads", { includeInactive });
+  return (result.ads as BusinessAd[] ?? []).map(ad => ({ ...ad, durationSeconds: Number(ad.durationSeconds ?? 30), placements: Array.isArray(ad.placements) ? ad.placements : [] }));
+}
+export async function invokeBusinessAd(action: "create_business_ad" | "set_business_ad_status" | "delete_business_ad", payload: Record<string, unknown>) { return invoke(action, payload); }
 
 export async function uploadFamilyFeatureMedia(file: File, purpose: "member_photo", memberId?: number, memberToken?: string): Promise<{ path: string; type: string }> {
   const mediaType = file.type.toLowerCase();

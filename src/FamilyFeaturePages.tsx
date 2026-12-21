@@ -8,6 +8,8 @@ import { appPrint } from "./AppUpdater";
 import type { Member } from "./types";
 import { memberProfileLogin } from "./supabase";
 import { FeatureModal } from "./Modal";
+import { BusinessVideoAd } from "./BusinessAds";
+import { listBusinessAds } from "./familyFeatures";
 import {
   addMemberGalleryComment, chooseQuizWinner, createCommittee, createCompetition, deleteCommittee, deleteCompetition, deleteQuizWinnerRecord, enterQuiz, getQuizGuestToken, joinCommittee, listMemberGalleryComments, listQuizWinnerRecords,
   listCommittees, listCompetitions, listMemberPhotos, listPublicMemberGallery, listPendingMemberPhotos, listQuizEntries,
@@ -15,7 +17,7 @@ import {
   reviewMemberPhoto, setCommitteeStatus, setCompetitionStatus, startQuiz,
   submitMemberPhoto, submitQuiz, toggleMemberGalleryLike, recordMemberGalleryShare, recordMemberGalleryView, uploadFamilyFeatureMedia, requestQuizGuestOtp, verifyQuizGuestOtp, setQuizPrizeHandover, deleteMemberPhoto
 } from "./familyFeatures";
-import type { Competition, MemberGalleryComment, MemberPhotoSubmission, PublicMemberGalleryPhoto, PublicQuizQuestion, QuizAnswerReview, QuizWinnerRecord, SavingsCommittee } from "./familyFeatures";
+import type { BusinessAd, Competition, MemberGalleryComment, MemberPhotoSubmission, PublicMemberGalleryPhoto, PublicQuizQuestion, QuizAnswerReview, QuizWinnerRecord, SavingsCommittee } from "./familyFeatures";
 
 type Props = { page: "quiz" | "committees"; members: Member[]; isStaff: boolean; canManage: boolean; memberId?: number; memberToken?: string; language: "en" | "ur" };
 const MEMBER_GALLERY_ACTIVITY_EVENT = "sajra:member-gallery-activity";
@@ -318,6 +320,8 @@ export function FamilyFeaturePages(props: Props & {onBroadcast?:(message:string,
 
 export function FamilyReels({language,onClose,onOpenMember}:{language:"en"|"ur";onClose:()=>void;onOpenMember:(id:number)=>void}) {
   const [photos,setPhotos]=useState<PublicMemberGalleryPhoto[]>([]);
+  const [reelsAds,setReelsAds]=useState<BusinessAd[]>([]);
+  const [dismissedAdIds,setDismissedAdIds]=useState<string[]>([]);
   const [hasMore,setHasMore]=useState(true);
   const [loading,setLoading]=useState(false);
   const [error,setError]=useState("");
@@ -352,6 +356,7 @@ export function FamilyReels({language,onClose,onOpenMember}:{language:"en"|"ur";
     finally{loadingRef.current=false;setLoading(false);}
   }
   useEffect(()=>{void loadMore();},[]);
+  useEffect(()=>{let active=true;void listBusinessAds(false).then(items=>{if(active)setReelsAds(items.filter(item=>item.active&&item.placements.includes("reels")));}).catch(()=>{});return()=>{active=false;};},[]);
   useEffect(()=>{
     const feed=feedRef.current;
     if(!feed||!photos.length||typeof IntersectionObserver==="undefined")return;
@@ -490,7 +495,8 @@ export function FamilyReels({language,onClose,onOpenMember}:{language:"en"|"ur";
     {error?<div className="notice danger" role="alert">{error}<button type="button" className="btn-ghost" onClick={()=>void loadMore()}>{ur?"دوبارہ کوشش کریں":"Try again"}</button></div>:null}
     {!photos.length&&!loading&&!error?<div className="empty">{ur?"ابھی کوئی منظور شدہ خاندانی تصویر دستیاب نہیں۔":"No approved family photos or videos are available yet."}</div>:null}
     {photos.length?<div ref={feedRef} className="family-reels-feed" aria-label="Family photo reels" onScroll={event=>{const el=event.currentTarget;if(hasMore&&el.scrollTop+el.clientHeight>=el.scrollHeight-el.clientHeight)void loadMore();}}>
-      {photos.map(photo=><article className="family-reels-slide" data-photo-id={photo.id} key={photo.id} onPointerMove={()=>photo.mediaType==="video"&&revealVideoControls(photo.id)} onTouchStart={()=>photo.mediaType==="video"&&revealVideoControls(photo.id)}>
+      {photos.flatMap((photo,index)=>[
+      <article className="family-reels-slide" data-photo-id={photo.id} key={photo.id} onPointerMove={()=>photo.mediaType==="video"&&revealVideoControls(photo.id)} onTouchStart={()=>photo.mediaType==="video"&&revealVideoControls(photo.id)}>
         {photo.mediaType==="video"?<video ref={element=>{if(element)videoRefs.current.set(photo.id,element);else videoRefs.current.delete(photo.id);}} className="family-reels-image" src={photo.mediaUrl} aria-label={photo.caption||photo.memberName} autoPlay muted={soundOnPhotoId!==photo.id} loop playsInline onLoadedData={()=>markMediaReady(photo.id)} onCanPlay={()=>markMediaReady(photo.id)} onPlay={()=>handleVideoPlay(photo.id)} onPause={()=>handleVideoPause(photo.id)} onError={()=>markMediaReady(photo.id)} preload="metadata" />:<img className="family-reels-image" src={photo.mediaUrl} alt={photo.caption||photo.memberName} loading="lazy" onLoad={()=>markMediaReady(photo.id)} onError={()=>markMediaReady(photo.id)} />}
         {!mediaReady[photo.id]?<div className="family-reels-media-loading" role="status" aria-label="Loading media"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="18"/></svg></div>:null}
         {photo.mediaType==="video"?<div className={`family-reels-video-controls${videoControlsVisibleById[photo.id]===false?" is-hidden":""}`} aria-hidden={videoControlsVisibleById[photo.id]===false}><button type="button" tabIndex={videoControlsVisibleById[photo.id]===false?-1:0} className="family-reels-video-control" aria-label={playingById[photo.id]===false?"Play video":"Pause video"} onClick={()=>toggleVideoPlayback(photo.id)}><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{playingById[photo.id]===false?<path d="m18 11 21 13-21 13V11Z" fill="currentColor"/>:<><path d="M18 13v22M30 13v22"/></>}</svg></button><button type="button" tabIndex={videoControlsVisibleById[photo.id]===false?-1:0} className="family-reels-video-control family-reels-mute-control" aria-label={soundOnPhotoId===photo.id?"Mute video":"Unmute video"} aria-pressed={soundOnPhotoId===photo.id} onClick={()=>{toggleVideoSound(photo.id);revealVideoControls(photo.id);}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/>{soundOnPhotoId===photo.id?<><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></>:<path d="m16 9 5 6m0-6-5 6"/>}</svg></button></div>:null}
@@ -510,7 +516,9 @@ export function FamilyReels({language,onClose,onOpenMember}:{language:"en"|"ur";
           <div className="family-reels-comment-list">{commentsLoading?<p>Loading comments...</p>:comments.length?comments.map(comment=><article key={comment.id}><strong>{comment.author}</strong><span>{comment.body}</span></article>):<p>No comments yet.</p>}</div>
           <form onSubmit={event=>void postComment(event)}><input value={commentDraft} maxLength={500} onChange={event=>setCommentDraft(event.target.value)} placeholder="Add a comment..." aria-label="Add a comment"/><button type="submit" disabled={commentBusy||!commentDraft.trim()}>{commentBusy?"Posting...":"Post"}</button></form>
         </section>:null}
-      </article>)}
+      </article>,
+      ...((index+1)%5===0&&reelsAds.length?(()=>{const ad=reelsAds[Math.floor((index+1)/5-1)%reelsAds.length];return dismissedAdIds.includes(ad.id)?[]:[<BusinessVideoAd key={`business-ad-${index}-${ad.id}`} ad={ad} onDismiss={()=>setDismissedAdIds(current=>current.includes(ad.id)?current:[...current,ad.id])}/>];})():[])
+      ])}
       {loading&&photos.length&&hasMore?<div className="family-reels-loading-spinner" role="status" aria-label="Loading more photos"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="18"/></svg></div>:null}
       {!hasMore?<div className="family-reels-end">{ur?"تمام تصاویر دکھا دی گئیں":"You've reached the end of the gallery."}</div>:null}
     </div>:null}

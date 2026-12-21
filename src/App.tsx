@@ -115,6 +115,7 @@ import AppUpdaterCard, { appNotifications, appPrint, checkForAppUpdate } from ".
 import { BranchPage } from "./FamilyTools";
 import { FamilyFeaturePages, FamilyReels, MemberGallery } from "./FamilyFeaturePages";
 import { SajraDaily, SajraDailyPreview } from "./SajraDaily";
+import { AppFullscreenAd, BusinessAdsPage } from "./BusinessAds";
 import { MemberPasswordSettings, MemberSelfService, MEMBER_PROFILE_SESSION_DURATION_MS, clearMemberProfileSession, persistMemberProfileSession, readMemberProfileSession } from "./MemberSelfService";
 import type { MemberProfileSession } from "./MemberSelfService";
 import { deleteMemberGallery, getQuizGuestToken, listCompetitions, listPendingMemberPhotos, reviewMemberPhoto, retryPendingGalleryCleanup } from "./familyFeatures";
@@ -189,7 +190,7 @@ function HeaderQuizCountdown({ language }: { language: Language }) {
   const opensNext = now < startsAt;
   const target = opensNext ? startsAt : Date.parse(item.endsAt);
   const label = language === "ur" ? opensNext ? "کوئز شروع ہونے میں" : "کوئز بند ہونے میں" : opensNext ? "Quiz opens in" : "Quiz closes in";
-  return createPortal(<div className={`quiz-header-countdown${leaving ? " is-leaving" : ""}`} dir={language === "ur" ? "rtl" : "ltr"} aria-live="off"><strong>{item.title}</strong><span><b>{label}</b> {formatQuizHeaderRemaining(Math.max(0, target - now))}</span></div>, slot);
+  return createPortal(<div className={`quiz-header-countdown${leaving ? " is-leaving" : ""}`} dir={language === "ur" ? "rtl" : "ltr"} aria-live="off"><strong>{item.title}</strong><span><b>{label}</b> <strong className="quiz-header-countdown-time">{formatQuizHeaderRemaining(Math.max(0, target - now))}</strong></span></div>, slot);
 }
 
 const EDITOR_PERMISSION_OPTIONS: { key: keyof NonNullable<User["permissions"]>; labelKey: StringKey }[] = [
@@ -346,7 +347,7 @@ function parseRoute(): RouteState {
   // Keep old shared links working while the public route now uses its accurate name.
   const page = routePage === "calendar" ? "notifications" : routePage;
   if ((page === "member" || page === "branch" || page === "update") && id) return { page, memberId: Number(id) || undefined, ...(page === "update" ? { updateToken: new URLSearchParams(query).get("token") ?? undefined } : {}) };
-  if (page === "home" || page === "tree" || page === "gallery" || page === "admin" || page === "about" || page === "guide" || page === "roots" || page === "notifications" || page === "settings" || page === "live" || page === "memory" || page === "dua" || page === "update" || page === "memberProfile" || page === "familyBook" || page === "donations" || page === "quiz" || page === "committees" || page === "sajraDaily") {
+  if (page === "home" || page === "tree" || page === "gallery" || page === "admin" || page === "about" || page === "guide" || page === "roots" || page === "notifications" || page === "settings" || page === "live" || page === "memory" || page === "dua" || page === "update" || page === "memberProfile" || page === "familyBook" || page === "donations" || page === "quiz" || page === "committees" || page === "sajraDaily" || page === "ads") {
     return { page };
   }
   return { page: "home" };
@@ -4792,6 +4793,8 @@ export default function App() {
       return <SajraDaily isStaff={canManageFamilyFeatures} isAdminEditor={isLoggedIn} language={language} member={dailyMemberIdentity} />;
     }
 
+    if (route.page === "ads") return canManageFamilyFeatures ? <BusinessAdsPage language={language} /> : <section className="section"><div className="notice danger">Sign in with an admin or permitted editor account to manage ads.</div></section>;
+
     if (route.page === "quiz" || route.page === "committees") {
       return <FamilyFeaturePages page={route.page} members={state.members} isStaff={canManageFamilyFeatures} canManage={canManageFamilyFeatures} memberId={isMemberLoggedIn && !memberProfileSession?.setupRequired ? Number(memberProfileSession?.member.id) : undefined} memberToken={isMemberLoggedIn && !memberProfileSession?.setupRequired ? memberProfileSession?.token : undefined} language={language} onBroadcast={broadcastFamilyFeature} onAdminAlert={(message) => void sendAdminAlertNotification("committee_join", message, null)} />;
     }
@@ -5295,7 +5298,9 @@ export default function App() {
     { key: "quality", label: t(language, "adminNavQuality"), onClick: () => { navigate({ page: "admin" }); setAdminSection("quality"); } },
     ...(canManageAnalytics ? [{ key: "analytics", label: t(language, "adminNavAnalytics"), onClick: () => { navigate({ page: "admin" }); setAdminSection("analytics"); } }] : []),
     ...(canManageFamilyFeatures ? [{ key: "family-quiz", label: "Add Inami muqabla", onClick: () => navigate({ page: "quiz" }) }, { key: "family-committee", label: "Family committee", onClick: () => navigate({ page: "committees" }) }] : []),
+    ...(canManageFamilyFeatures ? [{ key: "ads", label: "Family Business Ads", onClick: () => navigate({ page: "ads" }) }] : []),
     { key: "sajra-daily", label: "Daily Challenge", onClick: () => navigate({ page: "sajraDaily" }) },
+    { key: "ads", label: "Family Business Ads", onClick: () => navigate({ page: "ads" }) },
     ...(canAddAnnouncement ? [{ key: "announcement", label: t(language, "postAnnouncementButton"), badge: notificationBadgeCount, onClick: () => navigate({ page: "notifications" }) }] : []),
     { key: "live", label: t(language, "navLiveLabel"), badge: unseenLiveStreamCount, onClick: () => navigate({ page: "live" }) },
     { key: "settings", label: t(language, "navSettingsLabel"), badge: isNativeApp && appUpdateAvailable ? 1 : 0, onClick: () => navigate({ page: "settings" }) }
@@ -5340,6 +5345,7 @@ export default function App() {
         ...(canManageFamilyFeatures ? [
     { key: "family-quiz", label: "Add Inami muqabla", onClick: () => navigate({ page: "quiz" }) },
     { key: "sajra-daily", label: "Daily Challenge", onClick: () => navigate({ page: "sajraDaily" }) },
+    { key: "ads", label: "Family Business Ads", onClick: () => navigate({ page: "ads" }) },
           { key: "family-committee", label: language === "ur" ? "خاندانی کمیٹی" : "Family Committee", onClick: () => navigate({ page: "committees" }) },
         ] : []),
         { key: "notifications", label: t(language, "postAnnouncementButton"), badge: notificationBadgeCount, onClick: () => navigate({ page: "notifications" }) },
@@ -5726,6 +5732,7 @@ export default function App() {
       ) : null}
 
       {familyReelsOpen ? <FamilyReels language={language} onClose={() => setFamilyReelsOpen(false)} onOpenMember={(id) => { setFamilyReelsOpen(false); navigate({ page: "member", memberId: id }); }} /> : null}
+      {!isLoggedIn && route.page !== "ads" ? <AppFullscreenAd /> : null}
 
       {hijriCalendarOpen ? (
         <Modal className="hijri-calendar-modal" title="English · Hijri Calendar" subtitle={`Today: ${formatHijriUrdu(new Date())}`} onClose={() => setHijriCalendarOpen(false)}>

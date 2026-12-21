@@ -316,8 +316,7 @@ function DailyQuizRunner({ activity, language, isClosed = false, member, onCompl
   }, [activity.myParticipant?.id, activity.myParticipant?.displayName]);
   useEffect(() => {
     if (index < questions.length || !participantSaved || !onCompleted) return;
-    const hideTimer = window.setTimeout(onCompleted, 5000);
-    return () => window.clearTimeout(hideTimer);
+    onCompleted();
   }, [index, questions.length, participantSaved, onCompleted]);
 
   async function saveParticipant(name = participantName) {

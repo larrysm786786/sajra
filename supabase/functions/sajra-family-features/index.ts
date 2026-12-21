@@ -1266,5 +1266,58 @@ Deno.serve(async (req) => {
     return respond({ committees });
   }
 
+  if (action === "list_business_ads") {
+    let privileged = false;
+    if (body.includeInactive === true && caller) {
+      const { data: { user }, error: authError } = await caller.auth.getUser();
+      if (!authError && user?.email) {
+        const actor = await staff();
+        if (actor instanceof Response) return actor;
+        privileged = true;
+      }
+    }
+    let query = admin.from("sajra_business_ads").select("id,business_name,video_url,cta_label,cta_url,placements,duration_seconds,starts_at,ends_at,is_active,created_at").order("created_at", { ascending: false }).limit(100);
+    if (!privileged) query = query.eq("is_active", true).lte("starts_at", new Date().toISOString()).gt("ends_at", new Date().toISOString());
+    const { data, error } = await query;
+    if (error) return fail("Could not load business ads.", 500);
+    return respond({ ads: (data ?? []).map((ad) => ({ id: ad.id, businessName: ad.business_name, videoUrl: ad.video_url, ctaLabel: ad.cta_label, ctaUrl: ad.cta_url, placements: ad.placements, durationSeconds: ad.duration_seconds, startsAt: ad.starts_at, endsAt: ad.ends_at, active: ad.is_active, createdAt: ad.created_at })) });
+  }
+
+  if (action === "create_business_ad") {
+    const actor = await staff(); if (actor instanceof Response) return actor;
+    const businessName = text(body.businessName, 100), videoUrl = text(body.videoUrl, 2000), ctaLabel = text(body.ctaLabel, 40), ctaUrl = text(body.ctaUrl, 2000);
+    let parsedVideo: URL, parsedCta: URL | null = null;
+    try { parsedVideo = new URL(videoUrl); if (ctaUrl) parsedCta = new URL(ctaUrl); } catch { return fail("Enter valid HTTPS video and business URLs."); }
+    if (!businessName || parsedVideo.protocol !== "https:" || (parsedCta && parsedCta.protocol !== "https:")) return fail("Business name and HTTPS URLs are required.");
+    const placements = Array.isArray(body.placements) ? [...new Set(body.placements.map((item) => text(item, 32)).filter((item) => item === "reels" || item === "app_fullscreen"))] : [];
+    if (!placements.length) return fail("Choose at least one ad placement.");
+    const durationSeconds = Number(body.durationSeconds), startsAt = new Date(String(body.startsAt ?? "")), endsAt = new Date(String(body.endsAt ?? ""));
+    if (!Number.isInteger(durationSeconds) || durationSeconds < 6 || durationSeconds > 120 || !Number.isFinite(startsAt.getTime()) || !Number.isFinite(endsAt.getTime()) || endsAt <= startsAt) return fail("Choose a valid duration and ad schedule.");
+    const { data, error } = await admin.from("sajra_business_ads").insert({ business_name: businessName, video_url: parsedVideo.toString(), cta_label: ctaLabel || null, cta_url: parsedCta?.toString() ?? null, placements, duration_seconds: durationSeconds, skip_after_seconds: 5, starts_at: startsAt.toISOString(), ends_at: endsAt.toISOString(), is_active: true, created_by: actor.user.id }).select("id").single();
+    if (error) return fail("Could not publish this business ad.", 500);
+    await audit(actor, "business_ad", data.id, "published", { placements, businessName });
+    return respond({ id: data.id });
+  }
+
+  if (action === "set_business_ad_status") {
+    const actor = await staff(); if (actor instanceof Response) return actor;
+    const id = text(body.id, 64), active = body.active === true;
+    if (!uuid(id)) return fail("Invalid business ad.");
+    const { error } = await admin.from("sajra_business_ads").update({ is_active: active }).eq("id", id);
+    if (error) return fail("Could not update this business ad.", 500);
+    await audit(actor, "business_ad", id, active ? "activated" : "paused");
+    return respond({ updated: true });
+  }
+
+  if (action === "delete_business_ad") {
+    const actor = await staff(); if (actor instanceof Response) return actor;
+    const id = text(body.id, 64);
+    if (!uuid(id)) return fail("Invalid business ad.");
+    const { error } = await admin.from("sajra_business_ads").delete().eq("id", id);
+    if (error) return fail("Could not delete this business ad.", 500);
+    await audit(actor, "business_ad", id, "permanently_deleted");
+    return respond({ deleted: true });
+  }
+
   return fail("Unsupported family feature action.");
 });

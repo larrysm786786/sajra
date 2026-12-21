@@ -3020,6 +3020,28 @@ html[lang="ur"] .select {
   scroll-snap-align: start;
   scroll-snap-stop: always;
 }
+.business-video-ad { position: relative; display: flex; width: 100%; height: 100%; min-height: 100%; flex: 0 0 100%; overflow: hidden; align-items: center; justify-content: center; background: #08111f; color: #fff; scroll-snap-align: start; scroll-snap-stop: always; }
+.business-video-ad-media { display: block; width: 100%; height: 100%; object-fit: contain; background: #050505; }
+.business-video-ad-shade { position: absolute; inset: 55% 0 0; pointer-events: none; background: linear-gradient(180deg, transparent, rgba(3, 10, 22, .92)); }
+.business-video-ad-brand { position: absolute; z-index: 2; right: 24px; bottom: max(28px, env(safe-area-inset-bottom, 0px)); left: 24px; display: grid; gap: 8px; color: #fff; }
+.business-video-ad-brand > span, .business-video-ad-countdown, .business-video-ad-skip-wait { font-size: 12px; opacity: .88; }
+.business-video-ad-brand strong { font-size: clamp(20px, 4vw, 30px); }
+.business-video-ad-brand a, .business-video-ad-skip { width: fit-content; min-height: 40px; padding: 9px 16px; border: 0; border-radius: 999px; color: #17345f; background: #fff; font-weight: 700; text-decoration: none; cursor: pointer; }
+.business-video-ad-countdown { position: absolute; z-index: 3; top: max(18px, env(safe-area-inset-top, 0px)); right: 18px; padding: 7px 10px; border-radius: 999px; background: rgba(0,0,0,.55); }
+.business-video-ad-sound { position: absolute; z-index: 3; top: max(18px, env(safe-area-inset-top, 0px)); left: 18px; min-height: 34px; padding: 6px 12px; border: 1px solid rgba(255,255,255,.55); border-radius: 999px; color: #fff; background: rgba(0,0,0,.55); cursor: pointer; }
+.business-video-ad-skip, .business-video-ad-skip-wait { position: absolute; z-index: 3; right: 18px; bottom: max(24px, env(safe-area-inset-bottom, 0px)); }
+.business-video-ad-skip-wait { padding: 10px 12px; border-radius: 8px; background: rgba(0,0,0,.58); }
+.business-video-ad-overlay { position: fixed; z-index: 10000; inset: 0; width: 100vw; height: 100vh; height: 100dvh; overflow: hidden; background: #050505; }
+.business-video-ad.is-fullscreen { width: 100%; height: 100%; min-height: 100%; }
+.business-ads-page .section-head { align-items: flex-start; gap: 18px; }
+.business-ad-guidance { margin: 18px 0; padding: 16px; }
+.business-ad-guidance p { margin: 6px 0 0; color: var(--muted); }
+.business-ad-row { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 16px; }
+.business-ad-row h2 { margin: 0; font-family: var(--serif); color: var(--navy); font-size: 1.1rem; }
+.business-ad-row p { margin: 6px 0; color: var(--muted); }
+.business-ad-placements { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel-soft, var(--surface)); }
+.business-ad-placements label { display: flex; align-items: center; gap: 8px; }
+@media (max-width: 640px) { .business-ad-row { align-items: flex-start; flex-direction: column; } .business-ads-page .section-head { flex-direction: column; } }
 .family-reels-image { display: block; width: 100%; height: 100%; object-fit: contain; object-position: center; background: #050505; }
 .family-reels-shade { position: absolute; inset: 80% 0 0; background: linear-gradient(180deg, transparent, rgba(7, 16, 30, .88)); pointer-events: none; }
 .family-reels-caption { position: absolute; right: 18px; bottom: 18px; left: 18px; color: #fff; }
@@ -3629,6 +3651,7 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .quiz-header-countdown > strong { min-width: 0; overflow-wrap: anywhere; font-family: "Playfair Display", Georgia, serif; font-size: 1rem; }
 .quiz-header-countdown > span { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 6px; color: var(--ink); font-size: 0.92rem; font-variant-numeric: tabular-nums; }
 .quiz-header-countdown > span b { color: var(--muted); font-size: 0.86rem; }
+.quiz-header-countdown > span .quiz-header-countdown-time { color: #c62828; font-family: inherit; font-size: inherit; line-height: inherit; font-variant-numeric: tabular-nums; }
 .quiz-header-countdown.is-leaving { margin-bottom: 0; animation: quiz-countdown-exit 360ms ease-in forwards; pointer-events: none; }
 @keyframes quiz-countdown-enter { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes quiz-countdown-exit { to { max-height: 0; margin-bottom: 0; padding-top: 0; padding-bottom: 0; opacity: 0; transform: translateY(-5px); } }
