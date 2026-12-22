@@ -3944,3 +3944,8 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .sajra-chat-header > .popup-close-button,
 .lightbox-toolbar > .popup-close-button,
 .member-gallery-modal .modal-head > .popup-close-button { flex: 0 0 40px; width: 40px; height: 40px; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: var(--surface-strong); }
+.business-ad-form input[type="file"] { min-height: 46px; padding: 8px; }
+.business-ad-form small { display: block; color: var(--muted); line-height: 1.4; }
+.business-ad-row .actions-row { flex-wrap: wrap; }
+.business-ad-icon-action { display: inline-grid; place-items: center; width: 42px; min-width: 42px; height: 42px; padding: 0; }
+.business-ad-icon-action svg { width: 18px; height: 18px; }

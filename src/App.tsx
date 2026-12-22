@@ -3563,6 +3563,7 @@ export default function App() {
     ...(!isLoggedIn ? [{ key: "gallery", label: NAV_LABELS[language].gallery, onClick: () => navigate({ page: "gallery" }) }] : []),
     { key: "quiz", label: t(language, canManageFamilyFeatures ? "homeAddInamiMuqablaLabel" : "homeInamiMuqablaLabel"), onClick: () => navigate({ page: "quiz" }) },
     { key: "sajraDaily", label: t(language, "homeDailyChallengeLabel"), onClick: () => navigate({ page: "sajraDaily" }) },
+    ...(canManageFamilyFeatures ? [{ key: "ads", label: language === "ur" ? "کاروباری اشتہارات" : "Add business", onClick: () => navigate({ page: "ads" }) }] : []),
     { key: "committee", label: t(language, isLoggedIn ? "homeAddCommitteeLabel" : "homeFamilyCommitteeLabel"), onClick: () => navigate({ page: "committees" }) },
     { key: "notifications", label: isLoggedIn ? t(language, "postAnnouncementButton") : t(language, "navNotificationsLabel"), badge: notificationBadgeCount, onClick: () => navigate({ page: "notifications" }) },
     ...(!isLoggedIn && state.donationSettings.activeCauses.length ? [{ key: "donations", label: t(language, "navDonationsLabel"), onClick: () => navigate({ page: "donations" }) }] : []),
@@ -3576,7 +3577,7 @@ export default function App() {
     { key: "auth", label: isHeaderLoggedIn ? t(language, "logoutButton") : t(language, "navLoginLabel"), onClick: () => isHeaderLoggedIn ? logout() : navigate({ page: "admin" }) }
   ];
   if (isLoggedIn && Capacitor.isNativePlatform()) {
-    const adminHomeOrder = ["admin-overview", "admin-members", "admin-users", "admin-gallery", "admin-suggestions", "admin-profileUpdates", "admin-quality", "admin-logs", "admin-donations", "quiz", "sajraDaily", "committee", "live", "open-tree", "my-family-link", "roots", "suggest-edit", "admin-analytics", "calendar", "language", "theme", "admin-backup"];
+    const adminHomeOrder = ["admin-overview", "admin-members", "admin-users", "admin-gallery", "admin-suggestions", "admin-profileUpdates", "admin-quality", "admin-logs", "admin-donations", "quiz", "sajraDaily", "ads", "committee", "live", "open-tree", "my-family-link", "roots", "suggest-edit", "admin-analytics", "calendar", "language", "theme", "admin-backup"];
     const orderIndex = new Map(adminHomeOrder.map((key, index) => [key, index]));
     nativeHomeQuickLinks.sort((left, right) => (orderIndex.get(left.key) ?? Number.MAX_SAFE_INTEGER) - (orderIndex.get(right.key) ?? Number.MAX_SAFE_INTEGER));
   }

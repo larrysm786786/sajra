@@ -3,7 +3,7 @@ import { getSupabaseClient } from "./supabase";
 export type MemberPhotoSubmission = { id: string; memberId: number; caption: string | null; mediaPath: string; mediaType: "image" | "video"; status: "pending" | "approved" | "rejected"; submittedAt: string; mediaUrl?: string | null; liked?: boolean; likes?: number; commentCount?: number; shares?: number; views?: number };
 export type PublicMemberGalleryPhoto = { id: string; memberId: number; memberName: string; memberUniqueId: string | null; caption: string | null; mediaType: "image" | "video"; submittedAt: string; mediaUrl: string; likes: number; liked: boolean; commentCount: number; shares: number; views: number };
 export type MemberGalleryComment = { id: string; author: string; body: string; createdAt: string };
-export type BusinessAd = { id: string; businessName: string; videoUrl: string; ctaLabel: string | null; ctaUrl: string | null; placements: string[]; durationSeconds: number; startsAt: string; endsAt: string; active: boolean; createdAt: string };
+export type BusinessAd = { id: string; businessName: string; videoUrl: string | null; mediaPath?: string | null; mediaType?: "image" | "video" | null; ctaLabel: string | null; ctaUrl: string | null; placements: string[]; durationSeconds: number; startsAt: string; endsAt: string; active: boolean; createdAt: string };
 export type Competition = { id: string; title: string; description: string | null; prize: string; startsAt: string; endsAt: string; durationSeconds: number; questionTimeSeconds: number; status: "draft" | "open" | "closed" | "completed" | "cancelled"; winnerEntryId?: string | null; winnerName?: string | null; winnerFatherName?: string | null; winnerScore?: number | null; isWinner?: boolean; prizeHandoverStatus?: "pending" | "contacted" | "handed_over"; prizeHandoverNote?: string | null; entries?: number };
 export type QuizQuestion = { id?: string; prompt: string; choices: string[]; correctIndex: number };
 export type PublicQuizQuestion = { id: string; prompt: string; choices: string[] };
@@ -31,9 +31,9 @@ export async function listBusinessAds(includeInactive = false) {
   const result = await invoke("list_business_ads", { includeInactive });
   return (result.ads as BusinessAd[] ?? []).map(ad => ({ ...ad, durationSeconds: Number(ad.durationSeconds ?? 30), placements: Array.isArray(ad.placements) ? ad.placements : [] }));
 }
-export async function invokeBusinessAd(action: "create_business_ad" | "set_business_ad_status" | "delete_business_ad", payload: Record<string, unknown>) { return invoke(action, payload); }
+export async function invokeBusinessAd(action: "create_business_ad" | "update_business_ad" | "set_business_ad_status" | "delete_business_ad", payload: Record<string, unknown>) { return invoke(action, payload); }
 
-export async function uploadFamilyFeatureMedia(file: File, purpose: "member_photo", memberId?: number, memberToken?: string): Promise<{ path: string; type: string }> {
+export async function uploadFamilyFeatureMedia(file: File, purpose: "member_photo" | "business_ad", memberId?: number, memberToken?: string): Promise<{ path: string; type: string }> {
   const mediaType = file.type.toLowerCase();
   const imageTypes = ["image/jpeg", "image/png", "image/webp"];
   const videoTypes = ["video/mp4", "video/webm", "video/quicktime", "video/3gpp", "video/3gpp2", "video/x-m4v"];
@@ -42,8 +42,8 @@ export async function uploadFamilyFeatureMedia(file: File, purpose: "member_phot
   if (![...imageTypes, ...videoTypes].includes(mediaType)) throw new Error("Choose a JPG, PNG, WebP, MP4, WebM or MOV file.");
   if (file.size > maxBytes) throw new Error(`File is too large. Maximum size is ${isVideo ? 50 : 8} MB.`);
   const sessionToken = memberToken?.trim() ?? "";
-  if (!Number.isSafeInteger(memberId) || !sessionToken) throw new Error("Your Sajra member session is missing or expired. Sign in with your member ID again before uploading.");
-  const upload = await invoke("create_upload", { purpose, memberId, memberToken: sessionToken, mediaType, fileSize: file.size, fileName: file.name });
+  if (purpose === "member_photo" && (!Number.isSafeInteger(memberId) || !sessionToken)) throw new Error("Your Sajra member session is missing or expired. Sign in with your member ID again before uploading.");
+  const upload = await invoke("create_upload", { purpose, ...(purpose === "member_photo" ? { memberId, memberToken: sessionToken } : {}), mediaType, fileSize: file.size, fileName: file.name });
   const path = String(upload.path ?? "");
   const token = String(upload.token ?? "");
   if (!path || !token) throw new Error("Could not prepare a secure media upload.");

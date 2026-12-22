@@ -528,7 +528,7 @@ Deno.serve(async (req) => {
     const memberId = Number(body.memberId);
     const imageTypes = ["image/jpeg", "image/png", "image/webp"];
     const videoTypes = ["video/mp4", "video/webm", "video/quicktime", "video/3gpp", "video/3gpp2", "video/x-m4v"];
-    const allowed = purpose === "member_photo" ? [...imageTypes, ...videoTypes] : [...imageTypes, "audio/mpeg", "audio/mp4", "audio/aac", "audio/ogg", "audio/wav"];
+    const allowed = purpose === "member_photo" || purpose === "business_ad" ? [...imageTypes, ...videoTypes] : [...imageTypes, "audio/mpeg", "audio/mp4", "audio/aac", "audio/ogg", "audio/wav"];
     if (!allowed.includes(mediaType)) return fail("Unsupported media type.");
     const fileSize = Number(body.fileSize);
     const maximumSize = videoTypes.includes(mediaType) ? 50 * 1024 * 1024 : 8 * 1024 * 1024;
@@ -541,6 +541,9 @@ Deno.serve(async (req) => {
     else if (purpose === "capsule") {
       const permission = await staff(); if (permission instanceof Response) return permission;
       folder = "capsules";
+    } else if (purpose === "business_ad") {
+      const permission = await staff(); if (permission instanceof Response) return permission;
+      folder = "business-ads";
     } else return fail("Invalid upload purpose.");
     if (purpose === "member_photo" && !(await getMember(memberId))) return fail("Member profile not found.", 404);
     const extension = mediaType.split("/")[1].replace(/[^a-z0-9]/gi, "").slice(0, 8) || "bin";
@@ -1276,27 +1279,53 @@ Deno.serve(async (req) => {
         privileged = true;
       }
     }
-    let query = admin.from("sajra_business_ads").select("id,business_name,video_url,cta_label,cta_url,placements,duration_seconds,starts_at,ends_at,is_active,created_at").order("created_at", { ascending: false }).limit(100);
+    let query = admin.from("sajra_business_ads").select("id,business_name,video_url,media_path,media_type,cta_label,cta_url,placements,duration_seconds,starts_at,ends_at,is_active,created_at").order("created_at", { ascending: false }).limit(100);
     if (!privileged) query = query.eq("is_active", true).lte("starts_at", new Date().toISOString()).gt("ends_at", new Date().toISOString());
     const { data, error } = await query;
     if (error) return fail("Could not load business ads.", 500);
-    return respond({ ads: (data ?? []).map((ad) => ({ id: ad.id, businessName: ad.business_name, videoUrl: ad.video_url, ctaLabel: ad.cta_label, ctaUrl: ad.cta_url, placements: ad.placements, durationSeconds: ad.duration_seconds, startsAt: ad.starts_at, endsAt: ad.ends_at, active: ad.is_active, createdAt: ad.created_at })) });
+    const ads = await Promise.all((data ?? []).map(async (ad) => ({ id: ad.id, businessName: ad.business_name, videoUrl: ad.media_path ? await signed(ad.media_path, 3600) : ad.video_url, mediaPath: ad.media_path, mediaType: ad.media_type ?? "video", ctaLabel: ad.cta_label, ctaUrl: ad.cta_url, placements: ad.placements, durationSeconds: ad.duration_seconds, startsAt: ad.starts_at, endsAt: ad.ends_at, active: ad.is_active, createdAt: ad.created_at })));
+    return respond({ ads });
   }
 
   if (action === "create_business_ad") {
     const actor = await staff(); if (actor instanceof Response) return actor;
-    const businessName = text(body.businessName, 100), videoUrl = text(body.videoUrl, 2000), ctaLabel = text(body.ctaLabel, 40), ctaUrl = text(body.ctaUrl, 2000);
-    let parsedVideo: URL, parsedCta: URL | null = null;
-    try { parsedVideo = new URL(videoUrl); if (ctaUrl) parsedCta = new URL(ctaUrl); } catch { return fail("Enter valid HTTPS video and business URLs."); }
-    if (!businessName || parsedVideo.protocol !== "https:" || (parsedCta && parsedCta.protocol !== "https:")) return fail("Business name and HTTPS URLs are required.");
+    const businessName = text(body.businessName, 100), videoUrl = text(body.videoUrl, 2000), mediaPath = text(body.mediaPath, 300), mediaType = text(body.mediaType, 16), ctaLabel = text(body.ctaLabel, 40), ctaUrl = text(body.ctaUrl, 2000);
+    let parsedVideo: URL | null = null, parsedCta: URL | null = null;
+    try { if (videoUrl) parsedVideo = new URL(videoUrl); if (ctaUrl) parsedCta = new URL(ctaUrl); } catch { return fail("Enter valid HTTPS URLs."); }
+    if (!businessName || (!parsedVideo && !mediaPath) || (parsedVideo && parsedVideo.protocol !== "https:") || (parsedCta && parsedCta.protocol !== "https:")) return fail("Add an image/video or a valid HTTPS video URL.");
+    if (mediaPath && (!(mediaType === "image" || mediaType === "video") || !(await requireMedia(mediaPath, "business-ads/")))) return fail("Uploaded business media could not be verified.");
     const placements = Array.isArray(body.placements) ? [...new Set(body.placements.map((item) => text(item, 32)).filter((item) => item === "reels" || item === "app_fullscreen"))] : [];
     if (!placements.length) return fail("Choose at least one ad placement.");
     const durationSeconds = Number(body.durationSeconds), startsAt = new Date(String(body.startsAt ?? "")), endsAt = new Date(String(body.endsAt ?? ""));
     if (!Number.isInteger(durationSeconds) || durationSeconds < 6 || durationSeconds > 120 || !Number.isFinite(startsAt.getTime()) || !Number.isFinite(endsAt.getTime()) || endsAt <= startsAt) return fail("Choose a valid duration and ad schedule.");
-    const { data, error } = await admin.from("sajra_business_ads").insert({ business_name: businessName, video_url: parsedVideo.toString(), cta_label: ctaLabel || null, cta_url: parsedCta?.toString() ?? null, placements, duration_seconds: durationSeconds, skip_after_seconds: 5, starts_at: startsAt.toISOString(), ends_at: endsAt.toISOString(), is_active: true, created_by: actor.user.id }).select("id").single();
+    const { data, error } = await admin.from("sajra_business_ads").insert({ business_name: businessName, video_url: parsedVideo?.toString() ?? null, media_path: mediaPath || null, media_type: mediaPath ? mediaType : "video", cta_label: ctaLabel || null, cta_url: parsedCta?.toString() ?? null, placements, duration_seconds: durationSeconds, skip_after_seconds: 5, starts_at: startsAt.toISOString(), ends_at: endsAt.toISOString(), is_active: true, created_by: actor.user.id }).select("id").single();
     if (error) return fail("Could not publish this business ad.", 500);
     await audit(actor, "business_ad", data.id, "published", { placements, businessName });
     return respond({ id: data.id });
+  }
+
+  if (action === "update_business_ad") {
+    const actor = await staff(); if (actor instanceof Response) return actor;
+    const id = text(body.id, 64);
+    if (!uuid(id)) return fail("Invalid business ad.");
+    const businessName = text(body.businessName, 100), videoUrl = text(body.videoUrl, 2000), mediaPath = text(body.mediaPath, 300), mediaType = text(body.mediaType, 16), ctaLabel = text(body.ctaLabel, 40), ctaUrl = text(body.ctaUrl, 2000);
+    let parsedVideo: URL | null = null, parsedCta: URL | null = null;
+    try { if (videoUrl) parsedVideo = new URL(videoUrl); if (ctaUrl) parsedCta = new URL(ctaUrl); } catch { return fail("Enter valid HTTPS URLs."); }
+    if (!businessName || (!parsedVideo && !mediaPath) || (parsedVideo && parsedVideo.protocol !== "https:") || (parsedCta && parsedCta.protocol !== "https:")) return fail("Add an image/video or a valid HTTPS video URL.");
+    if (mediaPath && (!(mediaType === "image" || mediaType === "video") || !(await requireMedia(mediaPath, "business-ads/")))) return fail("Uploaded business media could not be verified.");
+    const placements = Array.isArray(body.placements) ? [...new Set(body.placements.map((item) => text(item, 32)).filter((item) => item === "reels" || item === "app_fullscreen"))] : [];
+    if (!placements.length) return fail("Choose at least one ad placement.");
+    const durationSeconds = Number(body.durationSeconds), startsAt = new Date(String(body.startsAt ?? "")), endsAt = new Date(String(body.endsAt ?? ""));
+    if (!Number.isInteger(durationSeconds) || durationSeconds < 6 || durationSeconds > 120 || !Number.isFinite(startsAt.getTime()) || !Number.isFinite(endsAt.getTime()) || endsAt <= startsAt) return fail("Choose a valid duration and ad schedule.");
+    const { data: previous, error: previousError } = await admin.from("sajra_business_ads").select("media_path").eq("id", id).maybeSingle();
+    if (previousError) return fail("Could not load this business ad.", 500);
+    if (!previous) return fail("Business ad not found.", 404);
+    const { data, error } = await admin.from("sajra_business_ads").update({ business_name: businessName, video_url: parsedVideo?.toString() ?? null, media_path: mediaPath || null, media_type: mediaPath ? mediaType : "video", cta_label: ctaLabel || null, cta_url: parsedCta?.toString() ?? null, placements, duration_seconds: durationSeconds, starts_at: startsAt.toISOString(), ends_at: endsAt.toISOString() }).eq("id", id).select("id").maybeSingle();
+    if (error) return fail("Could not update this business ad.", 500);
+    if (!data) return fail("Business ad not found.", 404);
+    if (previous.media_path && previous.media_path !== mediaPath) await removeStoredObject(bucket, previous.media_path);
+    await audit(actor, "business_ad", id, "updated", { placements, businessName });
+    return respond({ updated: true });
   }
 
   if (action === "set_business_ad_status") {
@@ -1313,6 +1342,13 @@ Deno.serve(async (req) => {
     const actor = await staff(); if (actor instanceof Response) return actor;
     const id = text(body.id, 64);
     if (!uuid(id)) return fail("Invalid business ad.");
+    const { data: ad, error: lookupError } = await admin.from("sajra_business_ads").select("media_path").eq("id", id).maybeSingle();
+    if (lookupError) return fail("Could not load this business ad.", 500);
+    if (!ad) return fail("Business ad not found.", 404);
+    if (ad.media_path) {
+      const removalError = await removeStoredObject(bucket, ad.media_path);
+      if (removalError) return fail("Could not remove the ad media file.", 500);
+    }
     const { error } = await admin.from("sajra_business_ads").delete().eq("id", id);
     if (error) return fail("Could not delete this business ad.", 500);
     await audit(actor, "business_ad", id, "permanently_deleted");
