@@ -1,0 +1,23 @@
+.family-call-page { display: grid; gap: 20px; }
+.family-call-page .section-head { margin-bottom: 0; }
+.family-call-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.family-call-option { display: grid; align-content: start; justify-items: start; gap: 12px; min-width: 0; padding: 22px; border: 1px solid var(--border); border-top: 3px solid var(--accent); border-radius: 14px; background: var(--surface-strong); }
+.family-call-option h2 { margin: 0; color: var(--navy); font-family: var(--serif); font-size: 1.25rem; }
+.family-call-option p, .family-call-privacy { margin: 0; color: var(--muted); line-height: 1.55; }
+.family-call-option .field { width: 100%; min-width: 0; }
+.family-call-option-icon { display: grid; width: 42px; height: 42px; place-items: center; border: 1px solid var(--accent-soft); border-radius: 50%; color: var(--navy); background: var(--accent-soft); font-size: 1.35rem; }
+.family-call-code-label { margin-bottom: -8px; color: var(--text); font-size: .86rem; font-weight: 650; }
+.family-call-frame-wrap { position: relative; width: 100%; min-height: min(72vh, 700px); overflow: hidden; border: 1px solid var(--border); border-radius: 14px; background: #101826; }
+.family-call-frame { display: block; width: 100%; height: min(72vh, 700px); min-height: 560px; border: 0; background: #101826; }
+.family-call-status { position: absolute; z-index: 1; top: 12px; left: 50%; max-width: calc(100% - 24px); padding: 8px 12px; transform: translateX(-50%); border: 1px solid rgba(255,255,255,.22); border-radius: 999px; color: #fff; background: rgba(16,24,38,.76); font-size: .82rem; text-align: center; pointer-events: none; }
+.family-call-error { margin: 0; color: var(--danger, #a52e38) !important; font-size: .84rem; }
+.family-call-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.family-call-privacy { padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font-size: .84rem; }
+@media (max-width: 640px) {
+  .family-call-options { grid-template-columns: minmax(0, 1fr); }
+  .family-call-option { padding: 18px; }
+  .family-call-heading { flex-direction: column; }
+  .family-call-frame-wrap { min-height: calc(100dvh - 245px); border-radius: 10px; }
+  .family-call-frame { height: calc(100dvh - 245px); min-height: 420px; }
+  .family-call-actions { width: 100%; }
+}

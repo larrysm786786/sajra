@@ -116,6 +116,7 @@ import { BranchPage } from "./FamilyTools";
 import { FamilyFeaturePages, FamilyReels, MemberGallery } from "./FamilyFeaturePages";
 import { SajraDaily, SajraDailyPreview } from "./SajraDaily";
 import { AppFullscreenAd, BusinessAdsPage } from "./BusinessAds";
+import { FamilyCallsPage } from "./FamilyCalls";
 import { MemberPasswordSettings, MemberSelfService, MEMBER_PROFILE_SESSION_DURATION_MS, clearMemberProfileSession, persistMemberProfileSession, readMemberProfileSession } from "./MemberSelfService";
 import type { MemberProfileSession } from "./MemberSelfService";
 import { deleteMemberGallery, getQuizGuestToken, listCompetitions, listPendingMemberPhotos, reviewMemberPhoto, retryPendingGalleryCleanup } from "./familyFeatures";
@@ -127,7 +128,7 @@ const NAV_LABELS: Record<Language, { home: string; tree: string; gallery: string
   ur: { home: "ہوم", tree: "شجرہ", gallery: "گیلری", about: "تعارف", guide: "رہنمائی", roots: "بانی شاخیں" }
 };
 
-type RouteState = { page: ViewKey; memberId?: number; updateToken?: string };
+type RouteState = { page: ViewKey; memberId?: number; updateToken?: string; roomCode?: string };
 type BellNotification = {
   id: string;
   title: string;
@@ -346,8 +347,9 @@ function parseRoute(): RouteState {
   const [routePage, id] = raw.split("/").filter(Boolean);
   // Keep old shared links working while the public route now uses its accurate name.
   const page = routePage === "calendar" ? "notifications" : routePage;
+  if (page === "call" && id && /^[A-Za-z0-9_-]{6,96}$/.test(id)) return { page, roomCode: id };
   if ((page === "member" || page === "branch" || page === "update") && id) return { page, memberId: Number(id) || undefined, ...(page === "update" ? { updateToken: new URLSearchParams(query).get("token") ?? undefined } : {}) };
-  if (page === "home" || page === "tree" || page === "gallery" || page === "admin" || page === "about" || page === "guide" || page === "roots" || page === "notifications" || page === "settings" || page === "live" || page === "memory" || page === "dua" || page === "update" || page === "memberProfile" || page === "familyBook" || page === "donations" || page === "quiz" || page === "committees" || page === "sajraDaily" || page === "ads") {
+  if (page === "home" || page === "tree" || page === "gallery" || page === "admin" || page === "about" || page === "guide" || page === "roots" || page === "notifications" || page === "settings" || page === "live" || page === "memory" || page === "dua" || page === "update" || page === "memberProfile" || page === "familyBook" || page === "donations" || page === "quiz" || page === "committees" || page === "sajraDaily" || page === "ads" || page === "call") {
     return { page };
   }
   return { page: "home" };
@@ -355,6 +357,7 @@ function parseRoute(): RouteState {
 
 function routeHash(route: RouteState): string {
   if ((route.page === "member" || route.page === "branch") && route.memberId) return `#/${route.page}/${route.memberId}`;
+  if (route.page === "call" && route.roomCode) return `#/call/${encodeURIComponent(route.roomCode)}`;
   return `#/${route.page}`;
 }
 
@@ -711,6 +714,7 @@ function HomeMenuIcon({ itemKey }: { itemKey: string }) {
     notifications: <><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></>,
     donations: <><path d="M20.8 8.8c0 5-8.8 11-8.8 11s-8.8-6-8.8-11a4.5 4.5 0 0 1 8.8-1.2 4.5 4.5 0 0 1 8.8 1.2Z" /></>,
     live: <><rect x="3" y="6" width="13" height="12" rx="2" /><path d="m16 10 5-3v10l-5-3z" /></>,
+    call: <><path d="M15 10l5-3v10l-5-3z" /><rect x="3" y="6" width="12" height="12" rx="2" /><path d="M7 3h4" /></>,
     guide: <><path d="M4 5.5A3.5 3.5 0 0 1 7.5 2H20v17H7.5A3.5 3.5 0 0 0 4 22V5.5ZM4 6h16M8 10h8m-8 4h6" /></>,
     about: <><circle cx="12" cy="12" r="9" /><path d="M12 11v5m0-8h.01" /></>,
     calendar: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 10h18" /></>,
@@ -3568,6 +3572,7 @@ export default function App() {
     { key: "notifications", label: isLoggedIn ? t(language, "postAnnouncementButton") : t(language, "navNotificationsLabel"), badge: notificationBadgeCount, onClick: () => navigate({ page: "notifications" }) },
     ...(!isLoggedIn && state.donationSettings.activeCauses.length ? [{ key: "donations", label: t(language, "navDonationsLabel"), onClick: () => navigate({ page: "donations" }) }] : []),
     { key: "live", label: isLoggedIn && canAddLiveStreaming ? t(language, "addLiveStreamingLabel") : t(language, "navLiveLabel"), badge: unseenLiveStreamCount, onClick: () => navigate({ page: "live" }) },
+    { key: "call", label: language === "ur" ? "خاندانی ویڈیو کال" : "Family video call", onClick: () => navigate({ page: "call" }) },
     { key: "guide", label: NAV_LABELS[language].guide, onClick: () => navigate({ page: "guide" }) },
     { key: "about", label: NAV_LABELS[language].about, onClick: () => navigate({ page: "about" }) },
     ...(isLoggedIn || Capacitor.isNativePlatform() || isMemberLoggedIn ? [{ key: "settings", label: t(language, "navSettingsLabel"), badge: Capacitor.isNativePlatform() && appUpdateAvailable ? 1 : 0, onClick: () => navigate({ page: "settings" }) }] : []),
@@ -4636,6 +4641,8 @@ export default function App() {
       );
     }
 
+    if (route.page === "call") return <FamilyCallsPage language={language} roomCode={route.roomCode} onJoin={(roomCode) => navigate({ page: "call", roomCode })} onLeave={() => navigate({ page: "home" })} />;
+
     if (route.page === "live") {
       const isUploadedVideo = state.liveStream?.kind === "upload" && Boolean(state.liveStream.url);
       const embedUrl = !isUploadedVideo && state.liveStream?.url ? getYouTubeEmbedUrl(state.liveStream.url) : null;
@@ -5624,6 +5631,7 @@ export default function App() {
             <NavLink active={route.page === "notifications"} badge={notificationBadgeCount} language={language} onClick={() => navigate({ page: "notifications" })}>{t(language, "navNotificationsLabel")}</NavLink>
             {state.donationSettings.activeCauses.length ? <NavLink active={route.page === "donations"} onClick={() => navigate({ page: "donations" })}>{t(language, "navDonationsLabel")}</NavLink> : null}
             <NavLink active={route.page === "live"} badge={unseenLiveStreamCount} language={language} onClick={() => navigate({ page: "live" })}>{canAddLiveStreaming ? t(language, "addLiveStreamingLabel") : t(language, "navLiveLabel")}</NavLink>
+            <NavLink active={route.page === "call"} onClick={() => navigate({ page: "call" })}>{language === "ur" ? "خاندانی ویڈیو کال" : "Family video call"}</NavLink>
             <NavLink active={route.page === "guide"} onClick={() => navigate({ page: "guide" })}>{NAV_LABELS[language].guide}</NavLink>
             <NavLink active={route.page === "about"} onClick={() => navigate({ page: "about" })}>{NAV_LABELS[language].about}</NavLink>
             {isLoggedIn || isNativeApp || isMemberLoggedIn ? <NavLink active={route.page === "settings"} badge={isNativeApp && appUpdateAvailable ? 1 : 0} language={language} onClick={() => navigate({ page: "settings" })}>{t(language, "navSettingsLabel")}</NavLink> : null}
