@@ -123,6 +123,29 @@ Deno.serve(async (req) => {
     return (data.state?.members ?? []).find((member: { id?: number }) => member.id === memberId) ?? null;
   }
 
+  async function familyCallActor(): Promise<{ type: "member" | "staff"; key: string; name: string; memberId: number | null; memberUniqueId: string | null; userId: string | null } | Response> {
+    if (body.memberId !== undefined && body.memberId !== null && body.memberId !== "") {
+      const memberId = Number(body.memberId);
+      if (!Number.isSafeInteger(memberId) || memberId <= 0 || !await verifyMemberSession(memberId, body.memberToken)) return fail("Sign in to your Sajra member profile to use family meetings.", 401);
+      const member = await getMember(memberId);
+      if (!member) return fail("This Sajra member profile could not be found.", 404);
+      const name = text(member.name, 100) || `Sajra member ${memberId}`;
+      return { type: "member", key: `member:${memberId}`, name, memberId, memberUniqueId: text(member.uniqueId, 40) || null, userId: null };
+    }
+    const actor = await staff(null);
+    if (actor instanceof Response) return actor;
+    const { data: archive } = await admin.from("sajra_state").select("state").eq("id", "main").maybeSingle();
+    const directoryUser = (archive?.state?.users ?? []).find((entry: { email?: string }) => entry.email?.trim().toLowerCase() === actor.email);
+    const name = text(directoryUser?.name, 100) || actor.email;
+    return { type: "staff", key: `staff:${actor.user.id}`, name, memberId: null, memberUniqueId: null, userId: actor.user.id };
+  }
+
+  async function meetingParticipants(meetingIds: string[]) {
+    if (!meetingIds.length) return [];
+    const { data, error } = await admin.from("sajra_family_meeting_participants").select("meeting_id,participant_type,member_id,member_unique_id,display_name,joined_at,left_at,join_count").in("meeting_id", meetingIds).order("joined_at", { ascending: true });
+    return error ? null : data ?? [];
+  }
+
   async function signed(path: string | null, seconds = 3600) {
     if (!path) return null;
     const { data } = await admin.storage.from(bucket).createSignedUrl(path, seconds);
@@ -151,6 +174,118 @@ Deno.serve(async (req) => {
     const { data: remaining, error: verifyError } = await admin.storage.from(storageBucket).list(folder, { search: name, limit: 2 });
     if (!verifyError && !remaining?.some((file) => file.name === name)) return null;
     return "Could not permanently delete this media file yet.";
+  }
+
+  if (action === "create_family_meeting") {
+    const actor = await familyCallActor(); if (actor instanceof Response) return actor;
+    const title = text(body.title, 120);
+    const startsAt = new Date(String(body.startsAt ?? ""));
+    const durationMinutes = Number(body.durationMinutes);
+    const now = Date.now();
+    if (!title) return fail("Enter a meeting title.");
+    if (!Number.isFinite(startsAt.getTime()) || startsAt.getTime() < now - 120000 || startsAt.getTime() > now + 366 * 86400000 || !Number.isInteger(durationMinutes) || durationMinutes < 10 || durationMinutes > 240) return fail("Choose a valid start time and a duration from 10 to 240 minutes.");
+    const bytes = new Uint8Array(24); crypto.getRandomValues(bytes);
+    const roomCode = `sajra-${Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+    const starts = startsAt.toISOString();
+    const ends = new Date(startsAt.getTime() + durationMinutes * 60000).toISOString();
+    const isLive = startsAt.getTime() <= now + 60000;
+    const { data, error } = await admin.from("sajra_family_meetings").insert({
+      room_code: roomCode, title, starts_at: starts, ends_at: ends, status: isLive ? "live" : "scheduled",
+      host_type: actor.type, host_member_id: actor.memberId, host_user_id: actor.userId, host_name: actor.name,
+      ...(isLive ? { started_at: new Date().toISOString() } : {}),
+    }).select("id,room_code,title,starts_at,ends_at,status,host_type,host_member_id,host_user_id,host_name,created_at,started_at,ended_at").single();
+    if (error || !data) return fail("Could not create the family meeting.", 500);
+    return respond({ meeting: { id: data.id, roomCode: data.room_code, title: data.title, startsAt: data.starts_at, endsAt: data.ends_at, status: data.status, hostType: data.host_type, hostMemberId: data.host_member_id, hostUserId: data.host_user_id, hostName: data.host_name, createdAt: data.created_at, startedAt: data.started_at, endedAt: data.ended_at }, isHost: true });
+  }
+
+  if (action === "list_family_meetings") {
+    const actor = await familyCallActor(); if (actor instanceof Response) return actor;
+    const now = new Date().toISOString();
+    const { error: expireError } = await admin.from("sajra_family_meetings").update({ status: "ended", ended_at: now }).in("status", ["scheduled", "live"]).lt("ends_at", now);
+    if (expireError) return fail("Could not refresh meeting statuses.", 500);
+    const { data, error } = await admin.from("sajra_family_meetings").select("id,room_code,title,starts_at,ends_at,status,host_type,host_member_id,host_user_id,host_name,created_at,started_at,ended_at").order("starts_at", { ascending: false }).limit(100);
+    if (error) return fail("Could not load family meeting history.", 500);
+    const ids = (data ?? []).map((meeting) => meeting.id);
+    const participants = await meetingParticipants(ids);
+    if (!participants) return fail("Could not load meeting participants.", 500);
+    return respond({ meetings: (data ?? []).map((meeting) => ({
+      id: meeting.id, roomCode: meeting.room_code, title: meeting.title, startsAt: meeting.starts_at, endsAt: meeting.ends_at,
+      status: meeting.status, hostType: meeting.host_type, hostMemberId: meeting.host_member_id, hostUserId: meeting.host_user_id,
+      hostName: meeting.host_name, createdAt: meeting.created_at, startedAt: meeting.started_at, endedAt: meeting.ended_at,
+      isHost: (actor.type === "member" && actor.memberId === meeting.host_member_id) || (actor.type === "staff" && actor.userId === meeting.host_user_id),
+      participants: participants.filter((participant) => participant.meeting_id === meeting.id).map((participant) => ({ name: participant.display_name, type: participant.participant_type, memberId: participant.member_id, memberUniqueId: participant.member_unique_id, joinedAt: participant.joined_at, leftAt: participant.left_at, joinCount: participant.join_count })),
+    })) });
+  }
+
+  if (action === "join_family_meeting") {
+    const actor = await familyCallActor(); if (actor instanceof Response) return actor;
+    const roomCode = text(body.roomCode, 80);
+    if (!/^sajra-[a-f0-9]{48}$/i.test(roomCode)) return fail("Invalid family meeting invite.", 404);
+    const { data: meeting, error } = await admin.from("sajra_family_meetings").select("id,room_code,title,starts_at,ends_at,status,host_type,host_member_id,host_user_id,host_name,created_at,started_at,ended_at").eq("room_code", roomCode).maybeSingle();
+    if (error) return fail("Could not open this family meeting.", 500);
+    if (!meeting) return fail("This meeting invite was not found.", 404);
+    const now = Date.now(), startsAt = Date.parse(meeting.starts_at), endsAt = Date.parse(meeting.ends_at);
+    if (meeting.status === "ended" || meeting.status === "cancelled" || now >= endsAt) {
+      if (meeting.status === "scheduled" || meeting.status === "live") await admin.from("sajra_family_meetings").update({ status: "ended", ended_at: new Date().toISOString() }).eq("id", meeting.id);
+      return fail("This family meeting has ended.", 410);
+    }
+    if (now < startsAt - 15 * 60000) return fail("This meeting is not open yet. You can join 15 minutes before it starts.", 409);
+    const isHost = (actor.type === "member" && actor.memberId === meeting.host_member_id) || (actor.type === "staff" && actor.userId === meeting.host_user_id);
+    if (meeting.status === "scheduled" && now >= startsAt - 15 * 60000) {
+      const { error: startError } = await admin.from("sajra_family_meetings").update({ status: "live", started_at: new Date().toISOString() }).eq("id", meeting.id).eq("status", "scheduled");
+      if (startError) return fail("Could not open this scheduled meeting.", 500);
+      meeting.status = "live";
+      meeting.started_at = new Date().toISOString();
+    }
+    const { data: previous, error: previousError } = await admin.from("sajra_family_meeting_participants").select("id,join_count").eq("meeting_id", meeting.id).eq("participant_key", actor.key).maybeSingle();
+    if (previousError) return fail("Could not save meeting attendance.", 500);
+    const attendance = { participant_type: actor.type, member_id: actor.memberId, member_unique_id: actor.memberUniqueId, user_id: actor.userId, display_name: actor.name, joined_at: new Date().toISOString(), left_at: null };
+    const { error: attendanceError } = previous
+      ? await admin.from("sajra_family_meeting_participants").update({ ...attendance, join_count: Number(previous.join_count ?? 0) + 1 }).eq("id", previous.id)
+      : await admin.from("sajra_family_meeting_participants").insert({ meeting_id: meeting.id, participant_key: actor.key, ...attendance });
+    if (attendanceError) return fail("Could not save meeting attendance.", 500);
+    const participants = await meetingParticipants([meeting.id]);
+    if (!participants) return fail("Could not load meeting participants.", 500);
+    return respond({ meeting: { id: meeting.id, roomCode: meeting.room_code, title: meeting.title, startsAt: meeting.starts_at, endsAt: meeting.ends_at, status: meeting.status, hostType: meeting.host_type, hostMemberId: meeting.host_member_id, hostUserId: meeting.host_user_id, hostName: meeting.host_name, createdAt: meeting.created_at, startedAt: meeting.started_at, endedAt: meeting.ended_at }, isHost, participants: participants.map((participant) => ({ name: participant.display_name, type: participant.participant_type, memberId: participant.member_id, memberUniqueId: participant.member_unique_id, joinedAt: participant.joined_at, leftAt: participant.left_at, joinCount: participant.join_count })) });
+  }
+
+  if (action === "leave_family_meeting") {
+    const actor = await familyCallActor(); if (actor instanceof Response) return actor;
+    const meetingId = text(body.meetingId, 64);
+    if (!uuid(meetingId)) return fail("Invalid family meeting.");
+    const { error } = await admin.from("sajra_family_meeting_participants").update({ left_at: new Date().toISOString() }).eq("meeting_id", meetingId).eq("participant_key", actor.key).is("left_at", null);
+    if (error) return fail("Could not save that you left the meeting.", 500);
+    return respond({ left: true });
+  }
+
+  if (action === "end_family_meeting" || action === "cancel_family_meeting") {
+    const actor = await familyCallActor(); if (actor instanceof Response) return actor;
+    const meetingId = text(body.meetingId, 64);
+    if (!uuid(meetingId)) return fail("Invalid family meeting.");
+    const { data: meeting, error: lookupError } = await admin.from("sajra_family_meetings").select("id,host_type,host_member_id,host_user_id,status").eq("id", meetingId).maybeSingle();
+    if (lookupError) return fail("Could not load this family meeting.", 500);
+    if (!meeting) return fail("Meeting not found.", 404);
+    const isHost = (actor.type === "member" && actor.memberId === meeting.host_member_id) || (actor.type === "staff" && actor.userId === meeting.host_user_id);
+    if (!isHost) return fail("Only the meeting host can close or cancel this meeting.", 403);
+    if (action === "cancel_family_meeting" && meeting.status !== "scheduled") return fail("Only a scheduled meeting can be cancelled.", 409);
+    const status = action === "cancel_family_meeting" ? "cancelled" : "ended";
+    const { error } = await admin.from("sajra_family_meetings").update({ status, ended_at: new Date().toISOString() }).eq("id", meetingId);
+    if (error) return fail("Could not close this family meeting.", 500);
+    return respond({ status });
+  }
+
+  if (action === "delete_family_meeting") {
+    const actor = await familyCallActor(); if (actor instanceof Response) return actor;
+    const meetingId = text(body.meetingId, 64);
+    if (!uuid(meetingId)) return fail("Invalid family meeting.");
+    const { data: meeting, error } = await admin.from("sajra_family_meetings").select("host_type,host_member_id,host_user_id,status").eq("id", meetingId).maybeSingle();
+    if (error) return fail("Could not load this family meeting.", 500);
+    if (!meeting) return fail("Meeting not found.", 404);
+    const isHost = (actor.type === "member" && actor.memberId === meeting.host_member_id) || (actor.type === "staff" && actor.userId === meeting.host_user_id);
+    if (!isHost || meeting.status === "live") return fail("Only the host can delete a meeting that is not live.", 403);
+    const { error: deleteError } = await admin.from("sajra_family_meetings").delete().eq("id", meetingId);
+    if (deleteError) return fail("Could not delete this family meeting.", 500);
+    return respond({ deleted: true });
   }
 
   if (action === "delete_media") {

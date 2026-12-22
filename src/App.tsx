@@ -4641,7 +4641,7 @@ export default function App() {
       );
     }
 
-    if (route.page === "call") return <FamilyCallsPage language={language} roomCode={route.roomCode} onJoin={(roomCode) => navigate({ page: "call", roomCode })} onLeave={() => navigate({ page: "home" })} />;
+    if (route.page === "call") return <FamilyCallsPage language={language} roomCode={route.roomCode} isAuthenticated={isHeaderLoggedIn} memberId={isMemberLoggedIn ? memberSessionId : undefined} memberToken={isMemberLoggedIn ? memberProfileSession?.token : undefined} userName={isMemberLoggedIn ? navProfileName : myUser?.name || supabaseSession?.user.email || ""} onJoin={(roomCode) => navigate({ page: "call", roomCode })} onRequireLogin={() => navigate({ page: "admin" })} onLeave={() => navigate({ page: "home" })} />;
 
     if (route.page === "live") {
       const isUploadedVideo = state.liveStream?.kind === "upload" && Boolean(state.liveStream.url);
