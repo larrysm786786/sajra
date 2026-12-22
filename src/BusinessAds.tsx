@@ -62,8 +62,13 @@ export function BusinessAdsPage({ language }: { language: "en" | "ur" }) {
     finally { setBusy(false); }
   }
   async function setStatus(ad: BusinessAd, active: boolean) {
-    setBusy(true); setError("");
-    try { await invokeBusinessAd("set_business_ad_status", { id: ad.id, active }); await refresh(); }
+    setBusy(true); setError(""); setMessage("");
+    try {
+      await invokeBusinessAd("set_business_ad_status", { id: ad.id, active });
+      setAds(current => current.map(item => item.id === ad.id ? { ...item, active } : item));
+      setMessage(active ? "Ad activated." : "Ad paused.");
+      await refresh();
+    }
     catch (e) { setError(e instanceof Error ? e.message : "Could not update this ad."); }
     finally { setBusy(false); }
   }
@@ -99,26 +104,75 @@ export function BusinessAdsPage({ language }: { language: "en" | "ur" }) {
 
 export function BusinessVideoAd({ ad, onDismiss, fullscreen = false }: { ad: BusinessAd; onDismiss: () => void; fullscreen?: boolean }) {
   const [seconds, setSeconds] = useState(0);
-  const [muted, setMuted] = useState(true);
+  const [muted, setMuted] = useState(false);
+  const [mediaStarted, setMediaStarted] = useState(false);
+  const [mediaFailed, setMediaFailed] = useState(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
   const dismissRef = useRef(onDismiss); dismissRef.current = onDismiss;
-  useEffect(() => { const timer = window.setInterval(() => setSeconds(value => value + 1), 1000); const close = window.setTimeout(() => dismissRef.current(), ad.durationSeconds * 1000); return () => { window.clearInterval(timer); window.clearTimeout(close); }; }, [ad.id, ad.durationSeconds]);
-  return <article className={`business-video-ad${fullscreen ? " is-fullscreen" : ""}`} aria-label={`Advertisement from ${ad.businessName}`}>{ad.mediaType === "image" ? <img className="business-video-ad-media" src={ad.videoUrl ?? ""} alt={`${ad.businessName} advertisement`} /> : <video className="business-video-ad-media" src={ad.videoUrl ?? ""} autoPlay muted={muted} playsInline preload="auto" onEnded={onDismiss} />}<div className="business-video-ad-shade"/><div className="business-video-ad-brand"><span>Sponsored</span><strong>{ad.businessName}</strong>{ad.ctaLabel && ad.ctaUrl ? <a href={ad.ctaUrl} target="_blank" rel="noreferrer">{ad.ctaLabel}</a> : null}</div><div className="business-video-ad-countdown">Ad · {Math.max(0, ad.durationSeconds - seconds)}s</div>{ad.mediaType !== "image" ? <button type="button" className="business-video-ad-sound" aria-label={muted ? "Unmute ad" : "Mute ad"} onClick={() => setMuted(current => !current)}>{muted ? "Unmute" : "Mute"}</button> : null}{seconds >= 5 ? <button type="button" className="business-video-ad-skip" onClick={onDismiss}>Skip ad ›</button> : <span className="business-video-ad-skip-wait">Skip in {5 - seconds}s</span>}</article>;
+  function startVideoWithSound() {
+    const video = videoRef.current;
+    if (!video) return;
+    void video.play().catch(() => {
+      // Some browsers reject audible autoplay. Keep playback going and expose the sound control.
+      if (!video.muted) {
+        video.muted = true;
+        setMuted(true);
+        void video.play().catch(() => setMediaFailed(true));
+      } else setMediaFailed(true);
+    });
+  }
+  useEffect(() => {
+    if (!mediaStarted) return;
+    const timer = window.setInterval(() => setSeconds(value => value + 1), 1000);
+    const close = window.setTimeout(() => dismissRef.current(), ad.durationSeconds * 1000);
+    return () => { window.clearInterval(timer); window.clearTimeout(close); };
+  }, [ad.id, ad.durationSeconds, mediaStarted]);
+  return <article className={`business-video-ad${fullscreen ? " is-fullscreen" : ""}`} aria-label={`Advertisement from ${ad.businessName}`}>
+    {ad.mediaType === "image" ? <img className="business-video-ad-media" src={ad.videoUrl ?? ""} alt={`${ad.businessName} advertisement`} onLoad={() => setMediaStarted(true)} onError={() => { setMediaFailed(true); setMediaStarted(true); }} /> : <video ref={videoRef} className="business-video-ad-media" src={ad.videoUrl ?? ""} autoPlay muted={muted} playsInline preload="auto" loop={fullscreen} onCanPlay={startVideoWithSound} onPlaying={() => setMediaStarted(true)} onError={() => { setMediaFailed(true); setMediaStarted(true); }} onEnded={fullscreen ? undefined : onDismiss} />}
+    <div className="business-video-ad-shade"/><div className="business-video-ad-brand"><span>Sponsored</span><strong>{ad.businessName}</strong>{ad.ctaLabel && ad.ctaUrl ? <a href={ad.ctaUrl} target="_blank" rel="noreferrer">{ad.ctaLabel}</a> : null}</div>
+    {mediaFailed ? <div className="business-video-ad-error" role="status">This ad media could not be loaded.</div> : null}
+    <div className="business-video-ad-countdown">{mediaStarted ? `Ad · ${Math.max(0, ad.durationSeconds - seconds)}s` : "Ad loading"}</div>
+    {ad.mediaType !== "image" ? <button type="button" className="business-video-ad-sound" aria-label={muted ? "Unmute ad" : "Mute ad"} onClick={() => setMuted(current => !current)}>{muted ? "Unmute" : "Mute"}</button> : null}
+    {mediaStarted && seconds >= 5 ? <button type="button" className="business-video-ad-skip" onClick={onDismiss}>Skip ad ›</button> : <span className="business-video-ad-skip-wait">{mediaStarted ? `Skip in ${5 - seconds}s` : "Ad loading"}</span>}
+  </article>;
 }
-
 export function AppFullscreenAd() {
   const [ad, setAd] = useState<BusinessAd | null>(null);
   const [open, setOpen] = useState(false);
   useEffect(() => {
     let cancelled = false;
-    let timer: number | undefined;
+    let showTimer: number | undefined;
+    let refreshTimer: number | undefined;
+    let scheduled = false;
     try { if (sessionStorage.getItem("sajra-fullscreen-ad-shown-v1")) return; } catch { /* Continue when storage is unavailable. */ }
-    void listBusinessAds(false).then(items => {
-      const selected = items.find(item => item.active && item.placements.includes("app_fullscreen"));
-      if (!selected || cancelled) return;
-      timer = window.setTimeout(() => { if (cancelled) return; setAd(selected); setOpen(true); try { sessionStorage.setItem("sajra-fullscreen-ad-shown-v1", "1"); } catch { /* Best effort. */ } }, 12000);
-    }).catch(() => {});
-    return () => { cancelled = true; if (timer !== undefined) window.clearTimeout(timer); };
+    const checkForAd = async () => {
+      if (cancelled || scheduled) return;
+      try {
+        const items = await listBusinessAds(false);
+        const selected = items.find(item => item.active && item.placements.includes("app_fullscreen") && Date.parse(item.startsAt) <= Date.now() && Date.parse(item.endsAt) > Date.now());
+        if (!selected || cancelled) return;
+        scheduled = true;
+        showTimer = window.setTimeout(() => {
+          void listBusinessAds(false).then(latest => {
+            if (cancelled) return;
+            const current = latest.find(item => item.id === selected.id && item.active && item.placements.includes("app_fullscreen") && Date.parse(item.startsAt) <= Date.now() && Date.parse(item.endsAt) > Date.now());
+            if (!current) { scheduled = false; return; }
+            if (refreshTimer !== undefined) window.clearInterval(refreshTimer);
+            setAd(current); setOpen(true);
+          }).catch(() => { scheduled = false; });
+        }, 12000);
+      } catch { /* Retry in case the connection is temporarily unavailable. */ }
+    };
+    void checkForAd();
+    refreshTimer = window.setInterval(() => void checkForAd(), 30000);
+    return () => { cancelled = true; if (showTimer !== undefined) window.clearTimeout(showTimer); if (refreshTimer !== undefined) window.clearInterval(refreshTimer); };
   }, []);
+  useEffect(() => {
+    if (!open) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = previousOverflow; };
+  }, [open]);
   if (!open || !ad) return null;
-  return createPortal(<div className="business-ad-overlay"><BusinessVideoAd ad={ad} fullscreen onDismiss={() => setOpen(false)} /></div>, document.body);
+  return createPortal(<div className="business-ad-overlay" role="dialog" aria-modal="true" aria-label={`Sponsored advertisement from ${ad.businessName}`}><BusinessVideoAd ad={ad} fullscreen onDismiss={() => { setOpen(false); try { sessionStorage.setItem("sajra-fullscreen-ad-shown-v1", "1"); } catch { /* Best effort. */ } }} /></div>, document.body);
 }

@@ -1332,8 +1332,9 @@ Deno.serve(async (req) => {
     const actor = await staff(); if (actor instanceof Response) return actor;
     const id = text(body.id, 64), active = body.active === true;
     if (!uuid(id)) return fail("Invalid business ad.");
-    const { error } = await admin.from("sajra_business_ads").update({ is_active: active }).eq("id", id);
+    const { data, error } = await admin.from("sajra_business_ads").update({ is_active: active }).eq("id", id).select("id,is_active").maybeSingle();
     if (error) return fail("Could not update this business ad.", 500);
+    if (!data) return fail("Business ad not found.", 404);
     await audit(actor, "business_ad", id, active ? "activated" : "paused");
     return respond({ updated: true });
   }

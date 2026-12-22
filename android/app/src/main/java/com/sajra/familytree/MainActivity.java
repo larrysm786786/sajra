@@ -8,5 +8,6 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(AppPrintPlugin.class);
         registerPlugin(AppSpeechPlugin.class);
         super.onCreate(savedInstanceState);
+        getBridge().getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
     }
 }

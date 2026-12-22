@@ -3028,6 +3028,7 @@ html[lang="ur"] .select {
 .business-video-ad-brand strong { font-size: clamp(20px, 4vw, 30px); }
 .business-video-ad-brand a, .business-video-ad-skip { width: fit-content; min-height: 40px; padding: 9px 16px; border: 0; border-radius: 999px; color: #17345f; background: #fff; font-weight: 700; text-decoration: none; cursor: pointer; }
 .business-video-ad-countdown { position: absolute; z-index: 3; top: max(18px, env(safe-area-inset-top, 0px)); right: 18px; padding: 7px 10px; border-radius: 999px; background: rgba(0,0,0,.55); }
+.business-video-ad-error { position: absolute; z-index: 3; top: 50%; left: 50%; max-width: min(90vw, 420px); padding: 14px 18px; border-radius: 12px; color: #fff; background: rgba(0,0,0,.72); text-align: center; transform: translate(-50%, -50%); }
 .business-video-ad-sound { position: absolute; z-index: 3; top: max(18px, env(safe-area-inset-top, 0px)); left: 18px; min-height: 34px; padding: 6px 12px; border: 1px solid rgba(255,255,255,.55); border-radius: 999px; color: #fff; background: rgba(0,0,0,.55); cursor: pointer; }
 .business-video-ad-skip, .business-video-ad-skip-wait { position: absolute; z-index: 3; right: 18px; bottom: max(24px, env(safe-area-inset-bottom, 0px)); }
 .business-video-ad-skip-wait { padding: 10px 12px; border-radius: 8px; background: rgba(0,0,0,.58); }

@@ -356,7 +356,7 @@ export function FamilyReels({language,onClose,onOpenMember}:{language:"en"|"ur";
     finally{loadingRef.current=false;setLoading(false);}
   }
   useEffect(()=>{void loadMore();},[]);
-  useEffect(()=>{let active=true;void listBusinessAds(false).then(items=>{if(active)setReelsAds(items.filter(item=>item.active&&item.placements.includes("reels")));}).catch(()=>{});return()=>{active=false;};},[]);
+  useEffect(()=>{let active=true;const refreshAds=()=>{void listBusinessAds(false).then(items=>{if(active)setReelsAds(items.filter(item=>item.active&&item.placements.includes("reels")));}).catch(()=>{});};refreshAds();const timer=window.setInterval(refreshAds,15000);return()=>{active=false;window.clearInterval(timer);};},[]);
   useEffect(()=>{
     const feed=feedRef.current;
     if(!feed||!photos.length||typeof IntersectionObserver==="undefined")return;

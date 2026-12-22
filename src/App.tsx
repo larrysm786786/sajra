@@ -5733,7 +5733,7 @@ export default function App() {
       ) : null}
 
       {familyReelsOpen ? <FamilyReels language={language} onClose={() => setFamilyReelsOpen(false)} onOpenMember={(id) => { setFamilyReelsOpen(false); navigate({ page: "member", memberId: id }); }} /> : null}
-      {!isLoggedIn && route.page !== "ads" ? <AppFullscreenAd /> : null}
+      {!canManageFamilyFeatures && route.page !== "ads" ? <AppFullscreenAd /> : null}
 
       {hijriCalendarOpen ? (
         <Modal className="hijri-calendar-modal" title="English · Hijri Calendar" subtitle={`Today: ${formatHijriUrdu(new Date())}`} onClose={() => setHijriCalendarOpen(false)}>
