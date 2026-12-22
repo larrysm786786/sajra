@@ -962,7 +962,7 @@ Deno.serve(async (req) => {
     const memberIdentity = requestedMemberId !== null && Number.isSafeInteger(requestedMemberId) && requestedMemberId > 0 && await verifyMemberSession(requestedMemberId, body.memberToken) ? requestedMemberId : null;
     const guestIdentity = memberIdentity === null ? await verifiedPhoneUser() : null;
     const participantKey = memberIdentity !== null ? `member:${memberIdentity}` : guestIdentity ? `guest:${guestIdentity.id}` : await guestParticipantKey(body.guestToken);
-    let query = admin.from("quiz_competitions").select("id,title,description,prize,starts_at,ends_at,duration_seconds,question_time_seconds,status,winner_entry_id,prize_handover_status,prize_handover_note").order("created_at", { ascending: false });
+    let query = admin.from("quiz_competitions").select("id,title,description,prize,starts_at,ends_at,duration_seconds,question_time_seconds,status,winner_entry_id,winner_entries,prize_handover_status,prize_handover_note").order("created_at", { ascending: false });
     if (!isStaff) query = query.in("status", ["open", "closed", "completed"]);
     const { data, error } = await query;
     if (error) return fail("Could not load quiz competitions.", 500);
@@ -980,11 +980,17 @@ Deno.serve(async (req) => {
       const winnerProfile = !winnerMemberName && winner?.member_id ? await getMember(Number(winner.member_id)) : null;
       const publicWinnerName = winnerMemberName || (typeof winnerProfile?.name === "string" ? winnerProfile.name.trim() : "") || null;
       let isWinner = false;
-      if (row.winner_entry_id && participantKey) {
+      const winners = Array.isArray(row.winner_entries) ? (row.winner_entries as Array<Record<string, unknown>>).flatMap((placement) => {
+        const entryId = typeof placement.entryId === "string" ? placement.entryId : "";
+        const place = Number(placement.place);
+        if (!entryId || ![1, 2, 3].includes(place)) return [];
+        return [{ entryId, place, memberId: typeof placement.memberId === "number" ? placement.memberId : null, memberName: text(placement.memberName, 120) || "Participant", memberUniqueId: typeof placement.memberUniqueId === "string" ? placement.memberUniqueId : null, participantFatherName: typeof placement.participantFatherName === "string" ? placement.participantFatherName : null, participantType: placement.participantType === "guest" ? "guest" : "member", score: typeof placement.score === "number" ? placement.score : null, prizeLabel: text(placement.prizeLabel, 32) }];
+      }) : [];
+      if (participantKey && (row.winner_entry_id || winners.length)) {
         const { data: ownEntry } = await admin.from("quiz_entries").select("id").eq("competition_id", row.id).eq("participant_key", participantKey).maybeSingle();
-        isWinner = ownEntry?.id === row.winner_entry_id;
+        isWinner = Boolean(ownEntry && (ownEntry.id === row.winner_entry_id || winners.some((winner) => winner.entryId === ownEntry.id)));
       }
-      return { id: row.id, title: row.title, description: row.description, prize: row.prize, startsAt: row.starts_at, endsAt: row.ends_at, durationSeconds: row.duration_seconds, questionTimeSeconds: row.question_time_seconds ?? 30, status: row.status, winnerEntryId: row.winner_entry_id, winnerName: publicWinnerName, winnerFatherName: isStaff ? winnerPrivate?.participant_father_name ?? null : null, winnerScore: winner?.score ?? null, winnerContact: isStaff ? winnerPrivate?.participant_contact ?? null : null, isWinner, prizeHandoverStatus: row.prize_handover_status ?? "pending", prizeHandoverNote: isStaff ? row.prize_handover_note ?? null : null, entries: count ?? 0 };
+      return { id: row.id, title: row.title, description: row.description, prize: row.prize, startsAt: row.starts_at, endsAt: row.ends_at, durationSeconds: row.duration_seconds, questionTimeSeconds: row.question_time_seconds ?? 30, status: row.status, winnerEntryId: row.winner_entry_id, winnerName: publicWinnerName, winnerFatherName: isStaff ? winnerPrivate?.participant_father_name ?? null : null, winnerScore: winner?.score ?? null, winners, winnerContact: isStaff ? winnerPrivate?.participant_contact ?? null : null, isWinner, prizeHandoverStatus: row.prize_handover_status ?? "pending", prizeHandoverNote: isStaff ? row.prize_handover_note ?? null : null, entries: count ?? 0 };
     }));
     return respond({ competitions });
   }
@@ -1005,7 +1011,7 @@ Deno.serve(async (req) => {
     const memberVerified = requestedMemberId !== null && await verifyMemberSession(requestedMemberId, body.memberToken);
     const guestUser = requestedMemberId === null ? await verifiedPhoneUser() : null;
     const guestKey = requestedMemberId === null && !guestUser ? await guestParticipantKey(body.guestToken) : null;
-    if (requestedMemberId !== null && !memberVerified) return fail("Log in with this Sajra member's Unique ID and password before joining.", 401);
+    if (requestedMemberId !== null && !memberVerified) return fail("Sign in to your Sajra member profile before joining the quiz.", 401);
     if (requestedMemberId === null && !guestUser && !guestKey) return fail("Continue with a phone number or enable browser storage to join as a guest.", 401);
     const participantName = member?.name ?? participantNameInput;
     if (!participantName) return fail("Enter the participant's name.");
@@ -1053,14 +1059,13 @@ Deno.serve(async (req) => {
     const { data: competition } = await admin.from("quiz_competitions").select("status,ends_at,duration_seconds").eq("id", competitionId).maybeSingle();
     if (!entry || !entry.started_at || entry.submitted_at || !competition || competition.status !== "open" || Date.now() > Date.parse(competition.ends_at)) return fail("This quiz attempt is no longer available.", 409);
     if (!(await ownsQuizEntry(entry, body.memberToken, body.guestToken))) return fail("Use the same phone account or browser/device that joined this quiz to submit your answers.", 403);
-    if (Date.now() > Date.parse(entry.started_at) + competition.duration_seconds * 1000 + 15000) return fail("The quiz time has ended.", 409);
     const presented = entry.presented_questions as Array<{ id: string; prompt: string; choices: string[]; optionOrder: number[] }>;
     const answers = body.answers as Array<{ questionId: string; choiceIndex: number }>;
     if (answers.length !== presented.length) return fail("Submit an answer for every question.");
     const validAnswers = new Map<string, number>();
     for (const answer of answers) {
       const question = presented.find((entry) => entry.id === answer.questionId);
-      if (!question || !Number.isInteger(answer.choiceIndex) || answer.choiceIndex < -1 || answer.choiceIndex >= question.choices.length || validAnswers.has(answer.questionId)) return fail("Invalid quiz answer.");
+      if (!question || !Number.isInteger(answer.choiceIndex) || answer.choiceIndex < 0 || answer.choiceIndex >= question.choices.length || validAnswers.has(answer.questionId)) return fail("Choose an answer for every question before submitting.");
       validAnswers.set(answer.questionId, answer.choiceIndex);
     }
     if (validAnswers.size !== presented.length || presented.some((question) => !validAnswers.has(question.id))) return fail("Answer every quiz question before submitting.");
@@ -1102,10 +1107,11 @@ Deno.serve(async (req) => {
   }
 
   if (action === "list_quiz_winner_records") {
-    const { data, error } = await admin.from("quiz_winner_records").select("id,source_competition_id,quiz_title,prize,winner_name,winner_score,answer_key,prize_handover_status,participants,created_at").order("created_at", { ascending: false });
+    const { data, error } = await admin.from("quiz_winner_records").select("id,source_competition_id,quiz_title,prize,winner_name,winner_score,winners,answer_key,prize_handover_status,participants,created_at").order("created_at", { ascending: false });
     if (error) return fail("Could not load quiz winner history.", 500);
     const records = await Promise.all((data ?? []).map(async (row) => {
       const snapshots = Array.isArray(row.participants) ? row.participants as Array<Record<string, unknown>> : [];
+      const storedWinners = Array.isArray(row.winners) ? row.winners as Array<Record<string, unknown>> : [];
       let answerKey = Array.isArray(row.answer_key) ? row.answer_key as Array<Record<string, unknown>> : [];
       if (!answerKey.length) {
         const { data: questions } = await admin.from("quiz_questions").select("prompt,choices,correct_index").eq("competition_id", row.source_competition_id).order("position");
@@ -1123,13 +1129,19 @@ Deno.serve(async (req) => {
         }
       }
       const winnerParticipantType = winnerSnapshot?.participantType === "member" || winnerSnapshot?.participantType === "guest" ? winnerSnapshot.participantType : undefined;
+      const winners = storedWinners.flatMap((placement) => {
+        const entryId = typeof placement.entryId === "string" ? placement.entryId : "";
+        const place = Number(placement.place);
+        if (!entryId || ![1, 2, 3].includes(place)) return [];
+        return [{ entryId, place, memberId: typeof placement.memberId === "number" ? placement.memberId : null, memberName: text(placement.memberName, 120) || "Participant", memberUniqueId: typeof placement.memberUniqueId === "string" ? placement.memberUniqueId : null, participantFatherName: typeof placement.participantFatherName === "string" ? placement.participantFatherName : null, participantType: placement.participantType === "guest" ? "guest" : "member", score: typeof placement.score === "number" ? placement.score : null, prizeLabel: text(placement.prizeLabel, 32) }];
+      });
       return {
         id: row.id, sourceCompetitionId: row.source_competition_id, title: row.quiz_title, prize: row.prize,
-        winnerName: row.winner_name, winnerScore: row.winner_score, prizeHandoverStatus: row.prize_handover_status,
+        winnerName: row.winner_name, winnerScore: row.winner_score, winners, prizeHandoverStatus: row.prize_handover_status,
         answerKey: answerKey.map((question) => ({ question: String(question.question ?? ""), choices: Array.isArray(question.choices) ? question.choices.map(String) : [], correctAnswer: String(question.correctAnswer ?? "") })),
         winnerParticipantType, winnerUniqueId: typeof winnerSnapshot?.memberUniqueId === "string" ? winnerSnapshot.memberUniqueId : null,
         winnerFatherName: typeof winnerSnapshot?.participantFatherName === "string" ? winnerSnapshot.participantFatherName : null,
-        participants: snapshots.map((participant) => ({ id: String(participant.id ?? ""), memberName: String(participant.memberName ?? "Participant"), score: typeof participant.score === "number" ? participant.score : null })),
+        participants: snapshots.map((participant) => ({ id: String(participant.id ?? ""), memberName: String(participant.memberName ?? "Participant"), score: typeof participant.score === "number" ? participant.score : null, participantType: participant.participantType === "member" || participant.participantType === "guest" ? participant.participantType : undefined, memberUniqueId: typeof participant.memberUniqueId === "string" ? participant.memberUniqueId : null, participantFatherName: typeof participant.participantFatherName === "string" ? participant.participantFatherName : null })),
         createdAt: row.created_at,
       };
     }));
@@ -1151,32 +1163,37 @@ Deno.serve(async (req) => {
     const { data: competition } = await admin.from("quiz_competitions").select("status,ends_at,winner_entry_id,title,prize").eq("id", id).maybeSingle();
     if (!competition || Date.now() < Date.parse(competition.ends_at)) return fail("Wait until the competition has ended before choosing a winner.");
     if (competition.winner_entry_id) return fail("A winner has already been selected for this competition.", 409);
-    const { data: entries, error } = await admin.from("quiz_entries").select("id,member_id,member_name,participant_father_name,score,submitted_at,participant_contact").eq("competition_id", id).not("submitted_at", "is", null).order("score", { ascending: false });
+    const { data: entries, error } = await admin.from("quiz_entries").select("id,member_id,member_name,participant_father_name,score,submitted_at,participant_contact").eq("competition_id", id).not("submitted_at", "is", null).order("score", { ascending: false, nullsFirst: false }).order("submitted_at", { ascending: true, nullsFirst: false });
     if (error || !entries?.length) return fail("There are no completed entries to select from.");
+    if (entries.length < 3) return fail("At least three completed participants are required to award 1st, 2nd, and 3rd prizes.");
     const { data: participantRows, error: participantError } = await admin.from("quiz_entries").select("id,member_id,member_name,participant_father_name,score,submitted_at").eq("competition_id", id).order("score", { ascending: false, nullsFirst: false }).order("submitted_at", { ascending: true, nullsFirst: false });
     if (participantError) return fail("Could not save the participant scoreboard.", 500);
-    const highest = entries[0].score ?? 0;
-    const tied = entries.filter((entry) => (entry.score ?? 0) === highest);
-    const winner = tied[crypto.getRandomValues(new Uint32Array(1))[0] % tied.length];
-    const savedWinnerName = typeof winner.member_name === "string" ? winner.member_name.trim() : "";
-    const winnerProfile = winner.member_id ? await getMember(Number(winner.member_id)) : null;
-    const winnerName = savedWinnerName || (typeof winnerProfile?.name === "string" ? winnerProfile.name.trim() : "") || "Participant";
-    const participantSnapshots = (participantRows ?? []).map((entry) => {
+    const placeNames = ["1st Prize", "2nd Prize", "3rd Prize"];
+    const podium = await Promise.all(entries.slice(0, 3).map(async (entry, index) => {
+      const profile = entry.member_id ? await getMember(Number(entry.member_id)) : null;
       const savedName = typeof entry.member_name === "string" ? entry.member_name.trim() : "";
-      return { id: entry.id, memberName: savedName || "Participant", score: entry.score, ...(entry.id === winner.id ? { participantType: entry.member_id ? "member" : "guest", memberUniqueId: winnerProfile?.uniqueId ?? null, participantFatherName: entry.participant_father_name ?? null, isWinner: true } : {}) };
-    });
+      return { entryId: entry.id, place: (index + 1) as 1 | 2 | 3, memberId: entry.member_id, memberName: savedName || (typeof profile?.name === "string" ? profile.name.trim() : "Participant"), memberUniqueId: profile?.uniqueId ?? null, participantFatherName: entry.participant_father_name ?? null, participantType: entry.member_id ? "member" : "guest", score: entry.score, prizeLabel: placeNames[index], submittedAt: entry.submitted_at, participantContact: entry.participant_contact };
+    }));
+    const winner = entries[0];
+    const winnerName = podium[0].memberName;
+    const participantSnapshots = await Promise.all((participantRows ?? []).map(async (entry) => {
+      const profile = entry.member_id ? await getMember(Number(entry.member_id)) : null;
+      const placement = podium.find((winnerPlacement) => winnerPlacement.entryId === entry.id);
+      const savedName = typeof entry.member_name === "string" ? entry.member_name.trim() : "";
+      return { id: entry.id, memberId: entry.member_id, memberName: savedName || (typeof profile?.name === "string" ? profile.name.trim() : "Participant"), score: entry.score, participantType: entry.member_id ? "member" : "guest", memberUniqueId: profile?.uniqueId ?? null, participantFatherName: entry.participant_father_name ?? null, ...(placement ? { isWinner: true, place: placement.place } : {}) };
+    }));
     const { data: answerRows, error: answerError } = await admin.from("quiz_questions").select("prompt,choices,correct_index,position").eq("competition_id", id).order("position");
     if (answerError || !answerRows?.length) return fail("Could not load the quiz answer key.", 500);
     const answerKey = answerRows.map((question) => ({ question: question.prompt, choices: question.choices, correctAnswer: (question.choices as string[])[Number(question.correct_index)] ?? "" }));
-    const { error: updateError } = await admin.from("quiz_competitions").update({ winner_entry_id: winner.id, status: "completed", prize_handover_status: "pending", prize_handover_note: null, prize_handed_over_at: null }).eq("id", id);
-    if (updateError) return fail("Could not save the winner.", 500);
-    const { error: historyError } = await admin.from("quiz_winner_records").upsert({ source_competition_id: id, quiz_title: competition.title, prize: competition.prize, winner_name: winnerName, winner_score: winner.score, answer_key: answerKey, prize_handover_status: "pending", participants: participantSnapshots }, { onConflict: "source_competition_id" });
+    const { error: updateError } = await admin.from("quiz_competitions").update({ winner_entry_id: winner.id, winner_entries: podium, status: "completed", prize_handover_status: "pending", prize_handover_note: null, prize_handed_over_at: null }).eq("id", id);
+    if (updateError) return fail("Could not save the top three winners.", 500);
+    const { error: historyError } = await admin.from("quiz_winner_records").upsert({ source_competition_id: id, quiz_title: competition.title, prize: competition.prize, winner_name: winnerName, winner_score: winner.score, winners: podium, answer_key: answerKey, prize_handover_status: "pending", participants: participantSnapshots }, { onConflict: "source_competition_id" });
     if (historyError) {
-      await admin.from("quiz_competitions").update({ winner_entry_id: null, status: competition.status }).eq("id", id).eq("winner_entry_id", winner.id);
+      await admin.from("quiz_competitions").update({ winner_entry_id: null, winner_entries: [], status: competition.status }).eq("id", id).eq("winner_entry_id", winner.id);
       return fail("The winner was not finalized because the public winner history could not be saved.", 500);
     }
-    await audit(actor, "quiz", String(id), "winner_selected", { winnerEntryId: winner.id, score: winner.score, tiedCount: tied.length });
-    return respond({ winner: { id: winner.id, memberId: winner.member_id, memberName: winnerName, memberUniqueId: winnerProfile?.uniqueId ?? null, participantFatherName: winner.participant_father_name, score: winner.score, submittedAt: winner.submitted_at, participantContact: winner.participant_contact } });
+    await audit(actor, "quiz", String(id), "top_three_winners_selected", { winners: podium.map(({ entryId, place, score }) => ({ entryId, place, score })) });
+    return respond({ winner: { id: winner.id, memberId: winner.member_id, memberName: podium[0].memberName, memberUniqueId: podium[0].memberUniqueId, participantFatherName: winner.participant_father_name, score: winner.score, submittedAt: winner.submitted_at, participantContact: winner.participant_contact }, winners: podium });
   }
 
   if (action === "set_quiz_prize_handover") {
