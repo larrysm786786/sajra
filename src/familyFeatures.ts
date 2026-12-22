@@ -144,7 +144,7 @@ export async function createCompetition(input: { title: string; description: str
   return (await invoke("create_competition", input)).competition as Competition;
 }
 export async function setCompetitionStatus(id: string, status: "open" | "closed" | "completed" | "cancelled") { await invoke("set_competition_status", { id, status }); }
-export async function enterQuiz(input: { competitionId: string; memberId?: number | null; memberToken?: string; guestToken?: string; participantName?: string; participantFatherName?: string }) { return (await invoke("enter_quiz", input)).entry as QuizEntry; }
+export async function enterQuiz(input: { competitionId: string; memberId?: number | null; memberToken?: string; guestToken?: string; participantName?: string; participantFatherName?: string; participantPhone?: string }) { return (await invoke("enter_quiz", input)).entry as QuizEntry; }
 export async function requestQuizGuestOtp(phone: string) {
   const supabase = getSupabaseClient();
   if (!supabase) throw new Error("Sajra needs an online Supabase connection for this feature.");
