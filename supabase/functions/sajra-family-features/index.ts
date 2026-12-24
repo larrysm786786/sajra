@@ -113,6 +113,19 @@ Deno.serve(async (req) => {
     return fail("Your account does not have permission for this action.", 403);
   }
 
+  async function adminStaff(): Promise<{ user: User; email: string } | Response> {
+    const actor = await staff(null);
+    if (actor instanceof Response) return actor;
+    const { data: archive } = await admin.from("sajra_state").select("users:state->users").eq("id", "main").maybeSingle();
+    const directoryUser = (archive?.users ?? []).find((entry: { email?: string }) => entry.email?.trim().toLowerCase() === actor.email);
+    const role = text(actor.user.app_metadata?.role, 24).toLowerCase();
+    const directoryRole = text(directoryUser?.role, 24).toLowerCase();
+    if (role === "editor" || role === "contributor" || (!role && (directoryRole === "editor" || directoryRole === "contributor"))) {
+      return fail("Only an administrator can manage every family meeting.", 403);
+    }
+    return actor;
+  }
+
   async function audit(actor: { user: User; email: string }, feature: string, recordId: string | null, event: string, details: Json = {}) {
     await admin.from("family_feature_audit").insert({ feature, record_id: recordId, action: event, actor_id: actor.user.id, actor_email: actor.email, details });
   }
@@ -288,10 +301,20 @@ Deno.serve(async (req) => {
     if (error) return fail("Could not load this family meeting.", 500);
     if (!meeting) return fail("Meeting not found.", 404);
     const isHost = (actor.type === "member" && actor.memberId === meeting.host_member_id) || (actor.type === "staff" && actor.userId === meeting.host_user_id);
-    if (!isHost || meeting.status === "live") return fail("Only the host can delete a meeting that is not live.", 403);
+    const administrator = actor.type === "staff" && !isHost ? await adminStaff() : null;
+    if (!isHost && (!administrator || administrator instanceof Response)) return administrator instanceof Response ? administrator : fail("Only the meeting host or an administrator can delete a meeting.", 403);
+    if (meeting.status === "live") return fail("A live meeting cannot be deleted.", 409);
     const { error: deleteError } = await admin.from("sajra_family_meetings").delete().eq("id", meetingId);
     if (deleteError) return fail("Could not delete this family meeting.", 500);
     return respond({ deleted: true });
+  }
+
+  if (action === "delete_all_family_meetings") {
+    const actor = await adminStaff(); if (actor instanceof Response) return actor;
+    const { data, error } = await admin.from("sajra_family_meetings").delete().neq("status", "live").select("id");
+    if (error) return fail("Could not delete the non-live family meetings.", 500);
+    await audit(actor, "family-meetings", null, "delete-all-non-live", { deletedCount: data?.length ?? 0 });
+    return respond({ deletedCount: data?.length ?? 0 });
   }
 
   if (action === "delete_media") {

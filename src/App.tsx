@@ -121,6 +121,7 @@ import { FamilyFeaturePages, FamilyReels, MemberGallery } from "./FamilyFeatureP
 import { SajraDaily, SajraDailyPreview } from "./SajraDaily";
 import { AppFullscreenAd, BusinessAdsPage } from "./BusinessAds";
 import { FamilyCallsPage } from "./FamilyCalls";
+import { AdminFamilyMeetings } from "./AdminFamilyMeetings";
 import { MemberPasswordSettings, MemberSelfService, MEMBER_PROFILE_SESSION_DURATION_MS, clearMemberProfileSession, persistMemberProfileSession, readMemberProfileSession } from "./MemberSelfService";
 import type { MemberProfileSession } from "./MemberSelfService";
 import { deleteMemberGallery, getQuizGuestToken, listCompetitions, listPendingMemberPhotos, reviewMemberPhoto, retryPendingGalleryCleanup } from "./familyFeatures";
@@ -4153,6 +4154,7 @@ export default function App() {
       if (activeSection.key === "overview") {
         sectionBody = (
           <>
+            {isAdmin ? <AdminFamilyMeetings language={language} /> : null}
             <div className="stat-grid">
               <StatCard value={stats.members} language={language} label={t(language, "membersLabel")} />
               <StatCard value={stats.roots} language={language} label={t(language, "rootsLabel")} />

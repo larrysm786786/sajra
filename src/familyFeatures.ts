@@ -56,6 +56,7 @@ export async function leaveFamilyMeeting(meetingId: string, auth: MeetingAuth) {
 export async function endFamilyMeeting(meetingId: string, auth: MeetingAuth) { await invoke("end_family_meeting", { ...meetingAuth(auth), meetingId }); }
 export async function cancelFamilyMeeting(meetingId: string, auth: MeetingAuth) { await invoke("cancel_family_meeting", { ...meetingAuth(auth), meetingId }); }
 export async function deleteFamilyMeeting(meetingId: string, auth: MeetingAuth) { await invoke("delete_family_meeting", { ...meetingAuth(auth), meetingId }); }
+export async function deleteAllNonLiveFamilyMeetings() { return Number((await invoke("delete_all_family_meetings")).deletedCount ?? 0); }
 
 export async function uploadFamilyFeatureMedia(file: File, purpose: "member_photo" | "business_ad", memberId?: number, memberToken?: string): Promise<{ path: string; type: string }> {
   const mediaType = file.type.toLowerCase();
