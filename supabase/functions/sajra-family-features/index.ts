@@ -931,7 +931,7 @@ Deno.serve(async (req) => {
     const title = text(body.title, 120), description = text(body.description, 1000), prize = text(body.prize, 240);
     const startsAt = Date.parse(String(body.startsAt ?? "")), endsAt = Date.parse(String(body.endsAt ?? ""));
     const durationSeconds = Number(body.durationSeconds), questionTimeSeconds = Number(body.questionTimeSeconds ?? 30), questions = Array.isArray(body.questions) ? body.questions : [];
-    if (!title || !prize || !Number.isFinite(startsAt) || !Number.isFinite(endsAt) || endsAt <= startsAt || !Number.isInteger(durationSeconds) || durationSeconds < 60 || durationSeconds > 3600 || !Number.isInteger(questionTimeSeconds) || questionTimeSeconds < 5 || questionTimeSeconds > 300 || questions.length < 3 || questions.length > 50) return fail("Check the competition details, timer settings, and add between 3 and 50 questions.");
+    if (!title || !prize || !Number.isFinite(startsAt) || !Number.isFinite(endsAt) || endsAt <= startsAt || !Number.isInteger(durationSeconds) || durationSeconds < 60 || durationSeconds > 2147483647 || !Number.isInteger(questionTimeSeconds) || questionTimeSeconds < 5 || questionTimeSeconds > 300 || questions.length < 3 || questions.length > 50) return fail("Check the competition details, timer settings, and add between 3 and 50 questions.");
     const cleanQuestions = questions.map((raw, index) => {
       const q = raw as Json, choices = Array.isArray(q.choices) ? q.choices.map((v) => text(v, 180)).filter(Boolean).slice(0, 6) : [];
       const correctIndex = Number(q.correctIndex);

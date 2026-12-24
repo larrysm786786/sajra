@@ -82,7 +82,7 @@ const quizFlowCopy = {
   ur: { guestFatherName:"والد کا نام", guestPhone:"فون نمبر (اختیاری)", phoneOptionalHint:"", skipPhone:"فون نمبر کے بغیر جاری رکھیں", sendCode:"SMS کوڈ بھیجیں", smsCode:"SMS تصدیقی کوڈ", verifyCode:"فون کی تصدیق کریں", verified:"فون کی تصدیق ہوگئی", memberIdentity:"لاگ اِن شدہ سجرا رکن", winnerCongrats:"مبارک ہو! آپ نے یہ انعامی مقابلہ جیت لیا۔ نتیجہ دیکھنے کے لیے اسی اکاؤنٹ یا فون سے لاگ اِن کریں۔", winnerLabel:"فاتح", firstPrize:"پہلا انعام", secondPrize:"دوسرا انعام", thirdPrize:"تیسرا انعام", winnerContact:"تصدیق شدہ/رابطہ نمبر", handoverStatus:"انعام کی حوالگی", handoverNote:"حوالگی کا نوٹ", saveHandover:"حوالگی کی تفصیل محفوظ کریں", pending:"زیرِ التوا", contacted:"فاتح سے رابطہ ہوگیا", handedOver:"انعام دے دیا گیا", memberLoginRequired:"خاندانی رکن کے طور پر حصہ لینے کے لیے پہلے اپنے سجرہ اکاؤنٹ میں لاگ اِن کریں۔", signIn:"لاگ اِن کریں", fatherLabel:"والد", guestLabel:"مہمان", uniqueId:"سجرہ آئی ڈی" }
 } as const;
 type QuizFlowCopy = { [K in keyof typeof quizFlowCopy.en]: string };
-type ActiveQuiz = { competitionId:string; entryId:string; startedAt:string; questions:PublicQuizQuestion[]; durationSeconds:number; questionTimeSeconds:number; memberId?:number; memberToken?:string; guestToken?:string };
+type ActiveQuiz = { competitionId:string; entryId:string; startedAt:string; questions:PublicQuizQuestion[]; durationSeconds:number; questionTimeSeconds:number; memberId?:number; memberToken?:string; guestToken?:string; participantName:string; participantFatherName?:string; participantType:"member"|"guest"; participantUniqueId?:string };
 
 function toLocalInput(date: Date) { const d = new Date(date.getTime() - date.getTimezoneOffset() * 60000); return d.toISOString().slice(0,16); }
 function errMessage(e: unknown) { return e instanceof Error ? e.message : "Action could not be completed."; }
@@ -206,7 +206,7 @@ function FamilyFeaturePagesContent({ page, members, isStaff, canManage, memberId
         <label className="span-12"><span className="sr-only">{c.prize}</span><input className="field" required value={prize} onChange={e=>setPrize(e.target.value)} placeholder="Prize (e.g. a book or gift)"/></label>
         <label className="span-12">{c.start}<input className="field" required type="datetime-local" value={starts} onChange={e=>setStarts(e.target.value)}/></label>
         <label className="span-12">{c.end}<input className="field" required type="datetime-local" value={ends} onChange={e=>setEnds(e.target.value)}/></label>
-        <label className="span-12"><span className="sr-only">{c.duration}</span><input className="field" type="number" min="1" max="60" value={minutes} onChange={e=>setMinutes(e.target.value)} placeholder={`${c.duration} (${minutes} min)`}/></label>
+        <label className="span-12">{c.duration}<input className="field" type="number" min="1" step="1" required value={minutes} onChange={e=>setMinutes(e.target.value)} placeholder={c.duration}/></label>
         <label className="span-12">{c.questionTime}<input className="field" type="number" min="5" max="300" required value={questionSeconds} onChange={e=>setQuestionSeconds(e.target.value)} /><small>{c.questionTimeHelp}</small></label>
         <label className="span-12"><span className="sr-only">{c.questions}</span><textarea className="field textarea" required rows={5} value={questionText} onChange={e=>setQuestionText(e.target.value)} placeholder="Q | Option 1 | Option 2 | Correct #"/></label>
       </div><p className="hint">{c.questionsHelp}</p><div className="actions-row"><button className="btn" disabled={busy}>{publishingQuiz?"Publishing...":c.create}</button></div>{actionStatus("quiz-publish")}{quizPublished?<p className="notice success">Prize quiz published. Visitors can join during the quiz window.</p>:null}{quizActionNotice?<p className="notice success">{quizActionNotice}</p>:null}{quizActionError?<p className="notice danger" role="alert">{quizActionError}</p>:null}</form></FeatureModal>:null}
@@ -548,6 +548,7 @@ function CompetitionCard({item,isStaff,canManage,busy,activeActionId,actionStatu
   const [guestName,setGuestName]=useState("");
   const [guestFatherName,setGuestFatherName]=useState("");
   const [guestPhone,setGuestPhone]=useState("");
+  const [memberLoginDraft,setMemberLoginDraft]=useState({uniqueId:"",password:""});
   const [handoverStatus,setHandoverStatus]=useState<"pending"|"contacted"|"handed_over">(item.prizeHandoverStatus??"pending");
   const [handoverNote,setHandoverNote]=useState(item.prizeHandoverNote??"");
   const [clock,setClock]=useState(Date.now());
@@ -599,18 +600,40 @@ function CompetitionCard({item,isStaff,canManage,busy,activeActionId,actionStatu
     <p className="competition-summary"><strong>{item.prize}</strong><span>{item.status}</span><span>{item.entries??0} {isStaff?"entries":"participants"}</span></p>
     <p className="tree-sub competition-dates"><span>{c.start}: {new Date(item.startsAt).toLocaleString()}</span><span>{c.end}: {new Date(item.endsAt).toLocaleString()}</span></p>
     {!isStaff&&item.isWinner?<p className="notice success">{flow.winnerCongrats} <strong>{item.prize}</strong></p>:null}
-    {!isStaff&&entryOpen?<div className="quiz-participant-picker">
-      {memberAuthenticated?<p className="notice">{flow.memberIdentity}: <strong>{authenticatedMember?.name} · {authenticatedMember?.uniqueId}</strong></p>:<>
-        <label>{c.participantType}<select className="field" value={participantType} onChange={event=>{const next=event.target.value as "member"|"guest"|"";setParticipantType(next);setGuestName("");setGuestFatherName("");setGuestPhone("");}}><option value="" disabled>{c.participantType}</option><option value="member">{c.sajraMember}</option><option value="guest">{c.guest}</option></select></label>
-        {participantType==="member"?<p className="notice">{flow.memberLoginRequired} <a href="#/admin">{flow.signIn}</a></p>:participantType==="guest"?<>
-        <label><span className="sr-only">{c.otherName}</span><input value={guestName} maxLength={120} onChange={e=>setGuestName(e.target.value)} placeholder="Participant name"/></label>
-        <label><span className="sr-only">{flow.guestFatherName}</span><input value={guestFatherName} maxLength={120} required onChange={e=>setGuestFatherName(e.target.value)} placeholder={flow.guestFatherName}/></label>
-        <label><span className="sr-only">Phone number</span><input type="tel" inputMode="tel" autoComplete="tel" value={guestPhone} maxLength={24} required pattern="[+0-9() .-]{7,24}" onChange={e=>setGuestPhone(e.target.value)} placeholder={language==="ur"?"فون نمبر":"Phone number"}/></label>
-        </>:null}
-      </>}
-      <button className="btn" disabled={busy||(memberAuthenticated?!memberToken:participantType==="member"||participantType==="guest"?!guestCanStart:true)} onClick={()=>void run(async()=>{if(!memberAuthenticated&&participantType==="member")throw new Error(flow.memberLoginRequired);const joiningMemberId=memberAuthenticated?memberId:undefined;const joiningMemberToken=memberAuthenticated?memberToken:undefined;const guestToken=getQuizGuestToken();const entry=await enterQuiz({competitionId:item.id,memberId:joiningMemberId??null,memberToken:joiningMemberToken,guestToken,participantName:joiningMemberId?undefined:guestName.trim(),participantFatherName:joiningMemberId?undefined:guestFatherName.trim(),participantPhone:joiningMemberId?undefined:guestPhone.trim()});const quiz=await startQuiz({competitionId:item.id,entryId:entry.id,memberToken:joiningMemberToken,guestToken});setQuizReview(null);setActiveQuiz({competitionId:item.id,...quiz,memberId:joiningMemberId,memberToken:joiningMemberToken,guestToken});setAnswers({});},"",`quiz-start-${item.id}`)}>{busy&&activeActionId===`quiz-start-${item.id}`?pendingLabel(language, activeActionId):c.play}</button>{actionStatus(`quiz-start-${item.id}`)}
+    {!isStaff&&entryOpen&&!runningQuiz&&quizReview?.competitionId!==item.id?<div className="quiz-participant-picker">
+      {!memberAuthenticated?<label>{c.participantType}<select className="field" value={participantType} onChange={event=>{const next=event.target.value as "member"|"guest"|"";setParticipantType(next);setGuestName("");setGuestFatherName("");setGuestPhone("");setMemberLoginDraft({uniqueId:"",password:""});}}><option value="" disabled>{c.participantType}</option><option value="member">{c.sajraMember}</option><option value="guest">{c.guest}</option></select></label>:null}
+      {memberAuthenticated?<p className="notice">{flow.memberIdentity}: <strong>{authenticatedMember?.name} ? {authenticatedMember?.uniqueId}</strong></p>:participantType==="member"?<>
+        <label><span>{c.uniqueId}</span><input className="field" required autoComplete="username" value={memberLoginDraft.uniqueId} onChange={e=>setMemberLoginDraft(current=>({...current,uniqueId:e.target.value}))} placeholder={c.uniqueId}/></label>
+        <label><span>{c.memberPassword}</span><input className="field" required type="password" autoComplete="current-password" value={memberLoginDraft.password} onChange={e=>setMemberLoginDraft(current=>({...current,password:e.target.value}))} placeholder={c.memberPassword}/></label>
+      </>:participantType==="guest"?<>
+        <label><span>{c.otherName}</span><input className="field" value={guestName} maxLength={120} required onChange={e=>setGuestName(e.target.value)} placeholder="Participant name"/></label>
+        <label><span>{flow.guestFatherName}</span><input className="field" value={guestFatherName} maxLength={120} required onChange={e=>setGuestFatherName(e.target.value)} placeholder={flow.guestFatherName}/></label>
+        <label><span>{flow.guestPhone}</span><input className="field" type="tel" inputMode="tel" autoComplete="tel" value={guestPhone} maxLength={24} required pattern="[+0-9() .-]{7,24}" onChange={e=>setGuestPhone(e.target.value)} placeholder="Phone number"/></label>
+      </>:null}
+      <button className="btn" disabled={busy||(memberAuthenticated?!memberToken:participantType==="member"?!(memberLoginDraft.uniqueId.trim()&&memberLoginDraft.password):participantType==="guest"?!guestCanStart:true)} onClick={()=>void run(async()=>{
+        let joiningMemberId:number|undefined=memberAuthenticated?memberId:undefined;
+        let joiningMemberToken=memberAuthenticated?memberToken:undefined;
+        let joiningName=memberAuthenticated?authenticatedMember?.name??"":guestName.trim();
+        let joiningUniqueId=memberAuthenticated?authenticatedMember?.uniqueId??"":"";
+        const joiningFather=participantType==="guest"?guestFatherName.trim():undefined;
+        if(!memberAuthenticated&&participantType==="member"){
+          const credentials=await memberProfileLogin(memberLoginDraft.uniqueId.trim(),memberLoginDraft.password);
+          if(credentials.setupRequired)throw new Error(c.memberSetupRequired);
+          const authenticatedId=Number(credentials.member.id);
+          if(!Number.isSafeInteger(authenticatedId)||authenticatedId<=0)throw new Error("Member login returned an invalid profile.");
+          joiningMemberId=authenticatedId;joiningMemberToken=credentials.sessionToken;
+          joiningName=String(credentials.member.name??members.find(member=>member.id===authenticatedId)?.name??"");
+          joiningUniqueId=String(credentials.member.uniqueId??members.find(member=>member.id===authenticatedId)?.uniqueId??memberLoginDraft.uniqueId.trim());
+        }
+        if(!joiningName.trim())throw new Error("Could not load the participant name.");
+        const guestToken=getQuizGuestToken();
+        const entry=await enterQuiz({competitionId:item.id,memberId:joiningMemberId??null,memberToken:joiningMemberToken,guestToken,participantName:joiningMemberId?undefined:joiningName,participantFatherName:joiningMemberId?undefined:joiningFather,participantPhone:joiningMemberId?undefined:guestPhone.trim()});
+        const quiz=await startQuiz({competitionId:item.id,entryId:entry.id,memberToken:joiningMemberToken,guestToken});
+        setQuizReview(null);setActiveQuiz({competitionId:item.id,...quiz,memberId:joiningMemberId,memberToken:joiningMemberToken,guestToken,participantName:joiningName,participantFatherName:joiningFather,participantType:joiningMemberId?"member":"guest",participantUniqueId:joiningUniqueId});setAnswers({});
+      },"",`quiz-start-${item.id}`)}>{busy&&activeActionId===`quiz-start-${item.id}`?pendingLabel(language, activeActionId):participantType==="member"&&!memberAuthenticated?flow.signIn:c.play}</button>{actionStatus(`quiz-start-${item.id}`)}
     </div>:null}
     {runningQuiz&&activeQuiz?<div className="quiz-questions quiz-question-runner">
+      <p className="quiz-participation-summary"><strong>Participation:</strong> {activeQuiz.participantName}{activeQuiz.participantType==="member"?` + Sajra${activeQuiz.participantUniqueId?` (${activeQuiz.participantUniqueId})`:""}`:` + ${activeQuiz.participantFatherName??""}`}</p>
       <div className="quiz-question-timer"><strong>{c.totalRemaining}: {formatRemaining(totalSecondsLeft*1000)}</strong>{currentQuestion?<span>{c.questionNumber} {questionIndex+1} / {activeQuiz.questions.length} · {c.remaining}: {questionSecondsLeft}s</span>:null}</div>
       {currentQuestion?<fieldset key={currentQuestion.id} className={questionTransitioning?"is-leaving":""} aria-busy={questionTransitioning}><legend>{questionIndex+1}. {currentQuestion.prompt}</legend>{currentQuestion.choices.map((choice,index)=><label key={`${currentQuestion.id}-${index}`}><input type="radio" name={currentQuestion.id} checked={answers[currentQuestion.id]===index} disabled={questionTransitioning} onChange={()=>advanceCurrentQuestion(index)}/>{choice}</label>)}</fieldset>:<p className="hint">{c.finishQuestions}</p>}
       <button className="btn" disabled={busy||questionIndex<activeQuiz.questions.length||!allQuestionsAnswered} onClick={()=>void run(submitCurrentQuiz,"Answers submitted.",`quiz-submit-${item.id}`)}>{busy&&activeActionId===`quiz-submit-${item.id}`?pendingLabel(language, activeActionId):c.send}</button>
