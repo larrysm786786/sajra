@@ -666,8 +666,9 @@ Deno.serve(async (req) => {
     const allowed = purpose === "member_photo" || purpose === "business_ad" ? [...imageTypes, ...videoTypes] : [...imageTypes, "audio/mpeg", "audio/mp4", "audio/aac", "audio/ogg", "audio/wav"];
     if (!allowed.includes(mediaType)) return fail("Unsupported media type.");
     const fileSize = Number(body.fileSize);
-    const maximumSize = videoTypes.includes(mediaType) ? 50 * 1024 * 1024 : 8 * 1024 * 1024;
-    if (!Number.isSafeInteger(fileSize) || fileSize <= 0 || fileSize > maximumSize) return fail(`File exceeds the ${Math.round(maximumSize / 1024 / 1024)} MB upload limit.`);
+    const isVideo = videoTypes.includes(mediaType);
+    const maximumSize = purpose === "member_photo" ? (isVideo ? 5 * 1024 * 1024 : 200 * 1024) : (isVideo ? 50 * 1024 * 1024 : 8 * 1024 * 1024);
+    if (!Number.isSafeInteger(fileSize) || fileSize <= 0 || fileSize > maximumSize) return fail(purpose === "member_photo" ? `${isVideo ? "Video" : "Image"} exceeds the ${isVideo ? "5 MB" : "200 KB"} upload limit.` : `File exceeds the ${Math.round(maximumSize / 1024 / 1024)} MB upload limit.`);
     let folder = "";
     if (purpose === "member_photo" && Number.isSafeInteger(memberId) && memberId > 0) {
       if (!await verifyMemberSession(memberId, body.memberToken)) return fail("Sign in to your Sajra member profile before uploading.", 401);

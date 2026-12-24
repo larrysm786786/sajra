@@ -2991,6 +2991,7 @@ html[lang="ur"] .select {
   backdrop-filter: none;
 }
 .family-reels-heading { position: absolute; z-index: 4; top: max(18px, env(safe-area-inset-top, 0px)); left: 66px; margin: 0; color: #fff; font-family: "Playfair Display", Georgia, serif; font-size: 19px; line-height: 1.5; text-shadow: 0 1px 5px rgba(0,0,0,.8); }
+.family-reels-empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 76px 24px 24px; color: rgba(255,255,255,.88); text-align: center; font-size: 16px; line-height: 1.5; }
 .family-reels-feed {
   display: flex;
   width: 100%;

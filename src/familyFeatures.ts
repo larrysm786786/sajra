@@ -51,9 +51,9 @@ export async function uploadFamilyFeatureMedia(file: File, purpose: "member_phot
   const imageTypes = ["image/jpeg", "image/png", "image/webp"];
   const videoTypes = ["video/mp4", "video/webm", "video/quicktime", "video/3gpp", "video/3gpp2", "video/x-m4v"];
   const isVideo = videoTypes.includes(mediaType);
-  const maxBytes = isVideo ? 50 * 1024 * 1024 : 8 * 1024 * 1024;
+  const maxBytes = purpose === "member_photo" ? (isVideo ? 5 * 1024 * 1024 : 200 * 1024) : (isVideo ? 50 * 1024 * 1024 : 8 * 1024 * 1024);
   if (![...imageTypes, ...videoTypes].includes(mediaType)) throw new Error("Choose a JPG, PNG, WebP, MP4, WebM or MOV file.");
-  if (file.size > maxBytes) throw new Error(`File is too large. Maximum size is ${isVideo ? 50 : 8} MB.`);
+  if (file.size > maxBytes) throw new Error(purpose === "member_photo" ? `${isVideo ? "Video" : "Image"} is too large. Maximum size is ${isVideo ? "5 MB" : "200 KB"}.` : `File is too large. Maximum size is ${isVideo ? 50 : 8} MB.`);
   const sessionToken = memberToken?.trim() ?? "";
   if (purpose === "member_photo" && (!Number.isSafeInteger(memberId) || !sessionToken)) throw new Error("Your Sajra member session is missing or expired. Sign in with your member ID again before uploading.");
   const upload = await invoke("create_upload", { purpose, ...(purpose === "member_photo" ? { memberId, memberToken: sessionToken } : {}), mediaType, fileSize: file.size, fileName: file.name });
