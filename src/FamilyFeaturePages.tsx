@@ -582,6 +582,8 @@ function CompetitionCard({item,isStaff,canManage,busy,activeActionId,actionStatu
   const guestCanStart=Boolean(guestName.trim()&&guestFatherName.trim()&&guestPhone.trim()&&/^[+0-9().\-\s]{7,24}$/.test(guestPhone.trim()));
   const handoverLabels={pending:flow.pending,contacted:flow.contacted,handed_over:flow.handedOver};
   const memberAuthenticated=Boolean(memberId&&memberToken&&authenticatedMember);
+  const activeQuizMember=activeQuiz?.memberId?members.find(member=>member.id===activeQuiz.memberId):undefined;
+  const activeQuizFatherName=activeQuiz?.participantType==="member"?members.find(member=>member.id===activeQuizMember?.fatherId)?.name??"—":activeQuiz?.participantFatherName??"—";
   const winningEntry=item.winnerEntryId?entries.find((entry)=>entry.id===item.winnerEntryId):undefined;
   const currentQuestion=runningQuiz&&activeQuiz?activeQuiz.questions[questionIndex]:undefined;
   const allQuestionsAnswered=Boolean(activeQuiz&&activeQuiz.questions.every(question=>Number.isInteger(answers[question.id])&&answers[question.id]>=0));
@@ -633,7 +635,7 @@ function CompetitionCard({item,isStaff,canManage,busy,activeActionId,actionStatu
       },"",`quiz-start-${item.id}`)}>{busy&&activeActionId===`quiz-start-${item.id}`?pendingLabel(language, activeActionId):participantType==="member"&&!memberAuthenticated?flow.signIn:c.play}</button>{actionStatus(`quiz-start-${item.id}`)}
     </div>:null}
     {runningQuiz&&activeQuiz?<div className="quiz-questions quiz-question-runner">
-      <p className="quiz-participation-summary"><strong>Participation:</strong> {activeQuiz.participantName}{activeQuiz.participantType==="member"?` + Sajra${activeQuiz.participantUniqueId?` (${activeQuiz.participantUniqueId})`:""}`:` + ${activeQuiz.participantFatherName??""}`}</p>
+      <p className="quiz-participation-summary"><strong>Participation Type: {activeQuiz.participantType==="member"?`Sajra ID: ${activeQuiz.participantUniqueId||"—"}`:"Guest"}</strong><span>Name: {activeQuiz.participantName}  -  Father: {activeQuizFatherName}</span></p>
       <div className="quiz-question-timer"><strong>{c.totalRemaining}: {formatRemaining(totalSecondsLeft*1000)}</strong>{currentQuestion?<span>{c.questionNumber} {questionIndex+1} / {activeQuiz.questions.length} · {c.remaining}: {questionSecondsLeft}s</span>:null}</div>
       {currentQuestion?<fieldset key={currentQuestion.id} className={questionTransitioning?"is-leaving":""} aria-busy={questionTransitioning}><legend>{questionIndex+1}. {currentQuestion.prompt}</legend>{currentQuestion.choices.map((choice,index)=><label key={`${currentQuestion.id}-${index}`}><input type="radio" name={currentQuestion.id} checked={answers[currentQuestion.id]===index} disabled={questionTransitioning} onChange={()=>advanceCurrentQuestion(index)}/>{choice}</label>)}</fieldset>:<p className="hint">{c.finishQuestions}</p>}
       <button className="btn" disabled={busy||questionIndex<activeQuiz.questions.length||!allQuestionsAnswered} onClick={()=>void run(submitCurrentQuiz,"Answers submitted.",`quiz-submit-${item.id}`)}>{busy&&activeActionId===`quiz-submit-${item.id}`?pendingLabel(language, activeActionId):c.send}</button>
