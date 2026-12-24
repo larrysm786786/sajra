@@ -1,6 +1,21 @@
 .family-call-page { display: grid; gap: 20px; }
 .family-call-page .section-head { margin-bottom: 0; }
 .family-call-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.family-call-add-button { justify-self: start; }
+.family-call-modal-backdrop { position: fixed; z-index: 1000; inset: 0; display: grid; place-items: center; padding: 18px; background: rgba(10, 20, 32, .58); }
+.family-call-modal { display: grid; gap: 12px; width: min(100%, 540px); max-height: min(90dvh, 760px); overflow-y: auto; padding: 22px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface-strong); box-shadow: 0 20px 70px rgba(0, 0, 0, .28); }
+.family-call-modal-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 4px; }
+.family-call-modal-heading h2 { margin: 0; color: var(--navy); font-family: var(--serif); font-size: 1.35rem; }
+.family-call-modal .field { width: 100%; min-width: 0; }
+.family-call-field-help { color: var(--muted); font-size: .82rem; line-height: 1.45; }
+.family-call-member-results { display: grid; max-height: 200px; overflow-y: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.family-call-member-results button { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--border); color: var(--text); background: transparent; text-align: start; cursor: pointer; }
+.family-call-member-results button:last-child { border-bottom: 0; }
+.family-call-member-results button:hover, .family-call-member-results button:focus-visible { background: var(--accent-soft); }
+.family-call-member-results p { margin: 0; padding: 12px; color: var(--muted); }
+.family-call-invitee-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.family-call-invitee-chips button { padding: 6px 10px; border: 1px solid var(--border); border-radius: 999px; color: var(--ink); background: var(--accent-soft); font-weight: 700; cursor: pointer; }
+.family-call-room-code { display: inline-block; overflow-wrap: anywhere; padding: 3px 7px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); font-size: .78rem; }
 .family-call-option { display: grid; align-content: start; justify-items: start; gap: 12px; min-width: 0; padding: 22px; border: 1px solid var(--border); border-top: 3px solid var(--accent); border-radius: 14px; background: var(--surface-strong); }
 .family-call-option h2 { margin: 0; color: var(--navy); font-family: var(--serif); font-size: 1.25rem; }
 .family-call-option p, .family-call-privacy { margin: 0; color: var(--muted); line-height: 1.55; }
@@ -32,6 +47,7 @@
 .family-call-error { margin: 0; color: var(--danger, #a52e38) !important; font-size: .9rem; }
 .family-call-message { margin: 0; }
 @media (max-width: 640px) {
+  .family-call-modal { padding: 17px; }
   .family-call-options { grid-template-columns: minmax(0, 1fr); }
   .family-call-option { padding: 18px; }
   .family-call-heading { flex-direction: column; }

@@ -3598,7 +3598,7 @@ export default function App() {
     { key: "notifications", label: isLoggedIn ? t(language, "postAnnouncementButton") : t(language, "navNotificationsLabel"), badge: notificationBadgeCount, onClick: () => navigate({ page: "notifications" }) },
     ...(!isLoggedIn && state.donationSettings.activeCauses.length ? [{ key: "donations", label: t(language, "navDonationsLabel"), onClick: () => navigate({ page: "donations" }) }] : []),
     { key: "live", label: isLoggedIn && canAddLiveStreaming ? t(language, "addLiveStreamingLabel") : t(language, "navLiveLabel"), badge: unseenLiveStreamCount, onClick: () => navigate({ page: "live" }) },
-    { key: "call", label: language === "ur" ? "خاندانی ویڈیو کال" : "Family video call", onClick: () => navigate({ page: "call" }) },
+    ...(isMemberLoggedIn ? [{ key: "call", label: language === "ur" ? "خاندانی ویڈیو کال" : "Family video call", onClick: () => navigate({ page: "call" }) }] : []),
     { key: "guide", label: NAV_LABELS[language].guide, onClick: () => navigate({ page: "guide" }) },
     { key: "about", label: NAV_LABELS[language].about, onClick: () => navigate({ page: "about" }) },
     ...(isLoggedIn || Capacitor.isNativePlatform() || isMemberLoggedIn ? [{ key: "settings", label: t(language, "navSettingsLabel"), badge: Capacitor.isNativePlatform() && appUpdateAvailable ? 1 : 0, onClick: () => navigate({ page: "settings" }) }] : []),
@@ -4667,7 +4667,7 @@ export default function App() {
       );
     }
 
-    if (route.page === "call") return <FamilyCallsPage language={language} roomCode={route.roomCode} isAuthenticated={isHeaderLoggedIn} memberId={isMemberLoggedIn ? memberSessionId : undefined} memberToken={isMemberLoggedIn ? memberProfileSession?.token : undefined} userName={isMemberLoggedIn ? navProfileName : myUser?.name || supabaseSession?.user.email || ""} onJoin={(roomCode) => navigate({ page: "call", roomCode })} onRequireLogin={() => navigate({ page: "admin" })} onLeave={() => navigate({ page: "home" })} />;
+    if (route.page === "call") return <FamilyCallsPage language={language} members={members} roomCode={route.roomCode} isAuthenticated={isMemberLoggedIn} memberId={isMemberLoggedIn ? memberSessionId : undefined} memberToken={isMemberLoggedIn ? memberProfileSession?.token : undefined} userName={navProfileName} onJoin={(roomCode) => navigate({ page: "call", roomCode })} onRequireLogin={() => navigate({ page: "admin" })} onLeave={() => navigate({ page: "home" })} />;
 
     if (route.page === "live") {
       const isUploadedVideo = state.liveStream?.kind === "upload" && Boolean(state.liveStream.url);
@@ -5116,7 +5116,7 @@ export default function App() {
         {Capacitor.isNativePlatform() ? (
           <section className="native-home-menu section" aria-label={language === "ur" ? "ایپ مینو" : "App menu"}>
             <div className="native-home-menu-grid">
-              {nativeHomeQuickLinks.filter((item) => !["home", "settings", "notifications", "guide", "about", "auth"].includes(item.key)).map((item) => (
+              {nativeHomeQuickLinks.filter((item) => !["home", "settings", "notifications", "guide", "about", "auth", "language", "theme"].includes(item.key)).map((item) => (
                 <button key={item.key} type="button" className="native-home-menu-item" onClick={item.onClick} aria-label={item.label}>
                   <span className="native-home-menu-icon"><HomeMenuIcon itemKey={item.key} />{item.badge ? <span className="native-home-menu-badge">{item.badge > 99 ? "99+" : formatNumber(item.badge, language)}</span> : null}</span>
                   <span className="native-home-menu-label">{item.label}</span>
@@ -5546,9 +5546,11 @@ export default function App() {
         <nav className={`topnav${mobileNavOpen ? " open" : ""}${isLoggedIn ? " topnav-authed" : ""}${isNativeApp ? " native-menu-popover" : ""}`}>
           {isNativeApp ? (
             <div className="native-menu-options">
-              <NavLink active={route.page === "guide"} onClick={() => { navigate({ page: "guide" }); setMobileNavOpen(false); }}>{NAV_LABELS[language].guide}</NavLink>
-              <NavLink active={route.page === "about"} onClick={() => { navigate({ page: "about" }); setMobileNavOpen(false); }}>{NAV_LABELS[language].about}</NavLink>
-              <NavLink active={route.page === "settings"} badge={appUpdateAvailable ? 1 : 0} language={language} onClick={() => { navigate({ page: "settings" }); setMobileNavOpen(false); }}>{t(language, "navSettingsLabel")}</NavLink>
+              <NavLink active={route.page === "guide"} onClick={() => { navigate({ page: "guide" }); setMobileNavOpen(false); }}><HomeMenuIcon itemKey="guide" />{NAV_LABELS[language].guide}</NavLink>
+              <NavLink active={route.page === "about"} onClick={() => { navigate({ page: "about" }); setMobileNavOpen(false); }}><HomeMenuIcon itemKey="about" />{NAV_LABELS[language].about}</NavLink>
+              <button type="button" className="navlink native-menu-option" onClick={() => setState((current) => ({ ...current, language: current.language === "ur" ? "en" : "ur" }))}><span><HomeMenuIcon itemKey="language" />{language === "ur" ? "English" : "Urdu"}</span></button>
+              <button type="button" className="navlink native-menu-option" onClick={() => setState((current) => ({ ...current, theme: current.theme === "dark" ? "light" : "dark" }))}><span><HomeMenuIcon itemKey="theme" />{state.theme === "dark" ? "Light mode" : "Dark mode"}</span></button>
+              <NavLink active={route.page === "settings"} badge={appUpdateAvailable ? 1 : 0} language={language} onClick={() => { navigate({ page: "settings" }); setMobileNavOpen(false); }}><HomeMenuIcon itemKey="settings" />{t(language, "navSettingsLabel")}</NavLink>
               {isHeaderLoggedIn ? <button
                 type="button"
                 className="navlink native-menu-auth"
@@ -5657,7 +5659,7 @@ export default function App() {
             <NavLink active={route.page === "notifications"} badge={notificationBadgeCount} language={language} onClick={() => navigate({ page: "notifications" })}>{t(language, "navNotificationsLabel")}</NavLink>
             {state.donationSettings.activeCauses.length ? <NavLink active={route.page === "donations"} onClick={() => navigate({ page: "donations" })}>{t(language, "navDonationsLabel")}</NavLink> : null}
             <NavLink active={route.page === "live"} badge={unseenLiveStreamCount} language={language} onClick={() => navigate({ page: "live" })}>{canAddLiveStreaming ? t(language, "addLiveStreamingLabel") : t(language, "navLiveLabel")}</NavLink>
-            <NavLink active={route.page === "call"} onClick={() => navigate({ page: "call" })}>{language === "ur" ? "خاندانی ویڈیو کال" : "Family video call"}</NavLink>
+            {isMemberLoggedIn ? <NavLink active={route.page === "call"} onClick={() => navigate({ page: "call" })}>{language === "ur" ? "خاندانی ویڈیو کال" : "Family video call"}</NavLink> : null}
             <NavLink active={route.page === "guide"} onClick={() => navigate({ page: "guide" })}>{NAV_LABELS[language].guide}</NavLink>
             <NavLink active={route.page === "about"} onClick={() => navigate({ page: "about" })}>{NAV_LABELS[language].about}</NavLink>
             {isLoggedIn || isNativeApp || isMemberLoggedIn ? <NavLink active={route.page === "settings"} badge={isNativeApp && appUpdateAvailable ? 1 : 0} language={language} onClick={() => navigate({ page: "settings" })}>{t(language, "navSettingsLabel")}</NavLink> : null}

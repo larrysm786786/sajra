@@ -2809,6 +2809,16 @@ html[lang="ur"] .select {
     color: var(--text);
     background: transparent;
   }
+  .native-menu-options .navlink > span:first-child {
+    display: inline-flex;
+    align-items: center;
+    gap: 11px;
+  }
+  .native-menu-options .navlink > span:first-child > svg {
+    width: 19px;
+    height: 19px;
+    flex: 0 0 19px;
+  }
   .native-menu-options .navlink:hover,
   .native-menu-options .navlink:focus-visible,
   .native-menu-options .navlink.active {

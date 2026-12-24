@@ -181,9 +181,14 @@ Deno.serve(async (req) => {
     const title = text(body.title, 120);
     const startsAt = new Date(String(body.startsAt ?? ""));
     const durationMinutes = Number(body.durationMinutes);
+    const requestedInvitees = Array.isArray(body.invitedMemberUniqueIds) ? body.invitedMemberUniqueIds : [];
     const now = Date.now();
     if (!title) return fail("Enter a meeting title.");
     if (!Number.isFinite(startsAt.getTime()) || startsAt.getTime() < now - 120000 || startsAt.getTime() > now + 366 * 86400000 || !Number.isInteger(durationMinutes) || durationMinutes < 10 || durationMinutes > 240) return fail("Choose a valid start time and a duration from 10 to 240 minutes.");
+    if (requestedInvitees.length > 100) return fail("Choose no more than 100 invited family members.");
+    const invitedMemberUniqueIds = [...new Set(requestedInvitees.map((id) => text(id, 40).toUpperCase()).filter(Boolean))];
+    const inviteeChecks = await Promise.all(invitedMemberUniqueIds.map((uniqueId) => admin.rpc("sajra_member_by_unique_id", { p_unique_id: uniqueId })));
+    if (inviteeChecks.some((check) => check.error || !check.data)) return fail("One or more selected Sajra IDs could not be found.", 400);
     const bytes = new Uint8Array(24); crypto.getRandomValues(bytes);
     const roomCode = `sajra-${Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
     const starts = startsAt.toISOString();
@@ -192,10 +197,11 @@ Deno.serve(async (req) => {
     const { data, error } = await admin.from("sajra_family_meetings").insert({
       room_code: roomCode, title, starts_at: starts, ends_at: ends, status: isLive ? "live" : "scheduled",
       host_type: actor.type, host_member_id: actor.memberId, host_user_id: actor.userId, host_name: actor.name,
+      invited_member_unique_ids: invitedMemberUniqueIds,
       ...(isLive ? { started_at: new Date().toISOString() } : {}),
-    }).select("id,room_code,title,starts_at,ends_at,status,host_type,host_member_id,host_user_id,host_name,created_at,started_at,ended_at").single();
+    }).select("id,room_code,title,starts_at,ends_at,status,host_type,host_member_id,host_user_id,host_name,invited_member_unique_ids,created_at,started_at,ended_at").single();
     if (error || !data) return fail("Could not create the family meeting.", 500);
-    return respond({ meeting: { id: data.id, roomCode: data.room_code, title: data.title, startsAt: data.starts_at, endsAt: data.ends_at, status: data.status, hostType: data.host_type, hostMemberId: data.host_member_id, hostUserId: data.host_user_id, hostName: data.host_name, createdAt: data.created_at, startedAt: data.started_at, endedAt: data.ended_at }, isHost: true });
+    return respond({ meeting: { id: data.id, roomCode: data.room_code, title: data.title, startsAt: data.starts_at, endsAt: data.ends_at, status: data.status, hostType: data.host_type, hostMemberId: data.host_member_id, hostUserId: data.host_user_id, hostName: data.host_name, invitedMemberUniqueIds: data.invited_member_unique_ids ?? [], createdAt: data.created_at, startedAt: data.started_at, endedAt: data.ended_at }, isHost: true });
   }
 
   if (action === "list_family_meetings") {
@@ -203,7 +209,7 @@ Deno.serve(async (req) => {
     const now = new Date().toISOString();
     const { error: expireError } = await admin.from("sajra_family_meetings").update({ status: "ended", ended_at: now }).in("status", ["scheduled", "live"]).lt("ends_at", now);
     if (expireError) return fail("Could not refresh meeting statuses.", 500);
-    const { data, error } = await admin.from("sajra_family_meetings").select("id,room_code,title,starts_at,ends_at,status,host_type,host_member_id,host_user_id,host_name,created_at,started_at,ended_at").order("starts_at", { ascending: false }).limit(100);
+    const { data, error } = await admin.from("sajra_family_meetings").select("id,room_code,title,starts_at,ends_at,status,host_type,host_member_id,host_user_id,host_name,invited_member_unique_ids,created_at,started_at,ended_at").order("starts_at", { ascending: false }).limit(100);
     if (error) return fail("Could not load family meeting history.", 500);
     const ids = (data ?? []).map((meeting) => meeting.id);
     const participants = await meetingParticipants(ids);
@@ -211,7 +217,7 @@ Deno.serve(async (req) => {
     return respond({ meetings: (data ?? []).map((meeting) => ({
       id: meeting.id, roomCode: meeting.room_code, title: meeting.title, startsAt: meeting.starts_at, endsAt: meeting.ends_at,
       status: meeting.status, hostType: meeting.host_type, hostMemberId: meeting.host_member_id, hostUserId: meeting.host_user_id,
-      hostName: meeting.host_name, createdAt: meeting.created_at, startedAt: meeting.started_at, endedAt: meeting.ended_at,
+      hostName: meeting.host_name, invitedMemberUniqueIds: meeting.invited_member_unique_ids ?? [], createdAt: meeting.created_at, startedAt: meeting.started_at, endedAt: meeting.ended_at,
       isHost: (actor.type === "member" && actor.memberId === meeting.host_member_id) || (actor.type === "staff" && actor.userId === meeting.host_user_id),
       participants: participants.filter((participant) => participant.meeting_id === meeting.id).map((participant) => ({ name: participant.display_name, type: participant.participant_type, memberId: participant.member_id, memberUniqueId: participant.member_unique_id, joinedAt: participant.joined_at, leftAt: participant.left_at, joinCount: participant.join_count })),
     })) });

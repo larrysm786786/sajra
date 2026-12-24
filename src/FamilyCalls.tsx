@@ -1,8 +1,9 @@
-﻿import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { Share } from "@capacitor/share";
 import { publicPageUrl } from "./lib";
 import type { Language } from "./types";
+import type { Member } from "./types";
 import { cancelFamilyMeeting, createFamilyMeeting, deleteFamilyMeeting, endFamilyMeeting, joinFamilyMeeting, leaveFamilyMeeting, listFamilyMeetings, type FamilyMeeting, type FamilyMeetingParticipant } from "./familyFeatures";
 import "./FamilyCalls.css";
 
@@ -26,16 +27,25 @@ function roomCode(value: string) {
   return match?.[1] ?? "";
 }
 function authFor(memberId?: number, memberToken?: string) { return memberId && memberToken ? { memberId, memberToken } : {}; }
-function time(value: string, language: Language) { return new Intl.DateTimeFormat(language === "ur" ? "ur-PK" : "en-IN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value)); }
+function time(value: string, language: Language) { return new Intl.DateTimeFormat(language === "ur" ? "ur-PK" : "en-IN", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: true }).format(new Date(value)); }
+function durationLabel(minutes: number, ur: boolean) {
+  const hours = Math.floor(minutes / 60), remainder = minutes % 60;
+  if (!hours) return ur ? `${minutes} منٹ` : `${minutes} min`;
+  if (!remainder) return ur ? `${hours} گھنٹے` : `${hours} hr`;
+  return ur ? `${hours} گھنٹے ${remainder} منٹ` : `${hours} hr ${remainder} min`;
+}
 
-export function FamilyCallsPage({ language, roomCode: routeRoom, isAuthenticated, memberId, memberToken, userName, onJoin, onRequireLogin, onLeave }: {
-  language: Language; roomCode?: string; isAuthenticated: boolean; memberId?: number; memberToken?: string; userName: string;
+export function FamilyCallsPage({ language, members, roomCode: routeRoom, isAuthenticated, memberId, memberToken, userName, onJoin, onRequireLogin, onLeave }: {
+  language: Language; members: Member[]; roomCode?: string; isAuthenticated: boolean; memberId?: number; memberToken?: string; userName: string;
   onJoin: (room: string) => void; onRequireLogin: () => void; onLeave: () => void;
 }) {
   const [meetings, setMeetings] = useState<FamilyMeeting[]>([]);
   const [title, setTitle] = useState("");
   const [start, setStart] = useState(dateInput());
   const [duration, setDuration] = useState(60);
+  const [inviteeSearch, setInviteeSearch] = useState("");
+  const [invitedMemberUniqueIds, setInvitedMemberUniqueIds] = useState<string[]>([]);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -51,10 +61,102 @@ export function FamilyCallsPage({ language, roomCode: routeRoom, isAuthenticated
   const leaving = useRef(false);
   const onLeaveRef = useRef(onLeave);
   const ur = language === "ur";
+  const copy = ur ? {
+    title: "خاندانی ویڈیو کال",
+    memberSignIn: "ویڈیو کال شیڈول کرنے یا شامل ہونے کے لیے فیملی ممبر کے اکاؤنٹ سے لاگ اِن کریں۔",
+    signIn: "فیملی ممبر لاگ اِن",
+    schedule: "فیملی کال شیڈول کریں",
+    scheduleHelp: "عنوان، وقت اور دورانیہ منتخب کریں۔ شیڈول کرنے کے بعد آنے والی کالز سے دعوتی لنک شیئر کریں۔",
+    meetingTitle: "کال کا عنوان",
+    startsAt: "شروع ہونے کا وقت",
+    duration: "دورانیہ",
+    scheduleButton: "میٹنگ شیڈول کریں",
+    scheduling: "شیڈول ہو رہی ہے…",
+    startNow: "ابھی شروع کریں",
+    join: "دعوتی لنک سے شامل ہوں",
+    joinHelp: "فیملی ممبر کی طرف سے بھیجا گیا دعوتی لنک یا کوڈ درج کریں۔ فیملی ممبر لاگ اِن ضروری ہے۔",
+    invite: "دعوتی لنک یا کوڈ",
+    joinButton: "کال میں شامل ہوں",
+    upcoming: "آنے والی کالز",
+    past: "پچھلی کالز",
+    noUpcoming: "ابھی کوئی فیملی کال شیڈول نہیں ہے۔",
+    noPast: "ابھی کوئی پچھلی کال موجود نہیں ہے۔",
+    host: "میزبان: ",
+    participants: "شرکاء",
+    participantList: "شرکاء کی فہرست",
+    noParticipants: "ابھی کوئی شریک شامل نہیں ہوا۔",
+    meetingDeleted: "اس کال اور اس کے شرکاء کی ہسٹری حذف کریں؟",
+    deleteMeeting: "کال حذف کریں",
+    deleteHistory: "ہسٹری حذف کریں",
+    addMeeting: "ویڈیو میٹنگ شامل کریں",
+    dialogTitle: "میٹنگ شیڈول کریں",
+    searchMember: "سجرہ آئی ڈی تلاش کریں",
+    idExample: "مثال: S00128، S00129، S00130",
+    noMatches: "اس سجرہ آئی ڈی سے کوئی ممبر نہیں ملا۔",
+    invitees: "دعوت دیے گئے سجرہ آئی ڈیز",
+    inviteCode: "دعوتی لنک یا سجرہ کوڈ",
+    noInvitees: "کوئی سجرہ آئی ڈی منتخب نہیں کی گئی۔",
+    joinOpensSoon: "کال شروع ہونے سے 15 منٹ پہلے شامل ہو سکتے ہیں۔",
+    scheduled: "شیڈول ہے",
+    live: "جاری ہے",
+    startAt: "شروع ہونے کا وقت:",
+    sajraIds: "سجرہ آئی ڈی:",
+    callDuration: "دورانیہ:",
+    shareInvite: "دعوت شیئر کریں"
+  } : {
+    title: "Family video call",
+    memberSignIn: "Sign in with your family member account to schedule or join a call.",
+    signIn: "Family member sign in",
+    schedule: "Schedule a family call",
+    scheduleHelp: "Choose a title, time and duration. After scheduling, share the invite link from Upcoming calls.",
+    meetingTitle: "Meeting title",
+    startsAt: "Start at",
+    duration: "Duration",
+    scheduleButton: "Schedule meeting",
+    scheduling: "Scheduling…",
+    startNow: "Start now",
+    join: "Join with an invite",
+    joinHelp: "Paste the invite link or code shared by a family member. Family member sign-in is required.",
+    invite: "Invite link or code",
+    joinButton: "Join meeting",
+    upcoming: "Upcoming calls",
+    past: "Past calls",
+    noUpcoming: "No family calls are scheduled yet.",
+    noPast: "There are no past calls yet.",
+    host: "Hosted by: ",
+    participants: "participants",
+    participantList: "Participant list",
+    noParticipants: "No one has joined yet.",
+    meetingDeleted: "Delete this call and its participant history?",
+    deleteMeeting: "Delete call",
+    deleteHistory: "Delete history",
+    addMeeting: "Add video meeting",
+    dialogTitle: "Schedule a Meeting",
+    searchMember: "Search Sajra ID",
+    idExample: "For example: S00128, S00129, S00130",
+    noMatches: "No family member found for that Sajra ID.",
+    invitees: "Invited Sajra IDs",
+    inviteCode: "Invite link or Sajra code",
+    noInvitees: "No Sajra IDs selected.",
+    joinOpensSoon: "You can join 15 minutes before the call starts.",
+    scheduled: "Scheduled",
+    live: "Live",
+    startAt: "Start at:",
+    sajraIds: "Sajra ID:",
+    callDuration: "Duration:",
+    shareInvite: "Share invite"
+  };
   const auth = authFor(memberId, memberToken);
   const room = routeRoom ? roomCode(routeRoom) : "";
+  const matchingMembers = inviteeSearch.trim() ? members.filter((member) => member.uniqueId?.toLowerCase().includes(inviteeSearch.trim().toLowerCase()) && !invitedMemberUniqueIds.includes(member.uniqueId!)).slice(0, 8) : [];
 
   useEffect(() => { onLeaveRef.current = onLeave; }, [onLeave]);
+  useEffect(() => {
+    if (!scheduleOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape" && !busy) setScheduleOpen(false); };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [scheduleOpen, busy]);
   const refresh = useCallback(async () => {
     if (!isAuthenticated) return;
     try { setMeetings(await listFamilyMeetings(auth)); }
@@ -123,8 +225,8 @@ export function FamilyCallsPage({ language, roomCode: routeRoom, isAuthenticated
     if (!title.trim()) { setError(ur ? "میٹنگ کا نام درج کریں۔" : "Enter a meeting title."); return; }
     setBusy(true); setError(""); setMessage("");
     try {
-      const created = await createFamilyMeeting({ ...auth, title: title.trim(), startsAt: now ? new Date().toISOString() : new Date(start).toISOString(), durationMinutes: duration });
-      setTitle(""); await refresh();
+      const created = await createFamilyMeeting({ ...auth, title: title.trim(), startsAt: now ? new Date().toISOString() : new Date(start).toISOString(), durationMinutes: duration, invitedMemberUniqueIds });
+      setTitle(""); setInviteeSearch(""); setInvitedMemberUniqueIds([]); setScheduleOpen(false); await refresh();
       if (now) onJoin(created.roomCode);
       else setMessage(ur ? "میٹنگ شیڈول ہو گئی۔" : "Meeting scheduled.");
     } catch (e) { setError(e instanceof Error ? e.message : "Could not schedule the meeting."); }
@@ -138,7 +240,7 @@ export function FamilyCallsPage({ language, roomCode: routeRoom, isAuthenticated
     finally { setBusy(false); }
   }
   async function removeHistory(item: FamilyMeeting) {
-    if (!window.confirm(ur ? "میٹنگ اور شرکاء کی ہسٹری حذف کریں؟" : "Delete this meeting and its participant history?")) return;
+    if (!window.confirm(copy.meetingDeleted)) return;
     setBusy(true);
     try { await deleteFamilyMeeting(item.id, auth); await refresh(); }
     catch (e) { setError(e instanceof Error ? e.message : "Could not delete meeting history."); }
@@ -156,7 +258,7 @@ export function FamilyCallsPage({ language, roomCode: routeRoom, isAuthenticated
     finally { setBusy(false); }
   }
 
-  if (!isAuthenticated) return <section className="section family-call-page"><div className="family-call-intro"><span className="eyebrow">APNA SAJRA</span><h1 className="section-title" style={{ marginTop: 12 }}>{ur ? "خاندانی ویڈیو میٹنگ" : "Family video meeting"}</h1><p className="section-subtitle">{ur ? "میٹنگ شیڈول کرنے یا شامل ہونے کے لیے سجرہ میں لاگ اِن کریں۔" : "Sign in with your Sajra account to schedule or join a family meeting."}</p></div><button className="btn" type="button" onClick={onRequireLogin}>{ur ? "لاگ اِن کریں" : "Sign in to Sajra"}</button></section>;
+  if (!isAuthenticated) return <section className="section family-call-page"><div className="family-call-intro"><span className="eyebrow">APNA SAJRA</span><h1 className="section-title" style={{ marginTop: 12 }}>{copy.title}</h1><p className="section-subtitle">{copy.memberSignIn}</p></div><button className="btn" type="button" onClick={onRequireLogin}>{copy.signIn}</button></section>;
 
   if (room) return <section className="section family-call-page family-call-active">
     <div className="section-head family-call-heading"><div><span className="eyebrow">APNA SAJRA</span><h1 className="section-title" style={{ marginTop: 12 }}>{meeting?.title || (ur ? "خاندانی ویڈیو میٹنگ" : "Family video meeting")}</h1><p className="section-subtitle">{meeting ? (ur ? "میزبان: " : "Host: ") + meeting.hostName : ur ? "آپ کے اکاؤنٹ کی تصدیق ہو رہی ہے۔" : "Verifying your Sajra account…"}</p></div><div className="family-call-actions"><button className="btn-ghost" type="button" onClick={() => void share(room)}>{ur ? "دعوت شیئر کریں" : "Share invite"}</button>{isHost ? <button className="btn-ghost danger" disabled={busy} type="button" onClick={() => void endMeeting()}>{ur ? "میٹنگ ختم کریں" : "End meeting"}</button> : <button className="btn-ghost" type="button" onClick={() => void leaveCall()}>{ur ? "میٹنگ چھوڑیں" : "Leave meeting"}</button>}</div></div>
@@ -168,13 +270,20 @@ export function FamilyCallsPage({ language, roomCode: routeRoom, isAuthenticated
   const upcoming = meetings.filter(m => m.status === "scheduled" || m.status === "live");
   const history = meetings.filter(m => m.status === "ended" || m.status === "cancelled");
   return <section className="section family-call-page">
-    <div className="family-call-intro"><span className="eyebrow">APNA SAJRA</span><h1 className="section-title" style={{ marginTop: 12 }}>{ur ? "خاندانی ویڈیو میٹنگ" : "Family video meeting"}</h1><p className="section-subtitle">{ur ? "میٹنگ شیڈول کریں یا اپنے خاندان کے دعوتی لنک سے شامل ہوں۔" : "Schedule a meeting or join using your family's invite link."}</p></div>
-    <div className="family-call-options">
-      <article className="family-call-option"><span className="family-call-option-icon" aria-hidden="true">◉</span><h2>{ur ? "میٹنگ شیڈول کریں" : "Schedule a meeting"}</h2><label className="family-call-code-label" htmlFor="family-call-title">{ur ? "میٹنگ کا نام" : "Meeting title"}</label><input id="family-call-title" className="field" value={title} onChange={e => setTitle(e.target.value)} maxLength={120} placeholder={ur ? "مثال: خاندانی ملاقات" : "For example: Family get-together"} /><label className="family-call-code-label" htmlFor="family-call-start">{ur ? "شروع ہونے کا وقت" : "Starts at"}</label><input id="family-call-start" className="field" type="datetime-local" min={dateInput(0)} value={start} onChange={e => setStart(e.target.value)} /><label className="family-call-code-label" htmlFor="family-call-duration">{ur ? "دورانیہ" : "Duration"}</label><select id="family-call-duration" className="field" value={duration} onChange={e => setDuration(Number(e.target.value))}><option value={30}>{ur ? "30 منٹ" : "30 minutes"}</option><option value={60}>{ur ? "1 گھنٹہ" : "1 hour"}</option><option value={90}>{ur ? "90 منٹ" : "90 minutes"}</option><option value={120}>{ur ? "2 گھنٹے" : "2 hours"}</option><option value={240}>{ur ? "4 گھنٹے" : "4 hours"}</option></select><div className="family-call-actions"><button className="btn" disabled={busy || !title.trim()} type="button" onClick={() => void schedule()}>{busy ? (ur ? "محفوظ ہو رہا ہے…" : "Scheduling…") : ur ? "میٹنگ شیڈول کریں" : "Schedule meeting"}</button><button className="btn-ghost" disabled={busy || !title.trim()} type="button" onClick={() => void schedule(true)}>{ur ? "ابھی شروع کریں" : "Start now"}</button></div></article>
-      <article className="family-call-option"><span className="family-call-option-icon" aria-hidden="true">↗</span><h2>{ur ? "میٹنگ میں شامل ہوں" : "Join a meeting"}</h2><p>{ur ? "دعوتی لنک یا کوڈ درج کریں۔ سجرہ لاگ اِن ضروری ہے۔" : "Enter an invite link or code. Sajra sign-in is required."}</p><label className="family-call-code-label" htmlFor="family-call-code">{ur ? "دعوتی لنک یا کوڈ" : "Invite link or code"}</label><input id="family-call-code" className="field" value={code} onChange={e => setCode(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && roomCode(code)) onJoin(roomCode(code)); }} placeholder="Paste a Sajra meeting link" autoComplete="off" /><button className="btn-ghost" disabled={!roomCode(code)} type="button" onClick={() => onJoin(roomCode(code))}>{ur ? "شامل ہوں" : "Join meeting"}</button></article>
-    </div>
-    {error && <p className="family-call-error" role="alert">{error}</p>}{message && <p className="notice success family-call-message" role="status">{message}</p>}
-    <section className="family-call-list-section"><h2>{ur ? "آنے والی میٹنگز" : "Upcoming meetings"}</h2>{upcoming.length ? <div className="family-call-meeting-list">{upcoming.map(m => { const canJoin = m.status === "live" || Date.now() >= Date.parse(m.startsAt) - 15 * 60000; return <article className="family-call-meeting-card" key={m.id}><div className="family-call-meeting-main"><h3>{m.title}</h3><p>{time(m.startsAt, language)} · {Math.round((Date.parse(m.endsAt) - Date.parse(m.startsAt)) / 60000)} {ur ? "منٹ" : "min"}</p><p>{ur ? "میزبان: " : "Host: "}{m.hostName} · {m.participants.length} {ur ? "شرکاء" : "participants"}</p></div><div className="family-call-actions"><button className="btn" disabled={busy} type="button" onClick={() => canJoin ? onJoin(m.roomCode) : void share(m.roomCode)}>{canJoin ? (ur ? "میٹنگ میں شامل ہوں" : "Join meeting") : (ur ? "دعوت شیئر کریں" : "Share invite")}</button>{m.status === "scheduled" && m.isHost && <button className="btn-ghost danger" disabled={busy} type="button" onClick={() => void cancel(m)}>{ur ? "منسوخ کریں" : "Cancel"}</button>}</div><details className="family-call-participant-history"><summary>{ur ? "شرکاء کی فہرست" : "Participant list"} ({m.participants.length})</summary>{m.participants.length ? <ul>{m.participants.map((p, i) => <li key={p.name + i}>{p.name}{p.memberUniqueId ? " · " + p.memberUniqueId : ""}</li>)}</ul> : <p>{ur ? "ابھی کوئی شرکاء نہیں۔" : "No participants yet."}</p>}</details></article>; })}</div> : <p className="family-call-empty">{ur ? "ابھی کوئی آنے والی میٹنگ نہیں۔" : "No upcoming meetings."}</p>}</section>
-    <section className="family-call-list-section"><h2>{ur ? "میٹنگ ہسٹری" : "Meeting history"}</h2>{history.length ? <div className="family-call-meeting-list">{history.map(m => <article className="family-call-meeting-card" key={m.id}><div className="family-call-meeting-main"><h3>{m.title}</h3><p>{time(m.startsAt, language)} · {m.status}</p><p>{ur ? "میزبان: " : "Host: "}{m.hostName} · {m.participants.length} {ur ? "شرکاء" : "participants"}</p></div><details className="family-call-participant-history"><summary>{ur ? "شرکاء کی فہرست" : "Participant list"} ({m.participants.length})</summary>{m.participants.length ? <ul>{m.participants.map((p, i) => <li key={p.name + i}>{p.name}{p.memberUniqueId ? " · " + p.memberUniqueId : ""}</li>)}</ul> : <p>{ur ? "کوئی ریکارڈ نہیں۔" : "No participant record."}</p>}</details>{m.isHost && <button className="btn-ghost danger" disabled={busy} type="button" onClick={() => void removeHistory(m)}>{ur ? "ہسٹری حذف کریں" : "Delete history"}</button>}</article>)}</div> : <p className="family-call-empty">{ur ? "ابھی کوئی میٹنگ ہسٹری نہیں۔" : "No meeting history yet."}</p>}</section>
+    <div className="family-call-intro"><span className="eyebrow">APNA SAJRA</span><h1 className="section-title" style={{ marginTop: 12 }}>{copy.title}</h1><p className="section-subtitle">{ur ? "اپنے خاندان کے لیے ویڈیو کال شیڈول کریں یا دعوتی لنک سے شامل ہوں۔" : "Schedule a video call for your family or join with an invite link."}</p></div>
+    <button className="btn family-call-add-button" type="button" onClick={() => { setError(""); setScheduleOpen(true); }}>{copy.addMeeting}</button>
+    {scheduleOpen ? <div className="family-call-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setScheduleOpen(false); }}><section className="family-call-modal" role="dialog" aria-modal="true" aria-labelledby="family-call-dialog-title" dir={ur ? "rtl" : "ltr"}>
+      <div className="family-call-modal-heading"><h2 id="family-call-dialog-title">{copy.dialogTitle}</h2><button className="popup-close-button" type="button" disabled={busy} aria-label={ur ? "بند کریں" : "Close"} onClick={() => setScheduleOpen(false)}>×</button></div>
+      <label className="family-call-code-label" htmlFor="family-call-title">{copy.meetingTitle}</label><input id="family-call-title" className="field" value={title} onChange={e => setTitle(e.target.value)} maxLength={120} placeholder={ur ? "مثال: خاندانی ملاقات" : "For example: Family get-together"} />
+      <label className="family-call-code-label" htmlFor="family-call-start">{copy.startsAt}</label><input id="family-call-start" className="field" type="datetime-local" min={dateInput(0)} value={start} onChange={e => setStart(e.target.value)} />
+      <label className="family-call-code-label" htmlFor="family-call-invitees">{copy.searchMember}</label><input id="family-call-invitees" className="field" value={inviteeSearch} onChange={e => setInviteeSearch(e.target.value)} placeholder={copy.idExample} autoComplete="off" />
+      {inviteeSearch.trim() ? <div className="family-call-member-results">{matchingMembers.length ? matchingMembers.map((member) => <button key={member.id} type="button" onClick={() => { if (member.uniqueId) setInvitedMemberUniqueIds(current => [...current, member.uniqueId!]); setInviteeSearch(""); }}><strong>{member.uniqueId}</strong><span>{member.name}</span></button>) : <p>{copy.noMatches}</p>}</div> : <small className="family-call-field-help">{copy.idExample}</small>}
+      {invitedMemberUniqueIds.length ? <div className="family-call-invitee-chips" aria-label={copy.invitees}>{invitedMemberUniqueIds.map((uniqueId) => <button key={uniqueId} type="button" onClick={() => setInvitedMemberUniqueIds(current => current.filter(id => id !== uniqueId))}>{uniqueId} <span aria-hidden="true">×</span></button>)}</div> : <small className="family-call-field-help">{copy.noInvitees}</small>}
+      <label className="family-call-code-label" htmlFor="family-call-duration">{copy.duration}</label><select id="family-call-duration" className="field" value={duration} onChange={e => setDuration(Number(e.target.value))}><option value={30}>{ur ? "30 منٹ" : "30 minutes"}</option><option value={60}>{ur ? "1 گھنٹہ" : "1 hour"}</option><option value={90}>{ur ? "90 منٹ" : "90 minutes"}</option><option value={120}>{ur ? "2 گھنٹے" : "2 hours"}</option><option value={240}>{ur ? "4 گھنٹے" : "4 hours"}</option></select>
+      <div className="family-call-actions"><button className="btn" disabled={busy || !title.trim()} type="button" onClick={() => void schedule()}>{busy ? copy.scheduling : copy.scheduleButton}</button><button className="btn-ghost" disabled={busy || !title.trim()} type="button" onClick={() => void schedule(true)}>{copy.startNow}</button></div>
+      {error && <p className="family-call-error" role="alert">{error}</p>}
+    </section></div> : null}    {message && <p className="notice success family-call-message" role="status">{message}</p>}
+    <section className="family-call-list-section"><h2>{copy.upcoming}</h2>{upcoming.length ? <div className="family-call-meeting-list">{upcoming.map(m => { const canJoin = m.status === "live" || Date.now() >= Date.parse(m.startsAt) - 15 * 60000; const minutes = Math.round((Date.parse(m.endsAt) - Date.parse(m.startsAt)) / 60000); return <article className="family-call-meeting-card" key={m.id}><div className="family-call-meeting-main"><h3>{m.title}</h3><p>{copy.startAt} {time(m.startsAt, language)}</p><p>{copy.sajraIds} {m.invitedMemberUniqueIds?.length ? m.invitedMemberUniqueIds.join(", ") : copy.noInvitees}</p><p>{copy.callDuration} {durationLabel(minutes, ur)}</p><p>{copy.inviteCode} <code className="family-call-room-code">{m.roomCode}</code></p><p>{copy.host}{m.hostName} · {m.participants.length} {copy.participants}</p></div><div className="family-call-actions"><button className="btn" disabled={busy || !canJoin} type="button" onClick={() => onJoin(m.roomCode)}>{copy.joinButton}</button><button className="btn-ghost" disabled={busy} type="button" onClick={() => void share(m.roomCode)}>{copy.shareInvite}</button>{m.status === "scheduled" && m.isHost && <><button className="btn-ghost danger" disabled={busy} type="button" onClick={() => void cancel(m)}>{ur ? "منسوخ کریں" : "Cancel"}</button><button className="btn-ghost danger" disabled={busy} type="button" onClick={() => void removeHistory(m)}>{copy.deleteMeeting}</button></>}</div>{!canJoin ? <small className="family-call-field-help">{copy.joinOpensSoon}</small> : null}<details className="family-call-participant-history"><summary>{copy.participantList} ({m.participants.length})</summary>{m.participants.length ? <ul>{m.participants.map((p, i) => <li key={p.name + i}>{p.name}{p.memberUniqueId ? " · " + p.memberUniqueId : ""}</li>)}</ul> : <p>{copy.noParticipants}</p>}</details></article>; })}</div> : <p className="family-call-empty">{copy.noUpcoming}</p>}</section>
+    <section className="family-call-list-section"><h2>{copy.past}</h2>{history.length ? <div className="family-call-meeting-list">{history.map(m => <article className="family-call-meeting-card" key={m.id}><div className="family-call-meeting-main"><h3>{m.title}</h3><p>{copy.startAt} {time(m.startsAt, language)}</p><p>{copy.sajraIds} {m.invitedMemberUniqueIds?.length ? m.invitedMemberUniqueIds.join(", ") : copy.noInvitees}</p><p>{copy.callDuration} {durationLabel(Math.round((Date.parse(m.endsAt) - Date.parse(m.startsAt)) / 60000), ur)}</p><p>{ur ? "حالت: " : "Status: "}{m.status === "ended" ? (ur ? "ختم ہو گئی" : "Ended") : (ur ? "منسوخ" : "Cancelled")}</p></div><details className="family-call-participant-history"><summary>{copy.participantList} ({m.participants.length})</summary>{m.participants.length ? <ul>{m.participants.map((p, i) => <li key={p.name + i}>{p.name}{p.memberUniqueId ? " · " + p.memberUniqueId : ""}</li>)}</ul> : <p>{copy.noParticipants}</p>}</details>{m.isHost && <button className="btn-ghost danger" disabled={busy} type="button" onClick={() => void removeHistory(m)}>{copy.deleteHistory}</button>}</article>)}</div> : <p className="family-call-empty">{copy.noPast}</p>}</section>
   </section>;
 }
