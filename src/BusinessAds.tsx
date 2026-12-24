@@ -164,8 +164,11 @@ export function AppFullscreenAd() {
       } catch { /* Retry in case the connection is temporarily unavailable. */ }
     };
     void checkForAd();
-    refreshTimer = window.setInterval(() => void checkForAd(), 30000);
-    return () => { cancelled = true; if (showTimer !== undefined) window.clearTimeout(showTimer); if (refreshTimer !== undefined) window.clearInterval(refreshTimer); };
+    refreshTimer = window.setInterval(() => void checkForAd(), 2 * 60_000);
+    const refreshWhenVisible = () => { if (document.visibilityState === "visible") void checkForAd(); };
+    window.addEventListener("focus", refreshWhenVisible);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    return () => { cancelled = true; if (showTimer !== undefined) window.clearTimeout(showTimer); if (refreshTimer !== undefined) window.clearInterval(refreshTimer); window.removeEventListener("focus", refreshWhenVisible); document.removeEventListener("visibilitychange", refreshWhenVisible); };
   }, []);
   useEffect(() => {
     if (!open) return;

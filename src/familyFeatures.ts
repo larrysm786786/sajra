@@ -14,18 +14,29 @@ export type QuizWinnerRecord = { id: string; sourceCompetitionId: string; title:
 export type SavingsCommitteeParticipant = { participantId: string; participantType: "member" | "guest"; memberId: number | null; memberName: string; fatherName?: string | null; phone?: string | null; status: string; drawNumber: number | null };
 export type SavingsCommittee = { id: string; title: string; description: string | null; installmentAmount: number; startsOn: string; status: "enrolling" | "active" | "completed" | "paused" | "cancelled"; participants: SavingsCommitteeParticipant[]; cycle: Array<{ cycleNumber: number; participantId: string; participantType: "member" | "guest"; memberId: number | null; memberName: string; fatherName?: string | null; phone?: string | null; amount: number; upiId?: string | null; paid: boolean; payoutPaid: boolean; contributions: Array<{participantId:string;participantType:"member"|"guest";memberId:number|null;memberName:string;amount:number;received:boolean;paymentSubmitted?:boolean;paymentReference?:string|null}> }> };
 
+const pendingListRequests = new Map<string, Promise<Record<string, unknown>>>();
+
 async function invoke(action: string, payload: Record<string, unknown> = {}) {
   const supabase = getSupabaseClient();
   if (!supabase) throw new Error("Sajra needs an online Supabase connection for this feature.");
-  const { data, error } = await supabase.functions.invoke("sajra-family-features", { body: { action, ...payload } });
-  if (error) {
-    const response = (error as { context?: Response }).context;
-    const result = response?.json ? await response.json().catch(() => null) : null;
-    throw new Error(result?.error ? String(result.error) : error.message);
-  }
-  if (!data || typeof data !== "object") throw new Error("The Sajra feature service returned an invalid response.");
-  if (data.error) throw new Error(String(data.error));
-  return data as Record<string, unknown>;
+  const coalesce = action.startsWith("list_");
+  const requestKey = coalesce ? `${action}:${JSON.stringify(payload)}` : "";
+  const pending = coalesce ? pendingListRequests.get(requestKey) : undefined;
+  if (pending) return pending;
+  const request = (async () => {
+    const { data, error } = await supabase.functions.invoke("sajra-family-features", { body: { action, ...payload } });
+    if (error) {
+      const response = (error as { context?: Response }).context;
+      const result = response?.json ? await response.json().catch(() => null) : null;
+      throw new Error(result?.error ? String(result.error) : error.message);
+    }
+    if (!data || typeof data !== "object") throw new Error("The Sajra feature service returned an invalid response.");
+    if (data.error) throw new Error(String(data.error));
+    return data as Record<string, unknown>;
+  })();
+  if (coalesce) pendingListRequests.set(requestKey, request);
+  try { return await request; }
+  finally { if (coalesce && pendingListRequests.get(requestKey) === request) pendingListRequests.delete(requestKey); }
 }
 
 export async function listBusinessAds(includeInactive = false) {

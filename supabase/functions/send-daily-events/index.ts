@@ -121,9 +121,9 @@ Deno.serve(async (req) => {
 
   try {
     const admin = createClient(url, serviceRoleKey);
-    const { data, error } = await admin.from("sajra_state").select("state").eq("id", "main").maybeSingle();
+    const { data, error } = await admin.rpc("sajra_member_directory");
     if (error) return fail(`Could not read family data: ${error.message}`, 500);
-    const members = Array.isArray((data?.state as { members?: unknown })?.members) ? ((data!.state as { members: Member[] }).members) : [];
+    const members = Array.isArray(data) ? (data as Member[]) : [];
 
     const [month, day] = todayInPakistan();
     const birthdays = members.filter((member) => matchesToday(member.dob, month, day));

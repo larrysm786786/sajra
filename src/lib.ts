@@ -90,12 +90,23 @@ export function loadState(): AppState {
  * adding a member's photo, the single biggest addition to that JSON. Best-effort only: if the
  * local cache can't be written, the app keeps working purely off Supabase.
  */
-export function saveState(state: AppState): void {
+export function saveState(state: AppState): boolean {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    return true;
   } catch {
     // Quota exceeded or storage blocked - not fatal, Supabase already has (or will get) this save.
+    return false;
   }
+}
+
+export function hasCachedState(): boolean {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as unknown;
+    return Boolean(parsed && typeof parsed === "object" && !Array.isArray(parsed));
+  } catch { return false; }
 }
 
 export function nextId<T extends { id: number }>(items: T[]): number {

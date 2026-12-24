@@ -62,10 +62,10 @@ Deno.serve(async (request) => {
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     if (!serviceRoleKey || !data.user.email) return respond({ error: "Could not verify analytics permission." }, 503);
     const admin = createClient(url, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
-    const { data: archive, error: archiveError } = await admin.from("sajra_state").select("state").eq("id", "main").maybeSingle();
-    if (archiveError || !archive?.state) return respond({ error: "Could not verify analytics permission." }, 500);
+    const { data: archive, error: archiveError } = await admin.from("sajra_state").select("users:state->users").eq("id", "main").maybeSingle();
+    if (archiveError || !archive) return respond({ error: "Could not verify analytics permission." }, 500);
     const email = data.user.email.trim().toLowerCase();
-    const canManageAnalytics = archive.state.users?.some((entry: { email?: string; permissions?: { manageAnalytics?: boolean } }) =>
+    const canManageAnalytics = archive.users?.some((entry: { email?: string; permissions?: { manageAnalytics?: boolean } }) =>
       entry.email?.trim().toLowerCase() === email && entry.permissions?.manageAnalytics === true
     );
     if (!canManageAnalytics) return respond({ error: "Your account does not have permission to view live visitor locations." }, 403);

@@ -124,11 +124,11 @@ Deno.serve(async (req) => {
   // not an authorization boundary. Read the editor directory with service role so RLS cannot
   // accidentally turn a missing row into an authorization bypass.
   const directory = createClient(url, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
-  const { data: archive, error: archiveError } = await directory.from("sajra_state").select("state").eq("id", "main").maybeSingle();
-  if (archiveError || !archive?.state || !me.email) return fail("Could not verify live-stream permissions.", 500);
+  const { data: archive, error: archiveError } = await directory.from("sajra_state").select("users:state->users").eq("id", "main").maybeSingle();
+  if (archiveError || !archive || !me.email) return fail("Could not verify live-stream permissions.", 500);
   const email = me.email.trim().toLowerCase();
   const appRole = String(me.app_metadata?.role ?? "").trim().toLowerCase();
-  const directoryUser = (archive.state.users ?? []).find((entry: { email?: string }) => entry.email?.trim().toLowerCase() === email);
+  const directoryUser = (archive.users ?? []).find((entry: { email?: string }) => entry.email?.trim().toLowerCase() === email);
   const directoryRole = String(directoryUser?.role ?? "").trim().toLowerCase();
   const isEditor = appRole === "editor" || appRole === "contributor" || (!appRole && (directoryRole === "editor" || directoryRole === "contributor"));
   if (isEditor && directoryUser?.permissions?.addLiveStreaming !== true) {

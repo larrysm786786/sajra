@@ -37,6 +37,7 @@ import {
   importJson,
   isRoot,
   loadState,
+  hasCachedState,
   membersCsvTemplate,
   nextId,
   nextUniqueId,
@@ -64,6 +65,9 @@ import {
   listMfaFactors,
   loadSupabaseState,
   loadSupabaseStateUpdatedAt,
+  loadCachedRemoteStateVersion,
+  clearCachedRemoteStateVersion,
+  saveCachedRemoteStateVersion,
   logVisit,
   manageAuthUser,
   mfaStepUpRequired,
@@ -159,8 +163,11 @@ function HeaderQuizCountdown({ language }: { language: Language }) {
     let active = true;
     const refresh = () => { void listCompetitions({ guestToken: getQuizGuestToken() }).then(rows => { if (active) setCompetitions(rows.filter(item => item && typeof item.id === "string")); }).catch(() => {}); };
     refresh();
-    const timer = window.setInterval(refresh, 30000);
-    return () => { active = false; window.clearInterval(timer); };
+    const timer = window.setInterval(refresh, 2 * 60_000);
+    const onVisible = () => { if (document.visibilityState === "visible") refresh(); };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener("focus", refresh); document.removeEventListener("visibilitychange", onVisible); };
   }, []);
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(timer); }, []);
   useEffect(() => {
@@ -1503,7 +1510,9 @@ export default function App() {
     // Keep localStorage writes out of the immediate render/update path. The archive can include
     // hundreds of compressed photos, so serializing and writing it synchronously for every state
     // change can briefly freeze both the browser and the Android WebView.
-    const cacheTimer = window.setTimeout(() => saveState(state), 250);
+    const cacheTimer = window.setTimeout(() => {
+      if (saveState(state) && syncedRef.current && state !== syncedRef.current.state) clearCachedRemoteStateVersion();
+    }, 250);
     return () => window.clearTimeout(cacheTimer);
   }, [state]);
 
@@ -1550,6 +1559,21 @@ export default function App() {
       const localHasData = hasMeaningfulData(localSnapshot);
 
       try {
+        const latestUpdatedAt = await loadSupabaseStateUpdatedAt();
+        if (cancelled) return;
+        const cachedUpdatedAt = loadCachedRemoteStateVersion();
+        if (latestUpdatedAt && latestUpdatedAt === cachedUpdatedAt && localHasData && hasCachedState()) {
+          remoteUpdatedAtRef.current = latestUpdatedAt;
+          syncedRef.current = { json: JSON.stringify(localSnapshot), state: localSnapshot };
+          setSyncStatus("ready");
+          setSyncMessageKey("loadedShared");
+          if (!sessionStorage.getItem(VISIT_SESSION_KEY)) {
+            sessionStorage.setItem(VISIT_SESSION_KEY, "1");
+            setState((current) => ({ ...current, visitorCount: (current.visitorCount ?? 0) + 1 }));
+            void logVisit();
+          }
+          return;
+        }
         const remote = await loadSupabaseState();
         if (cancelled) return;
 
@@ -1560,7 +1584,7 @@ export default function App() {
 
         if (remote && remoteHasData) {
           setState(remote.state);
-          saveState(remote.state);
+          if (saveState(remote.state)) saveCachedRemoteStateVersion(remote.updatedAt);
           syncedRef.current = { json: JSON.stringify(remote.state), state: remote.state };
           setSyncMessageKey("loadedShared");
         } else if (localHasData) {
@@ -1601,7 +1625,7 @@ export default function App() {
   useEffect(() => {
     if (!supabaseConfigured) return;
     void sendPresenceHeartbeat();
-    const interval = window.setInterval(() => void sendPresenceHeartbeat(), 45000);
+    const interval = window.setInterval(() => void sendPresenceHeartbeat(), 90_000);
     return () => window.clearInterval(interval);
   }, [supabaseConfigured]);
 
@@ -1630,6 +1654,7 @@ export default function App() {
             ? await publishInitialState(attempt)
             : await saveSupabaseState(attempt, remoteUpdatedAtRef.current);
         remoteUpdatedAtRef.current = updatedAt;
+        if (saveState(attempt)) saveCachedRemoteStateVersion(updatedAt);
         syncedRef.current = { json, state: attempt };
         setSyncStatus("ready");
         setSyncMessageKey(tries > 0 ? "conflictMerged" : "changesSaved");
@@ -1695,6 +1720,7 @@ export default function App() {
           const merged = mergeStates(syncedRef.current?.state ?? remote.state, stateRef.current, remote.state);
           remoteUpdatedAtRef.current = remote.updatedAt;
           syncedRef.current = { json: remoteJson, state: remote.state };
+          if (JSON.stringify(merged) === remoteJson && saveState(merged)) saveCachedRemoteStateVersion(remote.updatedAt);
           setState(merged);
           setSyncStatus("ready");
           setSyncMessageKey("loadedShared");
@@ -1721,7 +1747,7 @@ export default function App() {
         void refreshFromSupabase(false, true);
       }
     };
-    const interval = window.setInterval(refreshWhenVisible, 30_000);
+    const interval = window.setInterval(refreshWhenVisible, 2 * 60_000);
     window.addEventListener("focus", refreshWhenVisible);
     window.addEventListener("online", refreshWhenVisible);
     document.addEventListener("visibilitychange", refreshWhenVisible);

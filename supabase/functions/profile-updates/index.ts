@@ -61,9 +61,11 @@ Deno.serve(async (req) => {
     const { data: { user }, error } = await caller.auth.getUser();
     if (error || !user) return fail("Sign in to issue member access.", 401);
     const role = String(user.app_metadata?.role ?? "").toLowerCase(), email = user.email?.trim().toLowerCase();
-    const { data: archive, error: archiveError } = await admin.from("sajra_state").select("state").eq("id", "main").maybeSingle();
+    const { data: archive, error: archiveError } = await admin.from("sajra_state").select("users:state->users").eq("id", "main").maybeSingle();
     if (archiveError || !archive) return fail("Could not load the Sajra archive.", 500);
-    const directoryUser = (archive.state?.users ?? []).find((entry: { email?: string }) => entry.email?.trim().toLowerCase() === email);
+    const { data: members, error: membersError } = await admin.rpc("sajra_member_directory");
+    if (membersError) return fail("Could not load the Sajra archive.", 500);
+    const directoryUser = (archive.users ?? []).find((entry: { email?: string }) => entry.email?.trim().toLowerCase() === email);
     const directoryRole = String(directoryUser?.role ?? "").toLowerCase();
     const isEditor = role === "editor" || role === "contributor" || (!role && (directoryRole === "editor" || directoryRole === "contributor"));
     const canEdit = !isEditor || directoryUser?.permissions?.editMember === true || (directoryRole === "contributor" && directoryUser?.permissions?.editMember === undefined);
@@ -71,7 +73,7 @@ Deno.serve(async (req) => {
     const { data: existing, error: existingError } = await admin.from("member_profile_access").select("member_id");
     if (existingError) return fail("Could not check existing member access.", 500);
     const existingIds = new Set((existing ?? []).map((row) => Number(row.member_id)));
-    const missing = (archive.state?.members ?? []).filter((member: { id?: number; uniqueId?: string }) => Number.isSafeInteger(member.id) && member.uniqueId && !existingIds.has(member.id));
+    const missing = (members ?? []).filter((member: { id?: number; uniqueId?: string }) => Number.isSafeInteger(member.id) && member.uniqueId && !existingIds.has(member.id));
     const codes = missing.map((member: { id: number; uniqueId: string; name: string }) => ({ memberId: member.id, uniqueId: member.uniqueId, name: member.name, setupCode: randomToken(18) }));
     if (codes.length) {
       const now = new Date().toISOString();
@@ -91,15 +93,16 @@ Deno.serve(async (req) => {
     if (error || !user) return fail("Sign in to issue member access.", 401);
     const role = String(user.app_metadata?.role ?? "").toLowerCase();
     const email = user.email?.trim().toLowerCase();
-    const { data: archive, error: archiveError } = await admin.from("sajra_state").select("state").eq("id", "main").maybeSingle();
+    const { data: archive, error: archiveError } = await admin.from("sajra_state").select("users:state->users").eq("id", "main").maybeSingle();
     if (archiveError || !archive) return fail("Could not load the Sajra archive.", 500);
-    const directoryUser = (archive.state?.users ?? []).find((entry: { email?: string }) => entry.email?.trim().toLowerCase() === email);
+    const directoryUser = (archive.users ?? []).find((entry: { email?: string }) => entry.email?.trim().toLowerCase() === email);
     const directoryRole = String(directoryUser?.role ?? "").toLowerCase();
     const isEditor = role === "editor" || role === "contributor" || (!role && (directoryRole === "editor" || directoryRole === "contributor"));
     const canEdit = !isEditor || directoryUser?.permissions?.editMember === true || (directoryRole === "contributor" && directoryUser?.permissions?.editMember === undefined);
     if (!canEdit) return fail("Your account does not have permission to issue member access.", 403);
     const memberId = Number(body.memberId);
-    const member = archive.state?.members?.find((entry: { id?: number }) => entry.id === memberId);
+    const { data: member, error: memberError } = await admin.rpc("sajra_member_by_id", { p_member_id: memberId });
+    if (memberError) return fail("Could not load the Sajra member profile.", 500);
     if (!Number.isSafeInteger(memberId) || !member?.uniqueId) return fail("This member does not have a unique ID.", 404);
     const setupCode = randomToken(18);
     const setupHash = await hashToken(setupCode);
@@ -118,9 +121,8 @@ Deno.serve(async (req) => {
     const uniqueId = typeof body.uniqueId === "string" ? body.uniqueId.trim().toUpperCase() : "";
     const credential = typeof body.credential === "string" ? body.credential : "";
     if (!/^S[0-9]{4,12}$/.test(uniqueId) || credential.length < 8 || credential.length > 128) return fail("Unique ID or password is incorrect.", 401);
-    const { data: archive, error: archiveError } = await admin.from("sajra_state").select("state").eq("id", "main").maybeSingle();
-    if (archiveError || !archive) return fail("Could not verify member access.", 500);
-    const member = archive.state?.members?.find((entry: { uniqueId?: string }) => entry.uniqueId?.toUpperCase() === uniqueId);
+    const { data: member, error: memberError } = await admin.rpc("sajra_member_by_unique_id", { p_unique_id: uniqueId });
+    if (memberError) return fail("Could not verify member access.", 500);
     if (!member) return fail("Unique ID or password is incorrect.", 401);
     const { data: access, error: accessError } = await admin.from("member_profile_access").select("*").eq("member_id", member.id).maybeSingle();
     if (accessError || !access) return fail("Member access has not been issued yet. Please contact the admin/editor.", 403);
@@ -189,8 +191,8 @@ Deno.serve(async (req) => {
     const fatherId = body.fatherId == null || body.fatherId === "" ? null : Number(body.fatherId);
     if (fatherId !== null && (!Number.isSafeInteger(fatherId) || fatherId <= 0 || fatherId === access.member_id)) return fail("Choose a valid father from the family tree.");
     if (fatherId !== null) {
-      const { data: archive } = await admin.from("sajra_state").select("state").eq("id", "main").maybeSingle();
-      const father = archive?.state?.members?.find((member: { id?: number; gender?: string }) => member.id === fatherId);
+      const { data: directory } = await admin.rpc("sajra_member_directory");
+      const father = (directory ?? []).find((member: { id?: number; gender?: string }) => member.id === fatherId);
       if (!father || father.gender !== "male") return fail("Choose a valid father from the family tree.");
     }
     const email = cleanText(body.email, 200);
@@ -234,8 +236,8 @@ Deno.serve(async (req) => {
     const role = user.app_metadata?.role;
     if (role === "editor" || role === "contributor") {
       const directory = createClient(url, anonKey, { global: { headers: { Authorization: authorization } } });
-      const { data: archive, error: archiveError } = await directory.from("sajra_state").select("state").eq("id", "main").maybeSingle();
-      const granted = !archiveError && archive?.state?.users?.some((entry: { email?: string; permissions?: { editMember?: boolean } }) =>
+      const { data: archive, error: archiveError } = await directory.from("sajra_state").select("users:state->users").eq("id", "main").maybeSingle();
+      const granted = !archiveError && archive?.users?.some((entry: { email?: string; permissions?: { editMember?: boolean } }) =>
         entry.email?.trim().toLowerCase() === user.email?.trim().toLowerCase() &&
         (entry.permissions?.editMember === true || (role === "contributor" && entry.permissions?.editMember === undefined))
       );
@@ -244,9 +246,9 @@ Deno.serve(async (req) => {
     const memberId = Number(body.memberId);
     if (!Number.isSafeInteger(memberId) || memberId <= 0) return fail("Invalid member.");
 
-    const { data: archive, error: readError } = await admin.from("sajra_state").select("state").eq("id", "main").maybeSingle();
-    if (readError || !archive) return fail("Could not load the Sajra archive.", 500);
-    const exists = Array.isArray(archive.state?.members) && archive.state.members.some((member: { id?: number }) => member.id === memberId);
+    const { data: member, error: readError } = await admin.rpc("sajra_member_by_id", { p_member_id: memberId });
+    if (readError) return fail("Could not load the Sajra archive.", 500);
+    const exists = Boolean(member);
     if (!exists) return fail("Member not found.", 404);
 
     const bytes = crypto.getRandomValues(new Uint8Array(32));

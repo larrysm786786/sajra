@@ -100,8 +100,8 @@ Deno.serve(async (req) => {
     if (error || !user?.email) return fail("Sign in to manage this feature.", 401);
     const email = user.email.trim().toLowerCase();
     const role = text(user.app_metadata?.role, 24).toLowerCase();
-    const { data: archive } = await admin.from("sajra_state").select("state").eq("id", "main").maybeSingle();
-    const directoryUser = (archive?.state?.users ?? []).find((entry: { email?: string }) => entry.email?.trim().toLowerCase() === email);
+    const { data: archive } = await admin.from("sajra_state").select("users:state->users").eq("id", "main").maybeSingle();
+    const directoryUser = (archive?.users ?? []).find((entry: { email?: string }) => entry.email?.trim().toLowerCase() === email);
     const directoryRole = text(directoryUser?.role, 24).toLowerCase();
     const isEditor = role === "editor" || role === "contributor" || (!role && (directoryRole === "editor" || directoryRole === "contributor"));
     // Match the app's login role rules: only explicit editor/contributor accounts need
@@ -118,9 +118,9 @@ Deno.serve(async (req) => {
   }
 
   async function getMember(memberId: number) {
-    const { data, error } = await admin.from("sajra_state").select("state").eq("id", "main").maybeSingle();
-    if (error || !data) return null;
-    return (data.state?.members ?? []).find((member: { id?: number }) => member.id === memberId) ?? null;
+    const { data, error } = await admin.rpc("sajra_member_by_id", { p_member_id: memberId });
+    if (error || !data || typeof data !== "object") return null;
+    return data;
   }
 
   async function familyCallActor(): Promise<{ type: "member" | "staff"; key: string; name: string; memberId: number | null; memberUniqueId: string | null; userId: string | null } | Response> {
@@ -134,8 +134,8 @@ Deno.serve(async (req) => {
     }
     const actor = await staff(null);
     if (actor instanceof Response) return actor;
-    const { data: archive } = await admin.from("sajra_state").select("state").eq("id", "main").maybeSingle();
-    const directoryUser = (archive?.state?.users ?? []).find((entry: { email?: string }) => entry.email?.trim().toLowerCase() === actor.email);
+    const { data: archive } = await admin.from("sajra_state").select("users:state->users").eq("id", "main").maybeSingle();
+    const directoryUser = (archive?.users ?? []).find((entry: { email?: string }) => entry.email?.trim().toLowerCase() === actor.email);
     const name = text(directoryUser?.name, 100) || actor.email;
     return { type: "staff", key: `staff:${actor.user.id}`, name, memberId: null, memberUniqueId: null, userId: actor.user.id };
   }
@@ -315,11 +315,10 @@ Deno.serve(async (req) => {
     // Never remove an object while the current family archive still points to it. Activity
     // snapshots are deliberately ignored: they are audit metadata and must not pin old files.
     if (requestedBucket === "sajra-videos") {
-      const { data: archive, error: archiveError } = await admin.from("sajra_state").select("state").eq("id", "main").maybeSingle();
-      if (archiveError || !archive?.state) return fail("Could not confirm the current Sajra archive; the media file was kept.", 500);
-      const activeState = { ...archive.state, activityLog: [] };
       const publicUrl = `${url}/storage/v1/object/public/sajra-videos/${path}`;
-      if (JSON.stringify(activeState).includes(publicUrl)) return fail("This media is still used in the current Sajra archive.", 409);
+      const { data: isInUse, error: archiveError } = await admin.rpc("sajra_archive_uses_public_url", { p_public_url: publicUrl });
+      if (archiveError || isInUse === null) return fail("Could not confirm the current Sajra archive; the media file was kept.", 500);
+      if (isInUse) return fail("This media is still used in the current Sajra archive.", 409);
     } else {
       const [{ data: capsuleRows, error: capsuleError }, { data: galleryRows, error: galleryError }] = await Promise.all([
         admin.from("family_memory_capsules").select("id").eq("media_path", path).limit(1),
@@ -628,8 +627,9 @@ Deno.serve(async (req) => {
     const actor = await staff("editMember"); if (actor instanceof Response) return actor;
     const memberId = Number(body.memberId);
     if (!Number.isSafeInteger(memberId) || memberId <= 0) return fail("Invalid member.");
-    const { data: archive } = await admin.from("sajra_state").select("state").eq("id", "main").maybeSingle();
-    if ((archive?.state?.members ?? []).some((member: { id?: number }) => member.id === memberId)) {
+    const { data: archive, error: archiveError } = await admin.rpc("sajra_member_directory");
+    if (archiveError) return fail("Could not verify the member profile.", 500);
+    if ((archive ?? []).some((member: { id?: number }) => member.id === memberId)) {
       return fail("The member is still in the family archive.", 409);
     }
     const { error: listError } = await admin.from("member_gallery_submissions").select("id").eq("member_id", memberId);
@@ -737,10 +737,10 @@ Deno.serve(async (req) => {
     const pageSize = 48, start = page * pageSize;
     const [{ data, error }, { data: stateData, error: stateError }] = await Promise.all([
       admin.from("member_gallery_submissions").select("id,member_id,caption,media_path,media_type,submitted_at").eq("status", "approved").not("media_path", "is", null).order("submitted_at", { ascending: false }).range(start, start + pageSize - 1),
-      admin.from("sajra_state").select("state").eq("id", "main").maybeSingle()
+      admin.rpc("sajra_member_directory")
     ]);
     if (error || stateError) return fail("Could not load family gallery photos.", 500);
-    const members = new Map<number, { name: string; uniqueId: string | null }>((stateData?.state?.members ?? []).map((member: { id: number; name?: string; uniqueId?: string | null }) => [member.id, { name: text(member.name, 180) || `Member #${member.id}`, uniqueId: text(member.uniqueId, 40) || null }]));
+    const members = new Map<number, { name: string; uniqueId: string | null }>((stateData ?? []).map((member: { id: number; name?: string; uniqueId?: string | null }) => [member.id, { name: text(member.name, 180) || `Member #${member.id}`, uniqueId: text(member.uniqueId, 40) || null }]));
     const rows = data ?? [];
     const rowIds = rows.map(row => row.id);
     const { data: interactionCounts, error: interactionError } = rowIds.length

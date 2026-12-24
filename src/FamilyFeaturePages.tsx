@@ -130,7 +130,7 @@ function FamilyFeaturePagesContent({ page, members, isStaff, canManage, memberId
   const [committeeUpiDrafts,setCommitteeUpiDrafts]=useState<Record<string,string>>({}); const [committeePaymentDrafts,setCommitteePaymentDrafts]=useState<Record<string,string>>({});
   const [activeQuiz,setActiveQuiz]=useState<ActiveQuiz|null>(null); const [answers,setAnswers]=useState<Record<string,number>>({});
   async function load(){ setError(""); try { if(page==="quiz") { const [quizzes,winners]=await Promise.all([listCompetitions({memberId,memberToken,guestToken:getQuizGuestToken()}),listQuizWinnerRecords()]); setCompetitions(Array.isArray(quizzes)?quizzes.filter(quiz=>quiz&&typeof quiz.id==="string"):[]); setWinnerRecords(Array.isArray(winners)?winners.filter(record=>record&&typeof record.id==="string").map(record=>({...record,participants:Array.isArray(record.participants)?record.participants:[],answerKey:Array.isArray(record.answerKey)?record.answerKey:[]})):[]); } if(page==="committees") { const rows=await listCommittees(); setCommittees(Array.isArray(rows)?rows.filter(Boolean).map(row=>({...row,participants:Array.isArray(row.participants)?row.participants:[],cycle:Array.isArray(row.cycle)?row.cycle.map(item=>({...item,contributions:Array.isArray(item.contributions)?item.contributions:[]})):[]})):[]); } } catch(e){setError(errMessage(e));} }
-  useEffect(()=>{ void load(); const refreshId=window.setInterval(()=>void load(),30000); return()=>window.clearInterval(refreshId); },[page,memberId,memberToken]);
+  useEffect(()=>{ let active=true; const refresh=()=>{if(active)void load();}; refresh(); const refreshId=window.setInterval(refresh,2*60_000); const onVisible=()=>{if(document.visibilityState==="visible")refresh();}; window.addEventListener("focus",refresh); document.addEventListener("visibilitychange",onVisible); return()=>{active=false;window.clearInterval(refreshId);window.removeEventListener("focus",refresh);document.removeEventListener("visibilitychange",onVisible);}; },[page,memberId,memberToken]);
   useEffect(()=>{
     if(!quizPdfData)return;
     let printStarted=false;
@@ -355,7 +355,7 @@ export function FamilyReels({language,onClose,onOpenMember}:{language:"en"|"ur";
     finally{loadingRef.current=false;setLoading(false);}
   }
   useEffect(()=>{void loadMore();},[]);
-  useEffect(()=>{let active=true;const refreshAds=()=>{void listBusinessAds(false).then(items=>{if(active)setReelsAds(items.filter(item=>item.active&&item.placements.includes("reels")));}).catch(()=>{});};refreshAds();const timer=window.setInterval(refreshAds,15000);return()=>{active=false;window.clearInterval(timer);};},[]);
+  useEffect(()=>{let active=true;const refreshAds=()=>{void listBusinessAds(false).then(items=>{if(active)setReelsAds(items.filter(item=>item.active&&item.placements.includes("reels")));}).catch(()=>{});};const refreshWhenVisible=()=>{if(document.visibilityState==="visible")refreshAds();};refreshAds();const timer=window.setInterval(refreshAds,60_000);window.addEventListener("focus",refreshAds);document.addEventListener("visibilitychange",refreshWhenVisible);return()=>{active=false;window.clearInterval(timer);window.removeEventListener("focus",refreshAds);document.removeEventListener("visibilitychange",refreshWhenVisible);};},[]);
   useEffect(()=>{
     const feed=feedRef.current;
     if(!feed||!photos.length||typeof IntersectionObserver==="undefined")return;

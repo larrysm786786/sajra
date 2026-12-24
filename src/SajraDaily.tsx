@@ -22,6 +22,9 @@ type DailyItem = {
 const TOKEN_KEY = "sajra-daily-participant-v1";
 const GUEST_NAME_KEY = "sajra-daily-guest-name-v1";
 const DAILY_QUESTION_BATCH_SIZE = 5;
+const DAILY_CACHE_TTL_MS = 5 * 60_000;
+const dailyRequests = new Map<string, Promise<DailyItem[]>>();
+let volatileParticipantToken = "";
 function readGuestName() {
   try { return localStorage.getItem(GUEST_NAME_KEY) ?? ""; } catch { return ""; }
 }
@@ -56,7 +59,10 @@ function participantToken() {
     let token = localStorage.getItem(TOKEN_KEY);
     if (!token) { token = `${crypto.randomUUID()}${crypto.randomUUID()}`; localStorage.setItem(TOKEN_KEY, token); }
     return token;
-  } catch { return `${crypto.randomUUID()}${crypto.randomUUID()}`; }
+  } catch {
+    if (!volatileParticipantToken) volatileParticipantToken = `${crypto.randomUUID()}${crypto.randomUUID()}`;
+    return volatileParticipantToken;
+  }
 }
 async function callDaily(action: string, payload: Record<string, unknown> = {}, member?: DailyMemberIdentity) {
   const client = getSupabaseClient();
@@ -71,6 +77,43 @@ async function callDaily(action: string, payload: Record<string, unknown> = {}, 
   if (data.error) throw new Error(String(data.error));
   return data as Record<string, unknown>;
 }
+function dailyCacheKey(member?: DailyMemberIdentity, isAdminEditor = false) {
+  const identity = member ? `member-${member.memberId}` : `guest-${participantToken()}`;
+  return `sajra-daily-cache-v1:${isAdminEditor ? "editor" : "public"}:${identity}`;
+}
+function readDailyCache(key: string): { activities: DailyItem[]; fetchedAt: number } | null {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { activities?: unknown; fetchedAt?: unknown };
+    if (!Array.isArray(parsed.activities) || typeof parsed.fetchedAt !== "number") return null;
+    return { activities: parsed.activities as DailyItem[], fetchedAt: parsed.fetchedAt };
+  } catch { return null; }
+}
+function writeDailyCache(key: string, activities: DailyItem[]) {
+  try { localStorage.setItem(key, JSON.stringify({ activities, fetchedAt: Date.now() })); } catch { /* cache is best-effort */ }
+}
+async function loadDailyActivities(member?: DailyMemberIdentity, isAdminEditor = false, force = false) {
+  const key = dailyCacheKey(member, isAdminEditor);
+  const cached = readDailyCache(key);
+  if (!force && cached && Date.now() - cached.fetchedAt < DAILY_CACHE_TTL_MS) return cached.activities;
+  const inFlight = dailyRequests.get(key);
+  if (inFlight) return inFlight;
+  const request = callDaily("list_daily_activities", {}, member).then((data) => {
+    const activities = Array.isArray(data.activities) ? data.activities as DailyItem[] : [];
+    writeDailyCache(key, activities);
+    return activities;
+  }).catch((error) => {
+    if (cached) return cached.activities;
+    throw error;
+  }).finally(() => dailyRequests.delete(key));
+  dailyRequests.set(key, request);
+  return request;
+}
+function currentDailyActivity(activities: DailyItem[]) {
+  const current = activities.filter((item) => Date.parse(item.startsAt) <= Date.now() && Date.parse(item.endsAt) > Date.now());
+  return current.find((item) => item.kind === "quiz") ?? current[0] ?? null;
+}
 const localDateTime = (date: Date) => {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
@@ -79,7 +122,9 @@ const localDateTime = (date: Date) => {
 export function SajraDaily({ isStaff, isAdminEditor = isStaff, language, member }: { isStaff: boolean; isAdminEditor?: boolean; language: Language; member?: DailyMemberIdentity }) {
   const ur = language === "ur";
   const [setupOpen, setSetupOpen] = useState(false);
-  const [items, setItems] = useState<DailyItem[]>([]);
+  const cacheKey = dailyCacheKey(member, isAdminEditor);
+  const [items, setItems] = useState<DailyItem[]>(() => readDailyCache(cacheKey)?.activities ?? []);
+  useEffect(() => { setItems(readDailyCache(cacheKey)?.activities ?? []); }, [cacheKey]);
   const [kind, setKind] = useState<DailyKind>("quiz");
   const [title, setTitle] = useState("");
   const [prompt, setPrompt] = useState("");
@@ -106,14 +151,18 @@ export function SajraDaily({ isStaff, isAdminEditor = isStaff, language, member 
   } : {
     eyebrow: "روزانہ چیلنج", title: "روزانہ چیلنج", intro: "Join a quick family-history question or share your opinion in a family poll.", poll: "FAMILY POLL", quiz: "Daily quiz", familyPoll: "Family poll", titleLabel: "Short title", question: "Question", pollQuestion: "Poll question", choices: "Answer options (one per line)", correct: "Correct answer", explanation: "Short explanation", reference: "Source or context (optional)", closes: "Response deadline", publish: "Publish activity", publishing: "Publishing…", answered: "Your answer has been saved.", voted: "Your vote has been saved.", result: "Results", right: "Correct answer!", wrong: "Good try—learn something new today.", expired: "Closed", closesAt: "Closes", delete: "Delete", deleteConfirm: "Permanently delete this daily activity and its results?", noItems: "No daily activities are open right now. Check back soon.", submit: "Submit answer", pollSubmit: "Vote", remaining: "Time left", referenceLabel: "Reference", loadError: "Could not load Daily Challenge.", optionsError: "Enter 2 to 5 answer options.", sourceHelp: "Add a reliable reference when publishing Islamic knowledge questions."
   }, [ur]);
-  const refresh = useCallback(async () => {
-    const data = await callDaily("list_daily_activities", {}, member);
-    setItems(Array.isArray(data.activities) ? data.activities as DailyItem[] : []);
-  }, [member?.memberId, member?.memberToken]);
-  useEffect(() => { void refresh().catch((reason) => setError(reason instanceof Error ? reason.message : labels.loadError)); }, [refresh, labels.loadError]);
+  const refresh = useCallback(async (force = true) => {
+    const activities = await loadDailyActivities(member, isAdminEditor, force);
+    setItems(activities);
+  }, [member?.memberId, member?.memberToken, isAdminEditor]);
+  useEffect(() => { void refresh(false).catch((reason) => setError(reason instanceof Error ? reason.message : labels.loadError)); }, [refresh, labels.loadError]);
   useEffect(() => {
-    const interval = window.setInterval(() => { setTick(Date.now()); void refresh().catch(() => {}); }, 30_000);
-    return () => window.clearInterval(interval);
+    const clock = window.setInterval(() => setTick(Date.now()), 30_000);
+    const refreshIfStale = () => { if (document.visibilityState === "visible") void refresh(false).catch(() => {}); };
+    const interval = window.setInterval(refreshIfStale, DAILY_CACHE_TTL_MS);
+    window.addEventListener("focus", refreshIfStale);
+    document.addEventListener("visibilitychange", refreshIfStale);
+    return () => { window.clearInterval(clock); window.clearInterval(interval); window.removeEventListener("focus", refreshIfStale); document.removeEventListener("visibilitychange", refreshIfStale); };
   }, [refresh]);
 
   async function publish(event: FormEvent) {
@@ -417,21 +466,19 @@ function DailyFinalWinners({ participants, questionCount }: { participants: Dail
 }
 
 export function SajraDailyPreview({ language, onOpen, member, isStaff = false }: { language: Language; onOpen: () => void; member?: DailyMemberIdentity; isStaff?: boolean }) {
-  const [activity, setActivity] = useState<DailyItem | null>(null);
+  const [activity, setActivity] = useState<DailyItem | null>(() => currentDailyActivity(readDailyCache(dailyCacheKey(member, false))?.activities ?? []));
   const [dismissedKey, setDismissedKey] = useState(() => { try { return localStorage.getItem("sajra-daily-dismissed-challenge-v1") ?? ""; } catch { return ""; } });
   useEffect(() => {
     if (isStaff) return;
     let active = true;
-    const load = () => void callDaily("list_daily_activities", {}, member).then((data) => {
-      const list = Array.isArray(data.activities) ? data.activities as DailyItem[] : [];
-      const currentItems = list.filter((item) => Date.parse(item.startsAt) <= Date.now() && Date.parse(item.endsAt) > Date.now());
-      const current = currentItems.find((item) => item.kind === "quiz") ?? currentItems[0];
-      if (active) setActivity(current ?? null);
-    }).catch(() => {});
+    const load = () => { if (document.visibilityState !== "visible") return; void loadDailyActivities(member, false, false).then((list) => {
+      if (active) setActivity(currentDailyActivity(list));
+    }).catch(() => {}); };
     void load();
-    const poll = window.setInterval(load, 30000);
+    const poll = window.setInterval(load, DAILY_CACHE_TTL_MS);
     window.addEventListener("focus", load);
-    return () => { active = false; window.clearInterval(poll); window.removeEventListener("focus", load); };
+    document.addEventListener("visibilitychange", load);
+    return () => { active = false; window.clearInterval(poll); window.removeEventListener("focus", load); document.removeEventListener("visibilitychange", load); };
   }, [isStaff, member?.memberId, member?.memberToken]);
   const challengeQuestions = activity?.questions?.length ? activity.questions : activity ? [{ prompt: activity.prompt, options: activity.options }] : [];
   const challengeBatch = activity ? activityBatchInfo(activity, challengeQuestions.length) : null;
@@ -447,7 +494,7 @@ export function SajraDailyPreview({ language, onOpen, member, isStaff = false }:
   return <section className="section sajra-daily-preview-section">
     <article className="card sajra-daily-preview">
       <div className="sajra-daily-preview-content"><span className="eyebrow">{ur ? "آج کا روزانہ چیلنج" : "TODAY'S DAILY CHALLENGE"}</span><h2>{activity.title}</h2></div>
-      {activity.kind === "quiz" ? <DailyQuizRunner key={challengeKey} activity={activity} language={language} member={member} onCompleted={handleCompleted} onParticipantSaved={() => void callDaily("list_daily_activities", {}, member).then((data) => { const list = Array.isArray(data.activities) ? data.activities as DailyItem[] : []; const current = list.find((item) => item.kind === "quiz"); if (current) setActivity(current); }).catch(() => {})} /> : <><p>{activity.prompt}</p><button className="btn" type="button" onClick={onOpen}>{ur ? "Take part" : "Take part"}</button></>}
+      {activity.kind === "quiz" ? <DailyQuizRunner key={challengeKey} activity={activity} language={language} member={member} onCompleted={handleCompleted} onParticipantSaved={() => void loadDailyActivities(member, false, true).then((list) => setActivity(currentDailyActivity(list))).catch(() => {})} /> : <><p>{activity.prompt}</p><button className="btn" type="button" onClick={onOpen}>{ur ? "Take part" : "Take part"}</button></>}
     </article>
   </section>;
 }

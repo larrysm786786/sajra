@@ -121,9 +121,9 @@ Deno.serve(async (req) => {
   // Editors need the matching per-user grant in the archive directory.
   if (me.app_metadata?.role === "editor" || me.app_metadata?.role === "contributor") {
     const directory = createClient(url, anonKey, { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } } });
-    const { data: archive, error } = await directory.from("sajra_state").select("state").eq("id", "main").maybeSingle();
+    const { data: archive, error } = await directory.from("sajra_state").select("users:state->users").eq("id", "main").maybeSingle();
     const role = me.app_metadata?.role;
-    const granted = !error && archive?.state?.users?.some((entry: { email?: string; permissions?: { addAnnouncement?: boolean } }) =>
+    const granted = !error && archive?.users?.some((entry: { email?: string; permissions?: { addAnnouncement?: boolean } }) =>
       entry.email?.trim().toLowerCase() === me.email?.trim().toLowerCase() &&
       (entry.permissions?.addAnnouncement === true || (role === "contributor" && entry.permissions?.addAnnouncement === undefined))
     );

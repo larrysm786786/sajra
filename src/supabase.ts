@@ -5,6 +5,7 @@ import type { AppState, BookPublication, MemberUpdateRequest, Role } from "./typ
 
 const TABLE = "sajra_state";
 const ROW_ID = "main";
+const CACHED_REMOTE_VERSION_KEY = "sajra-supabase-state-version-v1";
 
 let client: SupabaseClient | null = null;
 let clientChecked = false;
@@ -40,6 +41,18 @@ function stateFromRaw(raw: unknown): AppState {
 export interface RemoteState {
   state: AppState;
   updatedAt: string;
+}
+
+export function loadCachedRemoteStateVersion(): string | null {
+  try { return localStorage.getItem(CACHED_REMOTE_VERSION_KEY); } catch { return null; }
+}
+
+export function saveCachedRemoteStateVersion(version: string): void {
+  try { localStorage.setItem(CACHED_REMOTE_VERSION_KEY, version); } catch { /* cache metadata is best-effort */ }
+}
+
+export function clearCachedRemoteStateVersion(): void {
+  try { localStorage.removeItem(CACHED_REMOTE_VERSION_KEY); } catch { /* cache metadata is best-effort */ }
 }
 
 export async function loadSupabaseState(): Promise<RemoteState | null> {
