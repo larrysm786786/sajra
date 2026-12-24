@@ -3053,12 +3053,17 @@ html[lang="ur"] .select {
 .business-ad-form .field { width: 100%; min-width: 0; }
 .business-ad-form .actions-row { align-items: center; flex-wrap: wrap; }
 .business-ad-form .business-ad-placements { align-content: start; }
+.business-ad-form input[type="file"] { min-height: 46px; padding: 8px; }
+.business-ad-form small { display: block; color: var(--muted); line-height: 1.4; }
+.business-ad-row .actions-row { flex-wrap: wrap; }
+.business-ad-icon-action { display: inline-grid; place-items: center; width: 42px; min-width: 42px; height: 42px; padding: 0; }
+.business-ad-icon-action svg { width: 18px; height: 18px; }
 @media (max-width: 640px) {
   .business-ad-form { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .business-ad-form > .span-12 { grid-column: 1; }
   .business-ad-form > label > span { min-height: 0; }
 }
-@media (max-width: 640px) { .business-ad-row { align-items: flex-start; flex-direction: column; } .business-ads-page .section-head { flex-direction: column; } }
+@media (max-width: 640px) { .business-ad-row { align-items: flex-start; flex-direction: column; } .business-ad-row .actions-row { width: 100%; } .business-ad-row .actions-row button { flex: 1 1 auto; } .business-ads-page .section-head { flex-direction: column; } }
 .family-reels-image { display: block; width: 100%; height: 100%; object-fit: contain; object-position: center; background: #050505; }
 .family-reels-shade { position: absolute; inset: 80% 0 0; background: linear-gradient(180deg, transparent, rgba(7, 16, 30, .88)); pointer-events: none; }
 .family-reels-caption { position: absolute; right: 18px; bottom: 18px; left: 18px; color: #fff; }
@@ -3945,8 +3950,3 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .sajra-chat-header > .popup-close-button,
 .lightbox-toolbar > .popup-close-button,
 .member-gallery-modal .modal-head > .popup-close-button { flex: 0 0 40px; width: 40px; height: 40px; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: var(--surface-strong); }
-.business-ad-form input[type="file"] { min-height: 46px; padding: 8px; }
-.business-ad-form small { display: block; color: var(--muted); line-height: 1.4; }
-.business-ad-row .actions-row { flex-wrap: wrap; }
-.business-ad-icon-action { display: inline-grid; place-items: center; width: 42px; min-width: 42px; height: 42px; padding: 0; }
-.business-ad-icon-action svg { width: 18px; height: 18px; }

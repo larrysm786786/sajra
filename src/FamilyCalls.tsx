@@ -1,6 +1,7 @@
 ﻿import { useCallback, useEffect, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { Share } from "@capacitor/share";
+import { publicPageUrl } from "./lib";
 import type { Language } from "./types";
 import { cancelFamilyMeeting, createFamilyMeeting, deleteFamilyMeeting, endFamilyMeeting, joinFamilyMeeting, leaveFamilyMeeting, listFamilyMeetings, type FamilyMeeting, type FamilyMeetingParticipant } from "./familyFeatures";
 import "./FamilyCalls.css";
@@ -110,7 +111,7 @@ export function FamilyCallsPage({ language, roomCode: routeRoom, isAuthenticated
   async function share(room = "") {
     const target = roomCode(room) || roomCode(routeRoom || "");
     if (!target) return;
-    const url = window.location.origin + window.location.pathname + "#/call/" + encodeURIComponent(target);
+    const url = publicPageUrl(`/call/${encodeURIComponent(target)}`);
     try {
       if (Capacitor.isNativePlatform()) await Share.share({ title: "Apna Sajra family meeting", text: "Join our Apna Sajra family meeting", url, dialogTitle: "Share family meeting" });
       else if (navigator.share) await navigator.share({ title: "Apna Sajra family meeting", text: "Join our Apna Sajra family meeting", url });

@@ -374,8 +374,8 @@ export function FamilyReels({language,onClose,onOpenMember}:{language:"en"|"ur";
             if(!manuallyPausedVideos.current.has(photoId))void activeVideo.play().catch(()=>{activeVideo.muted=true;setSoundOnPhotoId(current=>current===photoId?null:current);});
           }
           if(!viewedPhotoIds.current.has(photoId)){
-            viewedPhotoIds.current.add(photoId);
-            void recordMemberGalleryView(photoId).then(result=>{setPhotos(current=>current.map(photo=>photo.id===photoId?{...photo,views:result.views}:photo));const photo=photos.find(item=>item.id===photoId);if(photo)notifyMemberGalleryActivity({memberId:photo.memberId,photoId,views:result.views});}).catch(()=>{});
+            const viewedPhoto=photos.find(item=>item.id===photoId);
+            void recordMemberGalleryView(photoId).then(result=>{viewedPhotoIds.current.add(photoId);setPhotos(current=>current.map(photo=>photo.id===photoId?{...photo,views:result.views}:photo));if(viewedPhoto)notifyMemberGalleryActivity({memberId:viewedPhoto.memberId,photoId,views:result.views});}).catch(error=>{console.warn("Could not record gallery view",error);});
           }
         }else if(entry.target instanceof HTMLElement){
           const video=videoRefs.current.get(photoId);

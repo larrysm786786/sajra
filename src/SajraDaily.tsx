@@ -296,7 +296,7 @@ function DailyQuizRunner({ activity, language, isClosed = false, member, onCompl
   const firstUnanswered = batch.questionIndices.findIndex((questionIndex) => !saved.some((entry) => entry.questionIndex === questionIndex));
   const initialIndex = firstUnanswered < 0 ? questions.length : firstUnanswered;
   const [index, setIndex] = useState(initialIndex);
-  const showCelebration = initialIndex < questions.length || celebrateCompleted;
+  const showCelebration = initialIndex < questions.length || celebrateCompleted || initialIndex >= questions.length && !activity.myParticipant;
   const [selected, setSelected] = useState<number | null>(null);
   const [score, setScore] = useState(() => saved.filter((entry) => entry.correct).length);
   const [busy, setBusy] = useState(false);
