@@ -3689,7 +3689,8 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .competition-card .quiz-member-search { position: relative; min-width: 0; }
 .competition-card .quiz-member-search .autocomplete-list { width: 100%; max-width: 100%; }
 .competition-card .quiz-questions { margin-top: 2px; }
-.quiz-participation-summary { margin: 0 0 12px; padding: 10px 12px; border: 1px solid color-mix(in oklab, var(--accent) 34%, var(--border)); border-radius: 10px; color: var(--ink); background: color-mix(in oklab, var(--accent) 8%, var(--surface-strong)); overflow-wrap: anywhere; }
+.quiz-participation-summary { display: grid; gap: 4px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid color-mix(in oklab, var(--accent) 34%, var(--border)); border-radius: 10px; color: var(--ink); background: color-mix(in oklab, var(--accent) 8%, var(--surface-strong)); overflow-wrap: anywhere; }
+.quiz-participation-summary > span { color: var(--text); }
 .quiz-handover-panel { display: grid; gap: 12px; min-width: 0; padding: clamp(14px, 2vw, 20px); border: 1px solid var(--border); border-top: 3px solid color-mix(in oklab, var(--accent) 72%, white); border-radius: 14px; background: color-mix(in oklab, var(--accent) 7%, var(--surface-strong)); }
 .quiz-handover-panel > h3, .quiz-handover-panel > p { margin: 0; }
 .quiz-handover-panel > h3 { color: var(--ink); font-size: 1.08rem; line-height: 1.4; overflow-wrap: anywhere; }
