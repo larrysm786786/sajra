@@ -226,6 +226,20 @@ export async function resolveSajraSuggestion(suggestionId: number): Promise<{ su
   return { suggestion: result.suggestion as Record<string, unknown>, notificationSent: Boolean(result.notificationSent) };
 }
 
+export interface MemberResolutionAlert {
+  id: string;
+  suggestionId: number;
+  title: string;
+  message: string;
+  createdAt: string;
+  readAt: string | null;
+}
+
+export async function listMemberResolutionAlerts(memberId: number, memberToken: string, markRead = false): Promise<MemberResolutionAlert[]> {
+  const result = await invokeProfileUpdates({ action: "member_resolution_alerts", memberId, memberToken, markRead });
+  return Array.isArray(result.alerts) ? result.alerts as MemberResolutionAlert[] : [];
+}
+
 export async function submitDonation(payload: { donorMemberId: number; cause: AppState["donationSettings"]["activeCauses"][number]; amount: number }): Promise<AppState["donationEntries"][number]> {
   const result = await invokeProfileUpdates({ action: "donation", ...payload });
   if (!result.item || typeof result.item !== "object") throw new Error("Could not save your donation.");

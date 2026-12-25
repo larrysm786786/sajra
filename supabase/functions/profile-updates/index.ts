@@ -77,6 +77,26 @@ Deno.serve(async (req) => {
   const action = String(body.action ?? "");
   const admin = createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
 
+  if (action === "member_resolution_alerts") {
+    const memberId = Number(body.memberId);
+    const token = typeof body.memberToken === "string" ? body.memberToken : "";
+    if (!Number.isSafeInteger(memberId) || memberId <= 0 || token.length < 32 || token.length > 128) return fail("Your Sajra member session has expired. Sign in again.", 401);
+    const sessionHash = await hashToken(token);
+    const { data: session } = await admin.from("member_profile_sessions").select("member_id").eq("session_hash", sessionHash).gt("expires_at", new Date().toISOString()).maybeSingle();
+    const { data: legacySession } = session ? { data: null } : await admin.from("member_profile_access").select("member_id").eq("session_hash", sessionHash).gt("session_expires_at", new Date().toISOString()).maybeSingle();
+    if (Number((session ?? legacySession)?.member_id) !== memberId) return fail("Your Sajra member session has expired. Sign in again.", 401);
+    const { data, error } = await admin.from("member_resolution_alerts").select("id,suggestion_id,title,message,created_at,read_at").eq("member_id", memberId).order("created_at", { ascending: false }).limit(100);
+    if (error) return fail("Could not load your Alerts.", 500);
+    if (body.markRead === true) {
+      const ids = (data ?? []).filter((entry: { read_at: string | null }) => !entry.read_at).map((entry: { id: number }) => entry.id);
+      if (ids.length) {
+        const { error: readError } = await admin.from("member_resolution_alerts").update({ read_at: new Date().toISOString() }).eq("member_id", memberId).in("id", ids);
+        if (readError) return fail("Could not update your Alerts.", 500);
+      }
+    }
+    return respond({ alerts: (data ?? []).map((entry: { id: number; suggestion_id: number; title: string; message: string; created_at: string; read_at: string | null }) => ({ id: String(entry.id), suggestionId: Number(entry.suggestion_id), title: entry.title, message: entry.message, createdAt: entry.created_at, readAt: entry.read_at })) });
+  }
+
   if (action === "issue_member_access_batch") {
     const authorization = req.headers.get("Authorization") ?? "";
     const caller = createClient(url, anonKey, { global: { headers: { Authorization: authorization } }, auth: { autoRefreshToken: false, persistSession: false } });
@@ -312,6 +332,13 @@ Deno.serve(async (req) => {
 
     const { data: author } = await admin.from("member_suggestion_submitters").select("member_id").eq("suggestion_id", suggestionId).maybeSingle();
     if (!author?.member_id) return respond({ suggestion, notificationSent: false });
+    const { error: alertError } = await admin.from("member_resolution_alerts").upsert({
+      member_id: author.member_id,
+      suggestion_id: suggestionId,
+      title: "Suggestion resolved",
+      message: "Your suggestion has been marked resolved by the family admin."
+    }, { onConflict: "suggestion_id", ignoreDuplicates: true });
+    if (alertError) console.error("Could not save the member's in-app suggestion resolution alert.", alertError);
     const { data: devices, error: deviceError } = await admin.from("member_meeting_push_tokens").select("fcm_token").eq("member_id", author.member_id);
     if (deviceError || !devices?.length) return respond({ suggestion, notificationSent: false });
     const serviceAccountJson = Deno.env.get("FIREBASE_SERVICE_ACCOUNT_JSON");

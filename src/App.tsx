@@ -66,6 +66,7 @@ import {
   listMfaFactors,
   loadSupabaseState,
   loadSupabaseStateUpdatedAt,
+  listMemberResolutionAlerts,
   loadCachedRemoteStateVersion,
   clearCachedRemoteStateVersion,
   saveCachedRemoteStateVersion,
@@ -103,7 +104,7 @@ import {
   validateProfileUpdateLink,
   verifyMfaChallenge
 } from "./supabase";
-import type { MemberLoginHistoryEntry, MfaFactor, VisitStats } from "./supabase";
+import type { MemberLoginHistoryEntry, MemberResolutionAlert, MfaFactor, VisitStats } from "./supabase";
 import FamilyTreeD3 from "./FamilyTreeD3";
 import { mergeStates } from "./merge";
 import {
@@ -1037,6 +1038,7 @@ export default function App() {
   stateRef.current = state;
   const [supabaseSession, setSupabaseSession] = useState<Session | null>(null);
   const [memberProfileSession, setMemberProfileSession] = useState<MemberProfileSession | null>(() => readMemberProfileSession());
+  const [memberResolutionAlerts, setMemberResolutionAlerts] = useState<MemberResolutionAlert[]>([]);
   const [devicePushToken, setDevicePushToken] = useState("");
   const [route, setRoute] = useState<RouteState>(() => parseRoute());
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -1976,6 +1978,21 @@ export default function App() {
     if (!Capacitor.isNativePlatform() || route.page !== "notifications") return;
     void Badge.clear().catch(() => {});
   }, [route.page]);
+
+  useEffect(() => {
+    if (!isMemberLoggedIn || !memberProfileSession?.token) {
+      setMemberResolutionAlerts([]);
+      return;
+    }
+    let active = true;
+    const markRead = route.page === "notifications";
+    void listMemberResolutionAlerts(Number(memberProfileSession.member.id), memberProfileSession.token, markRead)
+      .then((alerts) => {
+        if (active) setMemberResolutionAlerts(markRead ? alerts.map((alert) => ({ ...alert, readAt: alert.readAt ?? new Date().toISOString() })) : alerts);
+      })
+      .catch((error) => console.warn("Could not load member resolution alerts.", error));
+    return () => { active = false; };
+  }, [isMemberLoggedIn, memberProfileSession?.member.id, memberProfileSession?.token, route.page]);
 
   function navigate(next: RouteState): void {
     window.location.hash = routeHash(next);
@@ -3606,10 +3623,12 @@ export default function App() {
     (suggestion.message.startsWith("Chatbot feedback (helpful): ") || suggestion.message.startsWith("Chatbot feedback (not helpful): ")) &&
     !seenChatbotFeedbackIds.includes(suggestion.id)
   ).length;
-  const notificationBadgeCount = unseenAnnouncementCount + pendingProfileUpdateCount + pendingDonationCount;
+  // The Alerts-page badge must only count entries the Alerts page can actually show
+  // and mark read. Admin review queues keep their own badges in their admin sections.
+  const notificationBadgeCount = unseenAnnouncementCount + unseenFamilyEvents.length + memberResolutionAlerts.filter((alert) => !alert.readAt).length;
   const notificationBellBadgeCount = isLoggedIn
     ? unseenAdminSuggestionCount + unseenChatbotFeedbackCount + unseenGuestbookCommentCount + openDuaRequests.length + pendingDonationCount + pendingProfileUpdateCount
-    : unseenAnnouncementCount + unseenLiveStreamCount + unseenFamilyEvents.length + unseenDonationCauseCount + (Capacitor.isNativePlatform() && appUpdateAvailable ? 1 : 0);
+    : unseenAnnouncementCount + unseenLiveStreamCount + unseenFamilyEvents.length + unseenDonationCauseCount + memberResolutionAlerts.filter((alert) => !alert.readAt).length + (Capacitor.isNativePlatform() && appUpdateAvailable ? 1 : 0);
   const adminNavMenuItems: { key: AdminSection; label: string; badge?: number }[] = isLoggedIn ? [
     { key: "overview", label: t(language, "adminNavOverview") },
     ...(isAdmin ? [{ key: "familyMeetings" as const, label: language === "ur" ? "خاندانی ویڈیو میٹنگ" : "Family video meeting" }] : []),
@@ -3635,7 +3654,6 @@ export default function App() {
     ...(!isLoggedIn ? [{ key: "dua", label: t(language, "postDuaButton"), onClick: () => navigate({ page: "dua" }) }] : []),
     { key: "home", label: NAV_LABELS[language].home, onClick: () => navigate({ page: "home" }) },
     { key: "open-tree", label: t(language, "openFamilyTreeButton"), onClick: () => navigate({ page: "tree" }) },
-    { key: "suggest-edit", label: t(language, "suggestEditButton"), onClick: () => openSuggestionEditor() },
     { key: "my-family-link", label: t(language, "myFamilyNavLabel"), onClick: () => {
       if (isMemberLoggedIn && memberProfileSession) navigate({ page: "member", memberId: Number(memberProfileSession.member.id) });
       else goToMyFamily();
@@ -3659,7 +3677,7 @@ export default function App() {
     { key: "auth", label: isHeaderLoggedIn ? t(language, "logoutButton") : t(language, "navLoginLabel"), onClick: () => isHeaderLoggedIn ? logout() : navigate({ page: "admin" }) }
   ];
   if (isLoggedIn && Capacitor.isNativePlatform()) {
-    const adminHomeOrder = ["admin-overview", "admin-members", "admin-users", "admin-gallery", "admin-suggestions", "admin-profileUpdates", "admin-quality", "admin-logs", "admin-donations", "quiz", "sajraDaily", "ads", "committee", "live", "open-tree", "my-family-link", "roots", "suggest-edit", "admin-analytics", "calendar", "language", "theme", "admin-backup"];
+    const adminHomeOrder = ["admin-overview", "admin-members", "admin-users", "admin-gallery", "admin-suggestions", "admin-profileUpdates", "admin-quality", "admin-logs", "admin-donations", "quiz", "sajraDaily", "ads", "committee", "live", "open-tree", "my-family-link", "roots", "admin-analytics", "calendar", "language", "theme", "admin-backup"];
     const orderIndex = new Map(adminHomeOrder.map((key, index) => [key, index]));
     nativeHomeQuickLinks.sort((left, right) => (orderIndex.get(left.key) ?? Number.MAX_SAFE_INTEGER) - (orderIndex.get(right.key) ?? Number.MAX_SAFE_INTEGER));
   }
@@ -3887,8 +3905,17 @@ export default function App() {
             {canAddAnnouncement ? <button className="btn announcement-post-button" type="button" onClick={openAnnouncementEditor}>{t(language, "postAnnouncementButton")}</button> : null}
           </div>
           {announcementNotice ? <p className="hint">{announcementNotice}</p> : null}
-          {activeAnnouncements.length || familyCalendarEvents.length ? (
+          {activeAnnouncements.length || familyCalendarEvents.length || memberResolutionAlerts.length ? (
             <div className="list">
+              {memberResolutionAlerts.map((alert) => (
+                <article key={`member-resolution-${alert.id}`} className="card announcement-card">
+                  <div className="announcement-card-body">
+                    <span className="chip announcement-admin-badge">{language === "ur" ? "تجویز کی تازہ کاری" : "Suggestion update"}</span>
+                    <p className="announcement-message">{alert.message}</p>
+                    <div className="tree-sub">{formatDate(alert.createdAt, language)}</div>
+                  </div>
+                </article>
+              ))}
               {activeAnnouncements.map((announcement) => {
                 const body = <>
                   {announcement.fromAdmin ? <span className="chip announcement-admin-badge">{t(language, "adminOption")}</span> : null}
@@ -5200,7 +5227,6 @@ export default function App() {
         <section className="hero-tools section">
           {!Capacitor.isNativePlatform() ? <div className="hero-actions">
             <button className="btn" type="button" onClick={() => navigate({ page: "tree" })}>{t(language, "openFamilyTreeButton")}</button>
-            <button className="btn-ghost" type="button" onClick={() => openSuggestionEditor()}>{t(language, "suggestEditButton")}</button>
           </div> : null}
           {suggestionSent ? <p className="hint">{t(language, "suggestionSentMessage")}</p> : null}
           {myFamilyHint ? <p className="hint">{myFamilyHint}</p> : null}
@@ -5414,7 +5440,6 @@ export default function App() {
       else goToMyFamily();
     } },
     { key: "roots", label: NAV_LABELS[language].roots, onClick: () => navigate({ page: "roots" }) },
-    { key: "suggest-edit", label: "Suggest Edit", onClick: () => openSuggestionEditor() },
     { key: "analytics", label: "Analytics", onClick: () => { navigate({ page: "admin" }); setAdminSection("analytics"); } },
     { key: "calendar", label: "Hijri Calendar", onClick: () => { setHijriCalendarDate(new Date()); setHijriCalendarOpen(true); } },
     { key: "language", label: "Language", onClick: () => setState((current) => ({ ...current, language: current.language === "ur" ? "en" : "ur" })) },
@@ -5474,6 +5499,10 @@ export default function App() {
         }))
       ]
     : [
+        ...memberResolutionAlerts.map((alert) => ({
+          id: `member-resolution-${alert.id}`, title: language === "ur" ? "تجویز کی تازہ کاری" : "Suggestion update", message: alert.message,
+          createdAt: alert.createdAt, onClick: () => navigate({ page: "notifications" })
+        })),
         ...activeAnnouncements.map((announcement) => ({
           id: `announcement-${announcement.id}`, title: t(language, "navNotificationsLabel"), message: announcement.message,
           createdAt: announcement.createdAt, onClick: () => navigate({ page: announcement.targetPage ?? "notifications" })
@@ -5790,7 +5819,7 @@ export default function App() {
           <SearchNavIcon /><span className="native-bottom-label">{language === "ur" ? "تلاش" : "Search"}</span>
         </button>
         <button type="button" className={`native-bottom-item native-bottom-alerts${route.page === "notifications" ? " active" : ""}`} aria-label={language === "ur" ? "اطلاعات" : "Alerts"} title={language === "ur" ? "اطلاعات" : "Alerts"} onClick={() => { setNotificationListOpen(false); navigate({ page: "notifications" }); }}>
-          <span className="native-bottom-icon-wrap"><BellIcon />{notificationBellBadgeCount > 0 ? <span className="native-bottom-badge">{notificationBellBadgeCount > 99 ? "99+" : formatNumber(notificationBellBadgeCount, language)}</span> : null}</span><span className="native-bottom-label">{language === "ur" ? "اطلاعات" : "Alerts"}</span>
+          <span className="native-bottom-icon-wrap"><BellIcon />{notificationBadgeCount > 0 ? <span className="native-bottom-badge">{notificationBadgeCount > 99 ? "99+" : formatNumber(notificationBadgeCount, language)}</span> : null}</span><span className="native-bottom-label">{language === "ur" ? "اطلاعات" : "Alerts"}</span>
         </button>
         <button type="button" className={`native-bottom-item native-bottom-settings${route.page === "settings" ? " active" : ""}`} aria-label={language === "ur" ? "ترتیبات" : "Settings"} title={language === "ur" ? "ترتیبات" : "Settings"} onClick={() => navigate({ page: "settings" })}>
           <SettingsNavIcon /><span className="native-bottom-label">{language === "ur" ? "ترتیبات" : "Settings"}</span>
