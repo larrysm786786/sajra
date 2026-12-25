@@ -30,6 +30,7 @@ public class AppMessagingService extends com.capacitorjs.plugins.pushnotificatio
     private static final String CHANNEL_EVENTS = "sajra_events";
     private static final String CHANNEL_ADMIN_ALERTS = "sajra_admin_alerts";
     private static final String CHANNEL_MEETING_INVITES = "sajra_meeting_invites";
+    private static final String CHANNEL_MEMBER_UPDATES = "sajra_member_updates";
     private static final String BADGE_PREFS_NAME = "capacitor.badge";
     private static final String BADGE_KEY = "capacitor.badge";
 
@@ -41,7 +42,14 @@ public class AppMessagingService extends com.capacitorjs.plugins.pushnotificatio
         String title = remoteMessage.getData().get("title");
         String body = remoteMessage.getData().get("body");
         String roomCode = remoteMessage.getData().get("roomCode");
-        if ("announcement".equals(type)) {
+        String kind = remoteMessage.getData().get("kind");
+        RemoteMessage.Notification notification = remoteMessage.getNotification();
+        if ("suggestion_resolved".equals(kind)) {
+            showNotification(CHANNEL_MEMBER_UPDATES, "Member updates", "Updates about your Sajra suggestions and profile",
+                notification != null && notification.getTitle() != null ? notification.getTitle() : "Suggestion resolved",
+                notification != null && notification.getBody() != null ? notification.getBody() : "Your suggestion has been marked resolved by the family admin.");
+            bumpBadge();
+        } else if ("announcement".equals(type)) {
             showNotification(CHANNEL_ANNOUNCEMENTS, "Sajra announcements", "Family announcements posted by the Sajra admin",
                 title != null ? title : "Sajra announcement", body);
             bumpBadge();
