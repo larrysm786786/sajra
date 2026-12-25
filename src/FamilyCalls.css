@@ -7,6 +7,15 @@
 .family-call-modal-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 4px; }
 .family-call-modal-heading h2 { margin: 0; color: var(--navy); font-family: var(--serif); font-size: 1.35rem; }
 .family-call-modal .field { width: 100%; min-width: 0; }
+.family-call-modal-heading .section-title { margin: 0; }
+.family-call-modal-heading .section-subtitle { margin: 7px 0 0; }
+.family-call-form { display: grid; gap: 15px; }
+.family-call-form-field { display: grid; gap: 7px; min-width: 0; color: var(--text); font-size: .88rem; font-weight: 650; }
+.family-call-form-field b { color: var(--danger, #a52e38); }
+.family-call-form-row { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, .75fr); gap: 14px; }
+.family-call-selected-invitees { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); color: var(--text); font-size: .86rem; }
+.family-call-selected-invitees > small { color: var(--muted); }
+.family-call-form-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; padding-top: 12px; border-top: 1px solid var(--border); }
 .family-call-field-help { color: var(--muted); font-size: .82rem; line-height: 1.45; }
 .family-call-member-results { display: grid; max-height: 200px; overflow-y: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
 .family-call-member-results button { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--border); color: var(--text); background: transparent; text-align: start; cursor: pointer; }
@@ -55,7 +64,7 @@
 .admin-family-meeting-row > div { min-width: 0; }
 .admin-family-meeting-row small { display: block; margin-top: 5px; color: var(--muted); overflow-wrap: anywhere; }
 @media (max-width: 640px) {
-  .family-call-modal { padding: 17px; }
+  .family-call-modal { width: 100%; max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); padding: 18px; }
   .family-call-options { grid-template-columns: minmax(0, 1fr); }
   .family-call-option { padding: 18px; }
   .family-call-heading { flex-direction: column; }
@@ -65,4 +74,7 @@
   .family-call-controls-head { align-items: flex-start; flex-direction: column; }
   .family-call-live-list li { align-items: flex-start; }
   .admin-family-meetings-head, .admin-family-meeting-row { align-items: stretch; flex-direction: column; }
+  .family-call-form-row { grid-template-columns: minmax(0, 1fr); gap: 15px; }
+  .family-call-form-actions { flex-direction: column-reverse; }
+  .family-call-form-actions > button { width: 100%; }
 }

@@ -142,7 +142,7 @@ type BellNotification = {
   onClick: () => void;
 };
 
-type AdminSection = "overview" | "members" | "users" | "gallery" | "suggestions" | "profileUpdates" | "donations" | "logs" | "backup" | "quality" | "analytics";
+type AdminSection = "overview" | "familyMeetings" | "members" | "users" | "gallery" | "suggestions" | "profileUpdates" | "donations" | "logs" | "backup" | "quality" | "analytics";
 
 function formatQuizHeaderRemaining(ms: number) {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000));
@@ -577,6 +577,7 @@ const RELATION_LABEL_KEYS: Record<RelationType, StringKey> = {
 
 const ADMIN_ICONS: Record<AdminSection, string> = {
   overview: "M3 3h8v8H3V3Zm10 0h8v5h-8V3ZM3 13h8v8H3v-8Zm10-3h8v11h-8V10Z",
+  familyMeetings: "M15 10l5-3v10l-5-3M3 6h12v12H3zM7 3h4",
   members: "M16 11a4 4 0 1 0-8 0 4 4 0 0 0 8 0ZM4 21c0-4 3.6-6 8-6s8 2 8 6",
   users: "M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6l8-3Z",
   gallery: "M3 5h18v14H3V5Zm0 11 5-5 4 4 3-3 6 6M15.5 9.5h.01",
@@ -3563,6 +3564,7 @@ export default function App() {
     : unseenAnnouncementCount + unseenLiveStreamCount + unseenFamilyEvents.length + unseenDonationCauseCount + (Capacitor.isNativePlatform() && appUpdateAvailable ? 1 : 0);
   const adminNavMenuItems: { key: AdminSection; label: string; badge?: number }[] = isLoggedIn ? [
     { key: "overview", label: t(language, "adminNavOverview") },
+    ...(isAdmin ? [{ key: "familyMeetings" as const, label: language === "ur" ? "خاندانی ویڈیو میٹنگ" : "Family video meeting" }] : []),
     { key: "members", label: t(language, "membersLabel") },
     ...(isAdmin ? [{ key: "users" as const, label: t(language, "usersLabel") }] : []),
     { key: "gallery", label: t(language, "adminNavGallery") },
@@ -4120,6 +4122,7 @@ export default function App() {
       const sortedUsers = [...state.users].sort((a, b) => a.username.localeCompare(b.username));
       const sectionSubtitles: Record<AdminSection, string> = {
         overview: t(language, "adminOverviewSubtitle"),
+        familyMeetings: language === "ur" ? "تمام خاندانی ویڈیو میٹنگز اور شرکاء کی فہرست دیکھیں۔" : "Review scheduled and past family video meetings and manage their records.",
         members: t(language, "membersCardSubtitle"),
         users: t(language, "usersCardSubtitle"),
         gallery: t(language, "galleryAdminSubtitle"),
@@ -4154,7 +4157,6 @@ export default function App() {
       if (activeSection.key === "overview") {
         sectionBody = (
           <>
-            {isAdmin ? <AdminFamilyMeetings language={language} /> : null}
             <div className="stat-grid">
               <StatCard value={stats.members} language={language} label={t(language, "membersLabel")} />
               <StatCard value={stats.roots} language={language} label={t(language, "rootsLabel")} />
@@ -4182,6 +4184,8 @@ export default function App() {
             </div>
           </>
         );
+      } else if (activeSection.key === "familyMeetings" && isAdmin) {
+        sectionBody = <AdminFamilyMeetings language={language} />;
       } else if (activeSection.key === "quality") {
         sectionBody = qualityIssues.length ? <div className="list">{qualityIssues.map((issue) => <div className="card data-quality-item" key={issue.id}><div><strong>{issue.kind.replace(/-/g, " ")}</strong><p>{issue.detail}</p></div><button className="btn-ghost" type="button" onClick={() => navigate({ page: "member", memberId: issue.memberId })}>{t(language, "openMemberButton")}</button></div>)}</div> : <div className="empty">{t(language, "noDataQualityIssues")}</div>;
       } else if (activeSection.key === "members") {
@@ -5342,6 +5346,7 @@ export default function App() {
   ] : [];
   const desktopAdminMenuLinks: { key: string; label: string; badge?: number; onClick: () => void }[] = isDesktopAdminUser ? [
     { key: "overview", label: "Dashboard", onClick: () => { navigate({ page: "admin" }); setAdminSection("overview"); } },
+    { key: "family-meetings", label: "Family video meeting", onClick: () => { navigate({ page: "admin" }); setAdminSection("familyMeetings"); } },
     { key: "members", label: "Add Members", onClick: () => { navigate({ page: "admin" }); setAdminSection("members"); } },
     { key: "users", label: "Add Users", onClick: () => { navigate({ page: "admin" }); setAdminSection("users"); } },
     { key: "gallery", label: "Add Photos", onClick: () => { navigate({ page: "admin" }); setAdminSection("gallery"); } },
