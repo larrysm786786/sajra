@@ -2,7 +2,7 @@
 .family-call-page .section-head { margin-bottom: 0; }
 .family-call-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .family-call-add-button { justify-self: start; }
-.family-call-modal-backdrop { position: fixed; z-index: 1000; inset: 0; display: grid; place-items: center; padding: 18px; background: rgba(10, 20, 32, .58); }
+.family-call-modal-backdrop { z-index: 80; }
 .family-call-modal { display: grid; gap: 12px; width: min(100%, 540px); max-height: min(90dvh, 760px); overflow-y: auto; padding: 22px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface-strong); box-shadow: 0 20px 70px rgba(0, 0, 0, .28); }
 .family-call-modal-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 4px; }
 .family-call-modal-heading h2 { margin: 0; color: var(--navy); font-family: var(--serif); font-size: 1.35rem; }
@@ -64,6 +64,7 @@
 .admin-family-meeting-row > div { min-width: 0; }
 .admin-family-meeting-row small { display: block; margin-top: 5px; color: var(--muted); overflow-wrap: anywhere; }
 @media (max-width: 640px) {
+  .family-call-modal-backdrop { overflow-y: auto; overscroll-behavior: contain; padding: calc(12px + env(safe-area-inset-top, 0px)) 12px calc(12px + env(safe-area-inset-bottom, 0px)); }
   .family-call-modal { width: 100%; max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); padding: 18px; }
   .family-call-options { grid-template-columns: minmax(0, 1fr); }
   .family-call-option { padding: 18px; }
