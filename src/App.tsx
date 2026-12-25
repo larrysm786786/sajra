@@ -925,7 +925,6 @@ function ProfessionPhotoSlider({ members, language, onOpen }: { members: Member[
   }, [photoMembers.length]);
   if (!photoMembers.length) return null;
   const member = photoMembers[slideIndex % photoMembers.length];
-  const bio = member.bio?.trim() ?? "";
   function handleTouchStart(e: ReactTouchEvent) {
     touchStartXRef.current = e.touches[0]?.clientX ?? null;
   }
@@ -945,11 +944,12 @@ function ProfessionPhotoSlider({ members, language, onOpen }: { members: Member[
     </button>
     <div key={`details-${member.id}`} className="profession-photo-content">
       <div className="profession-photo-caption">
-        <span className="eyebrow profession-photo-eyebrow">{professionLabel(language, member.profession ?? "")}</span>
+        <span className="eyebrow profession-photo-eyebrow">{t(language, member.gender === "male" ? "genderMale" : "genderFemale")}</span>
         <strong>{displayName(member, language)}</strong>
+        <small className="profession-photo-profession">{professionLabel(language, member.profession ?? "")}</small>
         {member.uniqueId ? <small>{member.uniqueId}</small> : null}
+        {member.bio?.trim() ? <button type="button" className="slider-read-bio" onClick={() => onOpen(member.id)}>Read bio</button> : null}
       </div>
-      {bio ? <ProfessionPhotoBio key={member.id} bio={bio} language={language} onOpen={() => onOpen(member.id)} /> : null}
     </div>
   </div>;
 }
@@ -1009,8 +1009,8 @@ function NativeArchiveSlider({ members, language, onOpen }: { members: Member[];
           <span className="eyebrow native-archive-gender">{t(language, slide.member.gender === "male" ? "genderMale" : "genderFemale")}</span>
           <h2>{displayName(slide.member, language)}</h2>
           {slide.member.profession?.trim() ? <span className="native-archive-profession">{professionLabel(language, slide.member.profession.trim())}</span> : null}
+          {slide.member.bio?.trim() ? <button type="button" className="slider-read-bio" onClick={() => onOpen(slide.member.id)}>Read bio</button> : null}
         </div>
-        {slide.member.bio?.trim() ? <ProfessionPhotoBio key={slide.member.id} bio={slide.member.bio.trim()} language={language} onOpen={() => onOpen(slide.member.id)} /> : null}
       </article>
     )}
     {slides.length > 1 ? <div className="native-archive-progress" aria-hidden="true"><span style={{ width: `${((slideIndex + 1) / slides.length) * 100}%` }} /></div> : null}
@@ -3654,10 +3654,6 @@ export default function App() {
     ...(!isLoggedIn ? [{ key: "dua", label: t(language, "postDuaButton"), onClick: () => navigate({ page: "dua" }) }] : []),
     { key: "home", label: NAV_LABELS[language].home, onClick: () => navigate({ page: "home" }) },
     { key: "open-tree", label: t(language, "openFamilyTreeButton"), onClick: () => navigate({ page: "tree" }) },
-    { key: "my-family-link", label: t(language, "myFamilyNavLabel"), onClick: () => {
-      if (isMemberLoggedIn && memberProfileSession) navigate({ page: "member", memberId: Number(memberProfileSession.member.id) });
-      else goToMyFamily();
-    } },
     { key: "roots", label: NAV_LABELS[language].roots, onClick: () => navigate({ page: "roots" }) },
     ...(!isLoggedIn ? [{ key: "gallery", label: NAV_LABELS[language].gallery, onClick: () => navigate({ page: "gallery" }) }] : []),
     { key: "quiz", label: t(language, canManageFamilyFeatures ? "homeAddInamiMuqablaLabel" : "homeInamiMuqablaLabel"), onClick: () => navigate({ page: "quiz" }) },
@@ -3677,7 +3673,7 @@ export default function App() {
     { key: "auth", label: isHeaderLoggedIn ? t(language, "logoutButton") : t(language, "navLoginLabel"), onClick: () => isHeaderLoggedIn ? logout() : navigate({ page: "admin" }) }
   ];
   if (isLoggedIn && Capacitor.isNativePlatform()) {
-    const adminHomeOrder = ["admin-overview", "admin-members", "admin-users", "admin-gallery", "admin-suggestions", "admin-profileUpdates", "admin-quality", "admin-logs", "admin-donations", "quiz", "sajraDaily", "ads", "committee", "live", "open-tree", "my-family-link", "roots", "admin-analytics", "calendar", "language", "theme", "admin-backup"];
+    const adminHomeOrder = ["admin-overview", "admin-members", "admin-users", "admin-gallery", "admin-suggestions", "admin-profileUpdates", "admin-quality", "admin-logs", "admin-donations", "quiz", "sajraDaily", "ads", "committee", "live", "open-tree", "roots", "admin-analytics", "calendar", "language", "theme", "admin-backup"];
     const orderIndex = new Map(adminHomeOrder.map((key, index) => [key, index]));
     nativeHomeQuickLinks.sort((left, right) => (orderIndex.get(left.key) ?? Number.MAX_SAFE_INTEGER) - (orderIndex.get(right.key) ?? Number.MAX_SAFE_INTEGER));
   }
@@ -5182,6 +5178,21 @@ export default function App() {
           </div>
         ) : null}
         <section className={`hero${Capacitor.isNativePlatform() ? " native-archive-hero" : ""}`}>
+          <div className="home-slider-search">
+            <label htmlFor="home-member-search">Search</label>
+            <div className="hero-search">
+              <input id="home-member-search" ref={homeSearchInputRef} className="field" placeholder="Search member" value={homeSearchQuery} onChange={(e) => setHomeSearchQuery(e.target.value)} onFocus={() => setHomeSearchOpen(true)} onBlur={() => setHomeSearchOpen(false)} />
+              {homeSearchOpen && homeSearchQuery.trim() ? (
+                <div className="autocomplete-list">
+                  {state.members.filter((member) => fullLabel(member, language).toLowerCase().includes(homeSearchQuery.trim().toLowerCase())).slice(0, 8).map((member) => (
+                    <button key={member.id} type="button" className="autocomplete-item" onMouseDown={(e) => { e.preventDefault(); setHomeSearchQuery(""); navigate({ page: "member", memberId: member.id }); }}>
+                      {fullLabel(member, language)}{member.uniqueId ? <span className="autocomplete-id">{member.uniqueId}</span> : null}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          </div>
           {Capacitor.isNativePlatform() ? (
             <NativeArchiveSlider members={state.members} language={language} onOpen={(id) => navigate({ page: "member", memberId: id })} />
           ) : <>
@@ -5230,18 +5241,6 @@ export default function App() {
           </div> : null}
           {suggestionSent ? <p className="hint">{t(language, "suggestionSentMessage")}</p> : null}
           {myFamilyHint ? <p className="hint">{myFamilyHint}</p> : null}
-          <div className="hero-search" style={{ position: "relative" }}>
-            <input ref={homeSearchInputRef} className="field" placeholder={t(language, "searchMembersPlaceholder")} value={homeSearchQuery} onChange={(e) => setHomeSearchQuery(e.target.value)} onFocus={() => setHomeSearchOpen(true)} onBlur={() => setHomeSearchOpen(false)} />
-            {homeSearchOpen && homeSearchQuery.trim() ? (
-              <div className="autocomplete-list">
-                {state.members.filter((member) => fullLabel(member, language).toLowerCase().includes(homeSearchQuery.trim().toLowerCase())).slice(0, 8).map((member) => (
-                  <button key={member.id} type="button" className="autocomplete-item" onMouseDown={(e) => { e.preventDefault(); setHomeSearchQuery(""); navigate({ page: "member", memberId: member.id }); }}>
-                    {fullLabel(member, language)}{member.uniqueId ? <span className="autocomplete-id">{member.uniqueId}</span> : null}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-          </div>
         </section>
 
         {state.members.length ? (
