@@ -220,6 +220,12 @@ export async function submitPublicSajraAction(action: "suggestion" | "feedback" 
   return result.item as Record<string, unknown>;
 }
 
+export async function resolveSajraSuggestion(suggestionId: number): Promise<{ suggestion: Record<string, unknown>; notificationSent: boolean }> {
+  const result = await invokeProfileUpdates({ action: "resolve_suggestion", suggestionId });
+  if (!result.suggestion || typeof result.suggestion !== "object") throw new Error("Could not mark this suggestion resolved.");
+  return { suggestion: result.suggestion as Record<string, unknown>, notificationSent: Boolean(result.notificationSent) };
+}
+
 export async function submitDonation(payload: { donorMemberId: number; cause: AppState["donationSettings"]["activeCauses"][number]; amount: number }): Promise<AppState["donationEntries"][number]> {
   const result = await invokeProfileUpdates({ action: "donation", ...payload });
   if (!result.item || typeof result.item !== "object") throw new Error("Could not save your donation.");

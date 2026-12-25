@@ -83,6 +83,7 @@ import {
   submitDonation,
   submitProfileUpdateLink,
   submitPublicSajraAction,
+  resolveSajraSuggestion,
   uploadLiveVideo,
   sendPasswordResetEmail,
   signInWithPassword,
@@ -1337,6 +1338,7 @@ export default function App() {
         if (permission.receive === "prompt" || permission.receive === "prompt-with-rationale") permission = await PushNotifications.requestPermissions();
         if (permission.receive !== "granted") return;
         await PushNotifications.createChannel({ id: "sajra_meeting_invites", name: "Meeting invitations", description: "Invitations to family video meetings", importance: 4 });
+        await PushNotifications.createChannel({ id: "sajra_member_updates", name: "Member updates", description: "Updates about your Sajra suggestions and profile", importance: 4 });
         await PushNotifications.register();
       } catch { /* Meeting push is optional; the meeting can still be opened from the app. */ }
     })();
@@ -2429,7 +2431,7 @@ export default function App() {
     try {
       let suggestion: Suggestion;
       if (supabaseConfigured) {
-        suggestion = await submitPublicSajraAction("suggestion", { memberId, message: suggestionDraft.message.trim(), submitterName: suggestionDraft.submitterName.trim() || null }) as unknown as Suggestion;
+        suggestion = await submitPublicSajraAction("suggestion", { memberId, message: suggestionDraft.message.trim(), submitterName: suggestionDraft.submitterName.trim() || (isMemberLoggedIn ? String(memberProfileSession?.member.name ?? "") : null), ...(dailyMemberIdentity ? { submitterMemberId: dailyMemberIdentity.memberId, submitterMemberToken: dailyMemberIdentity.memberToken } : {}) }) as unknown as Suggestion;
         setState((current) => ({ ...current, suggestions: [suggestion, ...current.suggestions].slice(0, 200) }));
       } else {
         const member = memberId ? state.members.find((candidate) => candidate.id === memberId) : undefined;
@@ -2457,12 +2459,18 @@ export default function App() {
     }
     if (supabaseConfigured) void sendAdminAlertNotification("suggestion", message, "Anis Ai visitor feedback");
   }
-  function resolveSuggestion(id: number) {
+  async function resolveSuggestion(id: number) {
     if (!isAdmin) return;
-    updateState((current) => ({
-      ...current,
-      suggestions: current.suggestions.map((suggestion) => (suggestion.id === id ? { ...suggestion, status: "resolved" } : suggestion))
-    }));
+    try {
+      if (supabaseConfigured) {
+        await resolveSajraSuggestion(id);
+        setState((current) => ({ ...current, suggestions: current.suggestions.map((suggestion) => (suggestion.id === id ? { ...suggestion, status: "resolved" } : suggestion)) }));
+        return;
+      }
+      updateState((current) => ({ ...current, suggestions: current.suggestions.map((suggestion) => (suggestion.id === id ? { ...suggestion, status: "resolved" } : suggestion)) }));
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : "Could not mark this suggestion resolved.");
+    }
   }
 
   function deleteSuggestion(id: number) {
@@ -3593,6 +3601,7 @@ export default function App() {
   );
   const unseenDonationCauseCount = state.donationSettings.activeCauses.filter((cause) => !seenDonationCauseKeys.includes(cause)).length;
   const unseenAdminSuggestionCount = state.suggestions.filter((suggestion) => suggestion.status === "pending" && !seenAdminSuggestionIds.includes(suggestion.id)).length;
+  const pendingSuggestionCount = state.suggestions.filter((suggestion) => suggestion.status === "pending").length;
   const unseenChatbotFeedbackCount = state.suggestions.filter((suggestion) =>
     (suggestion.message.startsWith("Chatbot feedback (helpful): ") || suggestion.message.startsWith("Chatbot feedback (not helpful): ")) &&
     !seenChatbotFeedbackIds.includes(suggestion.id)
@@ -3607,7 +3616,7 @@ export default function App() {
     { key: "members", label: t(language, "membersLabel") },
     ...(isAdmin ? [{ key: "users" as const, label: t(language, "usersLabel") }] : []),
     { key: "gallery", label: t(language, "adminNavGallery") },
-    { key: "suggestions", label: t(language, "adminNavSuggestions"), badge: unseenChatbotFeedbackCount },
+    { key: "suggestions", label: t(language, "adminNavSuggestions"), badge: pendingSuggestionCount },
     ...(canReviewProfileUpdates || canReviewMemberGallery ? [{ key: "profileUpdates" as const, label: t(language, "adminNavProfileUpdates"), badge: pendingProfileUpdateCount }] : []),
     ...(canManageDonations ? [{ key: "donations" as const, label: t(language, "adminNavDonations"), badge: pendingDonationCount }] : []),
     ...(isAdmin ? [{ key: "logs" as const, label: t(language, "adminNavLogs") }] : []),
@@ -5371,7 +5380,7 @@ export default function App() {
     { key: "overview", label: t(language, "adminNavOverview"), onClick: () => { navigate({ page: "admin" }); setAdminSection("overview"); } },
     ...(canAddMember || canEditMembers ? [{ key: "members", label: t(language, "addMemberButton"), onClick: () => { navigate({ page: "admin" }); setAdminSection("members"); } }] : []),
     ...(canAddGalleryPhoto || canReviewMemberGallery ? [{ key: "gallery", label: t(language, "addGalleryPhotoButton"), onClick: () => { navigate({ page: "admin" }); setAdminSection("gallery"); } }] : []),
-    { key: "suggestions", label: t(language, "adminNavSuggestions"), badge: unseenChatbotFeedbackCount, onClick: () => { navigate({ page: "admin" }); setAdminSection("suggestions"); } },
+    { key: "suggestions", label: t(language, "adminNavSuggestions"), badge: pendingSuggestionCount, onClick: () => { navigate({ page: "admin" }); setAdminSection("suggestions"); } },
     ...(canReviewProfileUpdates || canReviewMemberGallery ? [{ key: "profileUpdates", label: t(language, "adminNavProfileUpdates"), badge: pendingProfileUpdateCount, onClick: () => { navigate({ page: "admin" }); setAdminSection("profileUpdates"); } }] : []),
     ...(canManageDonations ? [{ key: "donations", label: t(language, "adminNavDonations"), badge: pendingDonationCount, onClick: () => { navigate({ page: "admin" }); setAdminSection("donations"); } }] : []),
     { key: "quality", label: t(language, "adminNavQuality"), onClick: () => { navigate({ page: "admin" }); setAdminSection("quality"); } },
@@ -5389,7 +5398,7 @@ export default function App() {
     { key: "members", label: "Add Members", onClick: () => { navigate({ page: "admin" }); setAdminSection("members"); } },
     { key: "users", label: "Add Users", onClick: () => { navigate({ page: "admin" }); setAdminSection("users"); } },
     { key: "gallery", label: "Add Photos", onClick: () => { navigate({ page: "admin" }); setAdminSection("gallery"); } },
-    { key: "suggestions", label: t(language, "adminNavSuggestions"), badge: unseenChatbotFeedbackCount, onClick: () => { navigate({ page: "admin" }); setAdminSection("suggestions"); } },
+    { key: "suggestions", label: t(language, "adminNavSuggestions"), badge: pendingSuggestionCount, onClick: () => { navigate({ page: "admin" }); setAdminSection("suggestions"); } },
     { key: "profileUpdates", label: t(language, "adminNavProfileUpdates"), badge: pendingProfileUpdateCount, onClick: () => { navigate({ page: "admin" }); setAdminSection("profileUpdates"); } },
     { key: "quality", label: "Data quality", onClick: () => { navigate({ page: "admin" }); setAdminSection("quality"); } },
     { key: "logs", label: "Log History", onClick: () => { navigate({ page: "admin" }); setAdminSection("logs"); } },
