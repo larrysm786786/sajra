@@ -12,6 +12,7 @@ import "lenis/dist/lenis.css";
 import { trackNativeScreenView, trackWebPageView } from "./analytics";
 import LiveVisitorMap from "./LiveVisitorMap";
 import { IconActionButton } from "./IconActionButton";
+import { registerMemberMeetingPushToken } from "./familyFeatures";
 import type { FormEvent, ReactNode, TouchEvent as ReactTouchEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
 import type { ActivityLogEntry, Announcement, AppState, BookPublication, DonationCauseKey, DuaRequest, GalleryImage, Gender, Language, Member, MemberUpdateRequest, Role, Suggestion, User, ViewKey } from "./types";
@@ -1035,6 +1036,7 @@ export default function App() {
   stateRef.current = state;
   const [supabaseSession, setSupabaseSession] = useState<Session | null>(null);
   const [memberProfileSession, setMemberProfileSession] = useState<MemberProfileSession | null>(() => readMemberProfileSession());
+  const [devicePushToken, setDevicePushToken] = useState("");
   const [route, setRoute] = useState<RouteState>(() => parseRoute());
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [hijriCalendarOpen, setHijriCalendarOpen] = useState(false);
@@ -1297,13 +1299,14 @@ export default function App() {
     if (!memberProfileSession) return;
     const checkExpiry = () => {
       if (memberProfileSession.expiresAt <= Date.now()) {
+        if (devicePushToken) void registerMemberMeetingPushToken({ memberId: Number(memberProfileSession.member.id), memberToken: memberProfileSession.token, fcmToken: devicePushToken, unregister: true }).catch(() => undefined);
         clearMemberProfileSession();
         setMemberProfileSession(null);
       }
     };
     const timer = window.setInterval(checkExpiry, 60_000);
     return () => window.clearInterval(timer);
-  }, [memberProfileSession]);
+  }, [memberProfileSession, devicePushToken]);
   const language = state.language;
   // Shown at the top of the hamburger nav for a logged-in admin/editor. The account itself has
   // no photo field - only a linked family-member profile (set via "My Family" in Settings) does,
@@ -1320,6 +1323,32 @@ export default function App() {
   const dailyMemberIdentity = isMemberLoggedIn && memberProfileSession?.token && Number(memberProfileSession.member.id) > 0
     ? { memberId: Number(memberProfileSession.member.id), memberToken: memberProfileSession.token }
     : undefined;
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let active = true;
+    const registrationListener = PushNotifications.addListener("registration", (token) => {
+      if (active) setDevicePushToken(token.value);
+    });
+    void (async () => {
+      try {
+        const listener = await registrationListener;
+        if (!active) { await listener.remove(); return; }
+        let permission = await PushNotifications.checkPermissions();
+        if (permission.receive === "prompt" || permission.receive === "prompt-with-rationale") permission = await PushNotifications.requestPermissions();
+        if (permission.receive !== "granted") return;
+        await PushNotifications.createChannel({ id: "sajra_meeting_invites", name: "Meeting invitations", description: "Invitations to family video meetings", importance: 4 });
+        await PushNotifications.register();
+      } catch { /* Meeting push is optional; the meeting can still be opened from the app. */ }
+    })();
+    return () => {
+      active = false;
+      void registrationListener.then((listener) => listener.remove()).catch(() => undefined);
+    };
+  }, []);
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform() || !devicePushToken || !dailyMemberIdentity) return;
+    void registerMemberMeetingPushToken({ ...dailyMemberIdentity, fcmToken: devicePushToken }).catch((error) => console.warn("Could not register this device for Sajra meeting invitations.", error));
+  }, [devicePushToken, dailyMemberIdentity?.memberId, dailyMemberIdentity?.memberToken]);
   const navProfileName = isMemberLoggedIn
     ? (loggedInSajraMember ? displayName(loggedInSajraMember, language) : String(memberProfileSession?.member.name ?? ""))
     : myProfileName;
@@ -1499,6 +1528,25 @@ export default function App() {
     // the PASSWORD_RECOVERY event below then takes the user to the admin page.)
     if (STARTED_WITH_EXPIRED_LINK) window.location.hash = "#/admin";
     return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let active = true;
+    const openInvite = (value?: string | null) => {
+      if (!value) return;
+      try {
+        const url = new URL(value);
+        const roomCode = url.protocol === "sajra:" && url.hostname === "call" ? decodeURIComponent(url.pathname.slice(1)) : "";
+        if (/^sajra-[a-f0-9]{48}$/i.test(roomCode)) window.location.hash = `#/call/${encodeURIComponent(roomCode)}`;
+      } catch { /* Ignore malformed notification links. */ }
+    };
+    const listener = CapacitorApp.addListener("appUrlOpen", ({ url }) => openInvite(url));
+    void CapacitorApp.getLaunchUrl().then((result) => { if (active) openInvite(result?.url); }).catch(() => undefined);
+    return () => {
+      active = false;
+      void listener.then((handle) => handle.remove()).catch(() => undefined);
+    };
   }, []);
 
   useEffect(() => {
@@ -1838,17 +1886,6 @@ export default function App() {
     };
   }, [route.page]);
 
-  // Asks for the Android notification permission up front (the system's own one-time prompt),
-  // instead of only when the user later finds the "Turn on notifications" toggle in About.
-  useEffect(() => {
-    if (!Capacitor.isNativePlatform()) return;
-    void PushNotifications.checkPermissions().then((status) => {
-      if (status.receive === "prompt" || status.receive === "prompt-with-rationale") {
-        void PushNotifications.requestPermissions();
-      }
-    });
-  }, []);
-
   // One-time prompt for the official Android battery-optimization exemption, so push
   // notifications keep arriving in the background on OEMs (Xiaomi, Oppo, Vivo, Huawei) that
   // otherwise kill closed apps. Gated on localStorage since the system dialog would otherwise
@@ -2052,6 +2089,7 @@ export default function App() {
   }
 
   function logout() {
+    if (devicePushToken && dailyMemberIdentity) void registerMemberMeetingPushToken({ ...dailyMemberIdentity, fcmToken: devicePushToken, unregister: true }).catch(() => undefined);
     void signOutSupabase();
     clearMemberProfileSession();
     setMemberProfileSession(null);
@@ -2061,6 +2099,7 @@ export default function App() {
   }
 
   function logoutMemberProfile() {
+    if (devicePushToken && dailyMemberIdentity) void registerMemberMeetingPushToken({ ...dailyMemberIdentity, fcmToken: devicePushToken, unregister: true }).catch(() => undefined);
     clearMemberProfileSession();
     setMemberProfileSession(null);
     navigate({ page: "home" });
@@ -3890,7 +3929,7 @@ export default function App() {
                     <span className="eyebrow">{tGender(language, member.gender)}</span>
                     {memberProfileSession && !memberProfileSession.setupRequired && Number(memberProfileSession.member.id) === member.id ? <div className="member-profile-auth-actions">
                       <IconActionButton icon="edit" label={language === "ur" ? "پروفائل میں ترمیم" : "Edit my profile"} onClick={() => navigate({ page: "memberProfile" })} />
-                      <IconActionButton icon="logout" label={language === "ur" ? "لاگ آؤٹ" : "Log out"} className="btn-ghost" onClick={() => { clearMemberProfileSession(); setMemberProfileSession(null); }} />
+                      <IconActionButton icon="logout" label={language === "ur" ? "لاگ آؤٹ" : "Log out"} className="btn-ghost" onClick={logoutMemberProfile} />
                     </div> : null}
                   </div>
                   {member.dod ? <span className="in-memory-badge">{t(language, "inLovingMemoryLabel")}</span> : null}

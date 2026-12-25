@@ -12,6 +12,23 @@ function fail(message: string, status = 400) { return respond({ error: message }
 function text(value: unknown, max: number) { return typeof value === "string" ? value.trim().slice(0, max) : ""; }
 function uuid(value: unknown) { return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value); }
 function hashToken(token: string): Promise<string> { return crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)).then((hash) => Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("")); }
+function base64url(bytes: Uint8Array) { let binary = ""; for (const byte of bytes) binary += String.fromCharCode(byte); return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+async function firebaseAccessToken(serviceAccount: { client_email: string; private_key: string }) {
+  const now = Math.floor(Date.now() / 1000), encoder = new TextEncoder();
+  const header = base64url(encoder.encode(JSON.stringify({ alg: "RS256", typ: "JWT" })));
+  const claims = base64url(encoder.encode(JSON.stringify({ iss: serviceAccount.client_email, scope: "https://www.googleapis.com/auth/firebase.messaging", aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600 })));
+  const input = `${header}.${claims}`;
+  const pem = serviceAccount.private_key.replace("-----BEGIN PRIVATE KEY-----", "").replace("-----END PRIVATE KEY-----", "").replace(/\s/g, "");
+  const keyBytes = Uint8Array.from(atob(pem), (char) => char.charCodeAt(0));
+  const key = await crypto.subtle.importKey("pkcs8", keyBytes.buffer, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, encoder.encode(input));
+  const assertion = `${input}.${base64url(new Uint8Array(signature))}`;
+  const response = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion }) });
+  if (!response.ok) throw new Error("Firebase authentication failed.");
+  const result = await response.json() as { access_token?: string };
+  if (!result.access_token) throw new Error("Firebase did not return an access token.");
+  return result.access_token;
+}
 const DAILY_QUESTION_BATCH_SIZE = 5;
 function indiaDayNumber(value: string | number) {
   const shifted = new Date(new Date(value).getTime() + 330 * 60 * 1000);
@@ -60,6 +77,17 @@ Deno.serve(async (req) => {
     if (Number(session?.member_id) === memberId) return true;
     const { data, error } = await admin.from("member_profile_access").select("member_id").eq("session_hash", sessionHash).gt("session_expires_at", new Date().toISOString()).maybeSingle();
     return !error && Number(data?.member_id) === memberId;
+  }
+
+  async function ownsMemberSession(memberId: number, tokenValue: unknown) {
+    if (await verifyMemberSession(memberId, tokenValue)) return true;
+    const token = typeof tokenValue === "string" ? tokenValue : "";
+    if (!token || token.length < 32 || token.length > 128) return false;
+    const sessionHash = await hashToken(token);
+    const { data: session } = await admin.from("member_profile_sessions").select("member_id").eq("session_hash", sessionHash).maybeSingle();
+    if (Number(session?.member_id) === memberId) return true;
+    const { data } = await admin.from("member_profile_access").select("member_id").eq("session_hash", sessionHash).maybeSingle();
+    return Number(data?.member_id) === memberId;
   }
 
   async function verifiedPhoneUser() {
@@ -189,6 +217,20 @@ Deno.serve(async (req) => {
     return "Could not permanently delete this media file yet.";
   }
 
+  if (action === "register_member_meeting_push_token" || action === "unregister_member_meeting_push_token") {
+    const memberId = Number(body.memberId), fcmToken = text(body.fcmToken, 4096);
+    const authorized = Number.isSafeInteger(memberId) && memberId > 0 && fcmToken && (action === "unregister_member_meeting_push_token" ? await ownsMemberSession(memberId, body.memberToken) : await verifyMemberSession(memberId, body.memberToken));
+    if (!authorized) return fail("Sign in to your Sajra member profile to manage meeting notifications.", 401);
+    if (action === "register_member_meeting_push_token") {
+      const { error } = await admin.from("member_meeting_push_tokens").upsert({ fcm_token: fcmToken, member_id: memberId, updated_at: new Date().toISOString() }, { onConflict: "fcm_token" });
+      if (error) return fail("Could not enable meeting notifications for this device.", 500);
+    } else {
+      const { error } = await admin.from("member_meeting_push_tokens").delete().eq("fcm_token", fcmToken).eq("member_id", memberId);
+      if (error) return fail("Could not disable meeting notifications for this device.", 500);
+    }
+    return respond({ ok: true });
+  }
+
   if (action === "create_family_meeting") {
     const actor = await familyCallActor(); if (actor instanceof Response) return actor;
     const title = text(body.title, 120);
@@ -202,6 +244,7 @@ Deno.serve(async (req) => {
     const invitedMemberUniqueIds = [...new Set(requestedInvitees.map((id) => text(id, 40).toUpperCase()).filter(Boolean))];
     const inviteeChecks = await Promise.all(invitedMemberUniqueIds.map((uniqueId) => admin.rpc("sajra_member_by_unique_id", { p_unique_id: uniqueId })));
     if (inviteeChecks.some((check) => check.error || !check.data)) return fail("One or more selected Sajra IDs could not be found.", 400);
+    const invitedMemberIds = inviteeChecks.map((check) => Number((check.data as { id?: unknown }).id)).filter((id) => Number.isSafeInteger(id) && id > 0);
     const bytes = new Uint8Array(24); crypto.getRandomValues(bytes);
     const roomCode = `sajra-${Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
     const starts = startsAt.toISOString();
@@ -214,7 +257,31 @@ Deno.serve(async (req) => {
       ...(isLive ? { started_at: new Date().toISOString() } : {}),
     }).select("id,room_code,title,starts_at,ends_at,status,host_type,host_member_id,host_user_id,host_name,invited_member_unique_ids,created_at,started_at,ended_at").single();
     if (error || !data) return fail("Could not create the family meeting.", 500);
-    return respond({ meeting: { id: data.id, roomCode: data.room_code, title: data.title, startsAt: data.starts_at, endsAt: data.ends_at, status: data.status, hostType: data.host_type, hostMemberId: data.host_member_id, hostUserId: data.host_user_id, hostName: data.host_name, invitedMemberUniqueIds: data.invited_member_unique_ids ?? [], createdAt: data.created_at, startedAt: data.started_at, endedAt: data.ended_at }, isHost: true });
+    let notificationsSent = 0, eligibleDevices = 0;
+    const deliveryConfigured = Boolean(Deno.env.get("FIREBASE_SERVICE_ACCOUNT_JSON"));
+    if (invitedMemberIds.length) {
+      const { data: devices } = await admin.from("member_meeting_push_tokens").select("fcm_token").in("member_id", invitedMemberIds);
+      eligibleDevices = devices?.length ?? 0;
+      const serviceAccountJson = Deno.env.get("FIREBASE_SERVICE_ACCOUNT_JSON");
+      if (serviceAccountJson && devices?.length) {
+        try {
+          const serviceAccount = JSON.parse(serviceAccountJson) as { client_email: string; private_key: string; project_id: string };
+          const accessToken = await firebaseAccessToken(serviceAccount);
+          const message = `${actor.name} invited you to ${title}. Open Family video meeting in Apna Sajra to join.`;
+          const results = await Promise.all(devices.map(async ({ fcm_token }) => {
+            const response = await fetch(`https://fcm.googleapis.com/v1/projects/${serviceAccount.project_id}/messages:send`, {
+              method: "POST", headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+              body: JSON.stringify({ message: { token: fcm_token, data: { type: "meeting_invite", title: "Family video meeting invitation", body: message, roomCode, meetingTitle: title } } })
+            });
+            if (response.ok) return true;
+            if (response.status === 404 || response.status === 400) await admin.from("member_meeting_push_tokens").delete().eq("fcm_token", fcm_token);
+            return false;
+          }));
+          notificationsSent = results.filter(Boolean).length;
+        } catch { /* Keep the meeting even if Firebase is temporarily unavailable. */ }
+      }
+    }
+    return respond({ meeting: { id: data.id, roomCode: data.room_code, title: data.title, startsAt: data.starts_at, endsAt: data.ends_at, status: data.status, hostType: data.host_type, hostMemberId: data.host_member_id, hostUserId: data.host_user_id, hostName: data.host_name, invitedMemberUniqueIds: data.invited_member_unique_ids ?? [], createdAt: data.created_at, startedAt: data.started_at, endedAt: data.ended_at }, isHost: true, inviteNotifications: { sent: notificationsSent, eligibleDevices, deliveryConfigured } });
   }
 
   if (action === "list_family_meetings") {

@@ -226,10 +226,15 @@ export function FamilyCallsPage({ language, members, roomCode: routeRoom, isAuth
     if (!title.trim()) { setError(ur ? "میٹنگ کا نام درج کریں۔" : "Enter a meeting title."); return; }
     setBusy(true); setError(""); setMessage("");
     try {
-      const created = await createFamilyMeeting({ ...auth, title: title.trim(), startsAt: now ? new Date().toISOString() : new Date(start).toISOString(), durationMinutes: duration, invitedMemberUniqueIds });
+      const result = await createFamilyMeeting({ ...auth, title: title.trim(), startsAt: now ? new Date().toISOString() : new Date(start).toISOString(), durationMinutes: duration, invitedMemberUniqueIds });
+      const created = result.meeting;
       setTitle(""); setInviteeSearch(""); setInvitedMemberUniqueIds([]); setScheduleOpen(false); await refresh();
       if (now) onJoin(created.roomCode);
-      else setMessage(ur ? "میٹنگ شیڈول ہو گئی۔" : "Meeting scheduled.");
+      else if (!invitedMemberUniqueIds.length) setMessage(ur ? "میٹنگ شیڈول ہو گئی۔" : "Meeting scheduled.");
+      else if (!result.inviteNotifications?.deliveryConfigured) setMessage(ur ? "میٹنگ شیڈول ہو گئی، لیکن فون پر دعوت بھیجنے کی سرور ترتیب ابھی مکمل نہیں ہے۔" : "Meeting scheduled, but the server is not configured to send phone invitations yet.");
+      else if (!result.inviteNotifications.eligibleDevices) setMessage(ur ? "میٹنگ شیڈول ہو گئی۔ مدعو ممبران میں سے کسی کے رجسٹرڈ Android فون پر میٹنگ اطلاعات فعال نہیں ہیں۔" : "Meeting scheduled, but none of the invited members has a registered Android app with meeting notifications enabled.");
+      else if (!result.inviteNotifications.sent) setMessage(ur ? "میٹنگ شیڈول ہو گئی، لیکن دعوتی اطلاع فون پر نہیں بھیجی جا سکی۔" : "Meeting scheduled, but the invite notification could not be delivered. Please try again later.");
+      else setMessage(ur ? "میٹنگ شیڈول ہو گئی۔ منتخب سجرا ممبران کے فون پر اطلاع بھیج دی گئی۔" : `Meeting scheduled. Invite notification sent to ${result.inviteNotifications.sent} device${result.inviteNotifications.sent === 1 ? "" : "s"} belonging to the selected Sajra IDs.`);
     } catch (e) { setError(e instanceof Error ? e.message : "Could not schedule the meeting."); }
     finally { setBusy(false); }
   }

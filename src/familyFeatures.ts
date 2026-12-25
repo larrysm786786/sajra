@@ -50,7 +50,13 @@ export type FamilyMeeting = { id: string; roomCode: string; title: string; start
 type MeetingAuth = { memberId?: number; memberToken?: string };
 function meetingAuth(input: MeetingAuth) { return input.memberId && input.memberToken ? { memberId: input.memberId, memberToken: input.memberToken } : {}; }
 export async function listFamilyMeetings(auth: MeetingAuth) { return (await invoke("list_family_meetings", meetingAuth(auth))).meetings as FamilyMeeting[]; }
-export async function createFamilyMeeting(input: MeetingAuth & { title: string; startsAt: string; durationMinutes: number; invitedMemberUniqueIds: string[] }) { return (await invoke("create_family_meeting", { ...meetingAuth(input), title: input.title, startsAt: input.startsAt, durationMinutes: input.durationMinutes, invitedMemberUniqueIds: input.invitedMemberUniqueIds })).meeting as FamilyMeeting; }
+export async function createFamilyMeeting(input: MeetingAuth & { title: string; startsAt: string; durationMinutes: number; invitedMemberUniqueIds: string[] }) {
+  const result = await invoke("create_family_meeting", { ...meetingAuth(input), title: input.title, startsAt: input.startsAt, durationMinutes: input.durationMinutes, invitedMemberUniqueIds: input.invitedMemberUniqueIds });
+  return { meeting: result.meeting as FamilyMeeting, inviteNotifications: result.inviteNotifications as { sent: number; eligibleDevices: number; deliveryConfigured: boolean } | undefined };
+}
+export async function registerMemberMeetingPushToken(input: MeetingAuth & { fcmToken: string; unregister?: boolean }) {
+  await invoke(input.unregister ? "unregister_member_meeting_push_token" : "register_member_meeting_push_token", { ...meetingAuth(input), fcmToken: input.fcmToken });
+}
 export async function joinFamilyMeeting(roomCode: string, auth: MeetingAuth) { const result = await invoke("join_family_meeting", { ...meetingAuth(auth), roomCode }); return { meeting: result.meeting as FamilyMeeting, isHost: Boolean(result.isHost), participants: result.participants as FamilyMeetingParticipant[] }; }
 export async function leaveFamilyMeeting(meetingId: string, auth: MeetingAuth) { await invoke("leave_family_meeting", { ...meetingAuth(auth), meetingId }); }
 export async function endFamilyMeeting(meetingId: string, auth: MeetingAuth) { await invoke("end_family_meeting", { ...meetingAuth(auth), meetingId }); }
