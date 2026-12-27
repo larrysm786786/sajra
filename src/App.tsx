@@ -946,7 +946,7 @@ function ProfessionPhotoSlider({ members, language, onOpen }: { members: Member[
       <div className="profession-photo-caption">
         <strong>{displayName(member, language)}</strong>
         <small className="profession-photo-profession">{professionLabel(language, member.profession ?? "")}</small>
-        {member.uniqueId ? <small className="profession-photo-id">Sajra ID: {member.uniqueId}</small> : null}
+        {member.uniqueId ? <small className="profession-photo-id">{member.uniqueId}</small> : null}
         {member.bio?.trim() ? <button type="button" className="slider-read-bio" onClick={() => onOpen(member.id)}>Read bio</button> : null}
       </div>
     </div>
@@ -1007,7 +1007,7 @@ function NativeArchiveSlider({ members, language, onOpen }: { members: Member[];
         <div className="native-archive-member-details">
           <h2>{displayName(slide.member, language)}</h2>
           {slide.member.profession?.trim() ? <span className="native-archive-profession">{professionLabel(language, slide.member.profession.trim())}</span> : null}
-          {slide.member.uniqueId ? <span className="native-archive-id">Sajra ID: {slide.member.uniqueId}</span> : null}
+          {slide.member.uniqueId ? <span className="native-archive-id">{slide.member.uniqueId}</span> : null}
           {slide.member.bio?.trim() ? <button type="button" className="slider-read-bio" onClick={() => onOpen(slide.member.id)}>Read bio</button> : null}
         </div>
       </article>
