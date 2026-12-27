@@ -63,6 +63,7 @@ import {
   issueMemberProfileAccess,
   issueMemberProfileAccessBatch,
   listMemberLoginHistory,
+  clearMemberLoginHistory,
   listMfaFactors,
   loadSupabaseState,
   loadSupabaseStateUpdatedAt,
@@ -1095,6 +1096,8 @@ export default function App() {
   const [memberLoginHistory, setMemberLoginHistory] = useState<MemberLoginHistoryEntry[]>([]);
   const [memberLoginHistoryLoading, setMemberLoginHistoryLoading] = useState(false);
   const [memberLoginHistoryError, setMemberLoginHistoryError] = useState("");
+  const [clearLogsBusy, setClearLogsBusy] = useState(false);
+  const [clearLogsNotice, setClearLogsNotice] = useState("");
   const [visitStats, setVisitStats] = useState<VisitStats | null>(null);
   const [visitStatsLoading, setVisitStatsLoading] = useState(false);
   const [visitStatsError, setVisitStatsError] = useState("");
@@ -2242,6 +2245,24 @@ export default function App() {
 
   function updateState(next: (current: AppState) => AppState) {
     setState((current) => next(current));
+  }
+
+  async function clearLogHistory() {
+    if (!isAdmin || clearLogsBusy || !window.confirm(t(language, "confirmClearLogHistory"))) return;
+    setClearLogsBusy(true);
+    setClearLogsNotice("");
+    setMemberLoginHistoryError("");
+    try {
+      await clearMemberLoginHistory();
+      updateState((current) => ({ ...current, activityLog: [] }));
+      setMemberLoginHistory([]);
+      setLogsPage(0);
+      setClearLogsNotice(t(language, "logHistoryCleared"));
+    } catch (error) {
+      setClearLogsNotice(error instanceof Error ? error.message : t(language, "clearLogHistoryFailed"));
+    } finally {
+      setClearLogsBusy(false);
+    }
   }
 
   async function startMfaEnrollment() {
@@ -4609,6 +4630,11 @@ export default function App() {
         const pagedLogs = combinedLogs.slice(logsCurrentPage * LOGS_PAGE_SIZE, (logsCurrentPage + 1) * LOGS_PAGE_SIZE);
         sectionBody = combinedLogs.length || memberLoginHistoryLoading || memberLoginHistoryError ? (
           <>
+          <div className="actions-row" style={{ justifyContent: "space-between", marginBottom: 12 }}>
+            <span className="tree-sub">{t(language, "logHistorySubtitle")}</span>
+            {isAdmin ? <button className="btn-ghost danger" type="button" disabled={clearLogsBusy || memberLoginHistoryLoading || (!combinedLogs.length && !memberLoginHistoryError)} onClick={() => void clearLogHistory()}>{clearLogsBusy ? t(language, "loadingLabel") : t(language, "clearLogHistoryButton")}</button> : null}
+          </div>
+          {clearLogsNotice ? <div className={clearLogsNotice === t(language, "logHistoryCleared") ? "notice" : "notice danger"}>{clearLogsNotice}</div> : null}
           {memberLoginHistoryLoading ? <div className="empty">{t(language, "loadingLabel")}</div> : null}
           {memberLoginHistoryError ? <div className="notice danger">{memberLoginHistoryError}</div> : null}
           <div className="list">
@@ -4637,7 +4663,11 @@ export default function App() {
           ) : null}
           </>
         ) : (
-          <div className="empty">{t(language, "noLogEntries")}</div>
+          <>
+            {isAdmin ? <div className="actions-row" style={{ justifyContent: "flex-end", marginBottom: 12 }}><button className="btn-ghost danger" type="button" disabled={clearLogsBusy} onClick={() => void clearLogHistory()}>{clearLogsBusy ? t(language, "loadingLabel") : t(language, "clearLogHistoryButton")}</button></div> : null}
+            {clearLogsNotice ? <div className={clearLogsNotice === t(language, "logHistoryCleared") ? "notice" : "notice danger"}>{clearLogsNotice}</div> : null}
+            <div className="empty">{t(language, "noLogEntries")}</div>
+          </>
         );
       } else if (activeSection.key === "backup") {
         const daysSinceBackup = lastBackupAt ? Math.floor((Date.now() - new Date(lastBackupAt).getTime()) / 86400000) : null;

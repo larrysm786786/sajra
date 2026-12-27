@@ -204,6 +204,25 @@ Deno.serve(async (req) => {
     return respond({ entries: (data ?? []).map((entry) => ({ id: String(entry.id), memberId: Number(entry.member_id), uniqueId: entry.unique_id, memberName: entry.member_name, loggedInAt: entry.logged_in_at })) });
   }
 
+  if (action === "clear_member_login_history") {
+    const authorization = req.headers.get("Authorization") ?? "";
+    const caller = createClient(url, anonKey, { global: { headers: { Authorization: authorization } }, auth: { autoRefreshToken: false, persistSession: false } });
+    const { data: { user }, error } = await caller.auth.getUser();
+    if (error || !user?.email) return fail("Sign in as an administrator to clear login history.", 401);
+    const { data: archive, error: archiveError } = await admin.from("sajra_state").select("users:state->users").eq("id", "main").maybeSingle();
+    if (archiveError || !archive) return fail("Could not verify administrator access.", 500);
+    const email = user.email.trim().toLowerCase();
+    const directoryUser = (archive.users ?? []).find((entry: { email?: string }) => entry.email?.trim().toLowerCase() === email);
+    const role = String(user.app_metadata?.role ?? "").toLowerCase();
+    const directoryRole = String(directoryUser?.role ?? "").toLowerCase();
+    if (role === "editor" || role === "contributor" || (!role && (directoryRole === "editor" || directoryRole === "contributor"))) {
+      return fail("Only an administrator can clear login history.", 403);
+    }
+    const { data, error: deleteError } = await admin.from("member_login_history").delete().gt("id", 0).select("id");
+    if (deleteError) return fail("Could not clear member login history.", 500);
+    return respond({ deletedCount: data?.length ?? 0 });
+  }
+
   if (action === "member_set_password") {
     const sessionToken = typeof body.sessionToken === "string" ? body.sessionToken : "";
     const password = typeof body.password === "string" ? body.password : "";

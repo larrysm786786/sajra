@@ -195,6 +195,11 @@ export async function listMemberLoginHistory(): Promise<MemberLoginHistoryEntry[
   return Array.isArray(result.entries) ? result.entries as MemberLoginHistoryEntry[] : [];
 }
 
+export async function clearMemberLoginHistory(): Promise<number> {
+  const result = await invokeProfileUpdates({ action: "clear_member_login_history" });
+  return Number(result.deletedCount ?? 0);
+}
+
 export async function memberProfileLogin(uniqueId: string, credential: string): Promise<{ sessionToken: string; setupRequired: boolean; member: Record<string, unknown> }> {
   const result = await invokeMemberProfile({ action: "member_login", uniqueId, credential });
   if (typeof result.sessionToken !== "string" || !result.sessionToken.trim() || !result.member || typeof result.member !== "object") throw new Error("Member login did not return a valid session. Please try signing in again.");
