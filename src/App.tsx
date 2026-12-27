@@ -944,10 +944,9 @@ function ProfessionPhotoSlider({ members, language, onOpen }: { members: Member[
     </button>
     <div key={`details-${member.id}`} className="profession-photo-content">
       <div className="profession-photo-caption">
-        <span className="eyebrow profession-photo-eyebrow">{t(language, member.gender === "male" ? "genderMale" : "genderFemale")}</span>
         <strong>{displayName(member, language)}</strong>
         <small className="profession-photo-profession">{professionLabel(language, member.profession ?? "")}</small>
-        {member.uniqueId ? <small>{member.uniqueId}</small> : null}
+        {member.uniqueId ? <small className="profession-photo-id">Sajra ID: {member.uniqueId}</small> : null}
         {member.bio?.trim() ? <button type="button" className="slider-read-bio" onClick={() => onOpen(member.id)}>Read bio</button> : null}
       </div>
     </div>
@@ -1006,9 +1005,9 @@ function NativeArchiveSlider({ members, language, onOpen }: { members: Member[];
           <img src={photoSrc(slide.member.photo)} alt={displayName(slide.member, language)} decoding="async" />
         </button>
         <div className="native-archive-member-details">
-          <span className="eyebrow native-archive-gender">{t(language, slide.member.gender === "male" ? "genderMale" : "genderFemale")}</span>
           <h2>{displayName(slide.member, language)}</h2>
           {slide.member.profession?.trim() ? <span className="native-archive-profession">{professionLabel(language, slide.member.profession.trim())}</span> : null}
+          {slide.member.uniqueId ? <span className="native-archive-id">Sajra ID: {slide.member.uniqueId}</span> : null}
           {slide.member.bio?.trim() ? <button type="button" className="slider-read-bio" onClick={() => onOpen(slide.member.id)}>Read bio</button> : null}
         </div>
       </article>
@@ -3958,7 +3957,7 @@ export default function App() {
                 <img className={`member-photo hero-photo member-profile-photo${member.dod ? " avatar-in-memory" : ""}`} src={photoSrc(member.photo)} alt={displayName(member, language)} />
                 <div>
                   <div className="member-profile-identity-row">
-                    <span className="eyebrow">{tGender(language, member.gender)}</span>
+                    {member.uniqueId ? <span className="eyebrow">Sajra ID: {member.uniqueId}</span> : null}
                     {memberProfileSession && !memberProfileSession.setupRequired && Number(memberProfileSession.member.id) === member.id ? <div className="member-profile-auth-actions">
                       <IconActionButton icon="edit" label={language === "ur" ? "پروفائل میں ترمیم" : "Edit my profile"} onClick={() => navigate({ page: "memberProfile" })} />
                       <IconActionButton icon="logout" label={language === "ur" ? "لاگ آؤٹ" : "Log out"} className="btn-ghost" onClick={logoutMemberProfile} />
@@ -5179,9 +5178,9 @@ export default function App() {
         ) : null}
         <section className={`hero${Capacitor.isNativePlatform() ? " native-archive-hero" : ""}`}>
           <div className="home-slider-search">
-            <label htmlFor="home-member-search">Search</label>
             <div className="hero-search">
               <input id="home-member-search" ref={homeSearchInputRef} className="field" placeholder="Search member" value={homeSearchQuery} onChange={(e) => setHomeSearchQuery(e.target.value)} onFocus={() => setHomeSearchOpen(true)} onBlur={() => setHomeSearchOpen(false)} />
+              <span className="home-slider-search-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.5 15.5 4.2 4.2"/></svg></span>
               {homeSearchOpen && homeSearchQuery.trim() ? (
                 <div className="autocomplete-list">
                   {state.members.filter((member) => fullLabel(member, language).toLowerCase().includes(homeSearchQuery.trim().toLowerCase())).slice(0, 8).map((member) => (
@@ -5235,13 +5234,13 @@ export default function App() {
             </div>
           </section>
         ) : null}
-        <section className="hero-tools section">
+        {(!Capacitor.isNativePlatform() || suggestionSent || myFamilyHint) ? <section className="hero-tools section">
           {!Capacitor.isNativePlatform() ? <div className="hero-actions">
             <button className="btn" type="button" onClick={() => navigate({ page: "tree" })}>{t(language, "openFamilyTreeButton")}</button>
           </div> : null}
           {suggestionSent ? <p className="hint">{t(language, "suggestionSentMessage")}</p> : null}
           {myFamilyHint ? <p className="hint">{myFamilyHint}</p> : null}
-        </section>
+        </section> : null}
 
         {state.members.length ? (
           <section className="section">
