@@ -3408,12 +3408,6 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .home-slider-search .hero-search > .field { box-sizing: border-box; width: 100%; padding-right: 48px; }
 .home-slider-search-icon { position: absolute; z-index: 2; top: 50%; right: 16px; display: grid; width: 22px; height: 22px; place-items: center; color: var(--muted); pointer-events: none; transform: translateY(-50%); }
 .home-slider-search-icon svg { width: 21px; height: 21px; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
-.home-search-filters { position: relative; z-index: 5; margin: 7px 0 0; }
-.home-search-filters summary { width: fit-content; color: var(--accent-strong); font-size: .78rem; font-weight: 650; cursor: pointer; }
-.home-search-filters > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 7px; padding: 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-strong); box-shadow: var(--shadow-sm); }
-.home-search-filters label { display: grid; gap: 4px; min-width: 0; color: var(--muted); font-size: .75rem; }
-.home-search-filters .field { min-width: 0; min-height: 38px; padding: 6px 8px; font-size: .8rem; }
-@media (max-width: 520px) { .home-search-filters > div { grid-template-columns: 1fr; } }
 .donation-admin-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 6px 0 18px; }
 .donation-summary-card { display: grid; gap: 8px; padding: 15px; border-top: 3px solid var(--accent); }
 .donation-summary-card span { color: var(--muted); font-size: .82rem; }

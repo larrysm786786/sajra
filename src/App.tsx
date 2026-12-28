@@ -1069,8 +1069,6 @@ export default function App() {
   const [memberAccessBatch, setMemberAccessBatch] = useState<{ uniqueId: string; setupCode: string; name: string }[] | null>(null);
   const [homeSearchQuery, setHomeSearchQuery] = useState("");
   const [homeSearchOpen, setHomeSearchOpen] = useState(false);
-  const [homeSearchLocation, setHomeSearchLocation] = useState("");
-  const [homeSearchProfession, setHomeSearchProfession] = useState("");
   const [galleryAlbumFilter, setGalleryAlbumFilter] = useState("");
   const [textScale, setTextScale] = useState(() => {
     try { const value = Number(localStorage.getItem("sajra-accessibility-text-scale")); return [1, 1.1, 1.2].includes(value) ? value : 1; } catch { return 1; }
@@ -5449,17 +5447,12 @@ export default function App() {
             <div className="hero-search">
               <input id="home-member-search" ref={homeSearchInputRef} className="field" placeholder="Search member" value={homeSearchQuery} onChange={(e) => setHomeSearchQuery(e.target.value)} onFocus={() => setHomeSearchOpen(true)} onBlur={() => setHomeSearchOpen(false)} />
               <span className="home-slider-search-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.5 15.5 4.2 4.2"/></svg></span>
-              {!Capacitor.isNativePlatform() ? <details className="home-search-filters"><summary>{language === "ur" ? "فلٹر" : "Filters"}</summary><div>
-                <label><span>{language === "ur" ? "علاقہ" : "Location"}</span><select className="field" value={homeSearchLocation} onChange={(event) => setHomeSearchLocation(event.target.value)}><option value="">{language === "ur" ? "تمام علاقے" : "All locations"}</option>{[...new Set(state.members.map((member) => member.birthplace?.trim()).filter((place): place is string => Boolean(place)))].sort().map((place) => <option key={place} value={place}>{place}</option>)}</select></label>
-                <label><span>{language === "ur" ? "پیشہ" : "Profession"}</span><select className="field" value={homeSearchProfession} onChange={(event) => setHomeSearchProfession(event.target.value)}><option value="">{language === "ur" ? "تمام پیشے" : "All professions"}</option>{[...new Set(state.members.map((member) => member.profession?.trim()).filter((profession): profession is string => Boolean(profession)))].sort().map((profession) => <option key={profession} value={profession}>{professionLabel(language, profession)}</option>)}</select></label>
-                <button className="btn-ghost" type="button" onClick={() => { setHomeSearchLocation(""); setHomeSearchProfession(""); }}>{language === "ur" ? "صاف کریں" : "Clear filters"}</button>
-              </div></details> : null}
               {homeSearchOpen && homeSearchQuery.trim() ? (
                 <div className="autocomplete-list">
                   {state.members.filter((member) => {
                     const needle = homeSearchQuery.trim().toLowerCase();
                     const searchable = [fullLabel(member, language), member.uniqueId, member.birthplace, member.profession].filter(Boolean).join(" ").toLowerCase();
-                    return searchable.includes(needle) && (Capacitor.isNativePlatform() || !homeSearchLocation || member.birthplace?.trim() === homeSearchLocation) && (Capacitor.isNativePlatform() || !homeSearchProfession || member.profession?.trim() === homeSearchProfession);
+                    return searchable.includes(needle);
                   }).slice(0, 8).map((member) => (
                     <button key={member.id} type="button" className="autocomplete-item" onMouseDown={(e) => { e.preventDefault(); setHomeSearchQuery(""); navigate({ page: "member", memberId: member.id }); }}>
                       {fullLabel(member, language)}{member.uniqueId ? <span className="autocomplete-id">{member.uniqueId}</span> : null}
