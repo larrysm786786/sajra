@@ -68,6 +68,9 @@ import {
   loadSupabaseState,
   loadSupabaseStateUpdatedAt,
   listMemberResolutionAlerts,
+  listNotificationReadKeys,
+  markNotificationReadKeys,
+  notifyMemberUpdateDecision,
   loadCachedRemoteStateVersion,
   clearCachedRemoteStateVersion,
   saveCachedRemoteStateVersion,
@@ -1039,6 +1042,8 @@ export default function App() {
   const [supabaseSession, setSupabaseSession] = useState<Session | null>(null);
   const [memberProfileSession, setMemberProfileSession] = useState<MemberProfileSession | null>(() => readMemberProfileSession());
   const [memberResolutionAlerts, setMemberResolutionAlerts] = useState<MemberResolutionAlert[]>([]);
+  const [notificationReadKeys, setNotificationReadKeys] = useState<string[]>([]);
+  const [notificationReadsLoaded, setNotificationReadsLoaded] = useState(false);
   const [devicePushToken, setDevicePushToken] = useState("");
   const [route, setRoute] = useState<RouteState>(() => parseRoute());
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -1093,6 +1098,10 @@ export default function App() {
   const [memberPhotoReviewError, setMemberPhotoReviewError] = useState("");
   const [memberPhotoReviewBusyId, setMemberPhotoReviewBusyId] = useState("");
   const [logsPage, setLogsPage] = useState(0);
+  const [logsSearch, setLogsSearch] = useState("");
+  const [logsType, setLogsType] = useState<"all" | "member" | "user" | "gallery">("all");
+  const [logsFrom, setLogsFrom] = useState("");
+  const [logsTo, setLogsTo] = useState("");
   const [memberLoginHistory, setMemberLoginHistory] = useState<MemberLoginHistoryEntry[]>([]);
   const [memberLoginHistoryLoading, setMemberLoginHistoryLoading] = useState(false);
   const [memberLoginHistoryError, setMemberLoginHistoryError] = useState("");
@@ -1455,6 +1464,27 @@ export default function App() {
   useEffect(() => {
     if (adminSection !== "logs") setLogsPage(0);
   }, [adminSection]);
+
+  useEffect(() => { setLogsPage(0); }, [logsSearch, logsType, logsFrom, logsTo]);
+
+  useEffect(() => {
+    let active = true;
+    setNotificationReadsLoaded(false);
+    if (!isLoggedIn && !isMemberLoggedIn) {
+      setNotificationReadKeys([]);
+      setNotificationReadsLoaded(true);
+      return () => { active = false; };
+    }
+    void listNotificationReadKeys(
+      isMemberLoggedIn ? Number(memberProfileSession?.member.id) : undefined,
+      isMemberLoggedIn ? memberProfileSession?.token : undefined
+    ).then((keys) => {
+      if (active) setNotificationReadKeys(keys);
+    }).catch((error) => {
+      console.warn("Could not load saved Alerts read status.", error);
+    }).finally(() => { if (active) setNotificationReadsLoaded(true); });
+    return () => { active = false; };
+  }, [isLoggedIn, isMemberLoggedIn, memberProfileSession?.member.id, memberProfileSession?.token, supabaseSession?.user.id]);
 
   useEffect(() => {
     if (adminSection !== "logs" || !isAdmin || !supabaseConfigured) return;
@@ -2838,6 +2868,8 @@ export default function App() {
 
   function approveMemberUpdateRequest(id: number) {
     if (!canReviewProfileUpdates) return;
+    const request = state.memberUpdateRequests.find((item) => item.id === id);
+    if (!request) return;
     const actorEmail = supabaseSession?.user.email ?? null;
     updateState((current) => {
       const request = current.memberUpdateRequests.find((item) => item.id === id);
@@ -2865,14 +2897,18 @@ export default function App() {
       };
       return pushActivityLog(next, { type: "member", action: "updated", label: `${updatedMember.name} (${updatedMember.uniqueId})`, actorEmail, memberBefore: existingMember, memberAfter: updatedMember });
     });
+    if (supabaseConfigured) void notifyMemberUpdateDecision({ memberId: request.memberId, requestId: request.id, status: "approved" }).catch((error) => console.warn("The profile update was approved, but its member notification could not be delivered.", error));
   }
 
   function rejectMemberUpdateRequest(id: number) {
     if (!canReviewProfileUpdates) return;
+    const request = state.memberUpdateRequests.find((item) => item.id === id);
+    if (!request) return;
     updateState((current) => ({
       ...current,
       memberUpdateRequests: current.memberUpdateRequests.map((item) => (item.id === id ? { ...item, status: "rejected" } : item))
     }));
+    if (supabaseConfigured) void notifyMemberUpdateDecision({ memberId: request.memberId, requestId: request.id, status: "rejected" }).catch((error) => console.warn("The profile update was rejected, but its member notification could not be delivered.", error));
   }
 
   function deleteMemberUpdateRequest(id: number) {
@@ -3515,6 +3551,25 @@ export default function App() {
     setLastBackupAt(now);
   }
 
+  function exportMembersCsv() {
+    const escape = (value: unknown) => `"${String(value ?? "").replace(/"/g, '""')}"`;
+    const byId = new Map(state.members.map((member) => [member.id, member]));
+    const headers = ["row_id", "name", "name_ur", "gender", "dob", "dod", "birthplace", "profession", "daughters_count", "bio", "father_row_id", "father_unique_id", "mother_row_id", "mother_unique_id", "spouse_row_ids", "spouse_unique_ids"];
+    const rows = state.members.map((member) => {
+      const father = member.fatherId ? byId.get(member.fatherId) : undefined;
+      const mother = member.motherId ? byId.get(member.motherId) : undefined;
+      const spouses = (member.spouseIds ?? []).map((id) => byId.get(id)).filter((candidate): candidate is Member => Boolean(candidate));
+      return [member.id, member.name, member.nameUr, member.gender, member.dob, member.dod, member.birthplace, member.profession, member.daughtersCount, member.bio, father?.id, father?.uniqueId, mother?.id, mother?.uniqueId, spouses.map((spouse) => spouse.id).join("|"), spouses.map((spouse) => spouse.uniqueId).filter(Boolean).join("|")];
+    });
+    const csv = [headers, ...rows].map((row) => row.map(escape).join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "sajra-family-members.csv";
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
   function triggerImport() {
     importInputRef.current?.click();
   }
@@ -3627,14 +3682,22 @@ export default function App() {
   const pendingProfileUpdateCount = (canReviewProfileUpdates ? state.memberUpdateRequests.filter((request) => request.status === "pending").length : 0)
     + (canReviewMemberGallery ? pendingMemberPhotoCount : 0);
   const pendingDonationCount = canManageDonations ? pendingDonations.length : 0;
-  const unseenAnnouncementCount = activeAnnouncements.filter((announcement) => !seenAnnouncementIds.includes(announcement.id)).length;
+  const hasPersistentNotificationReads = (isLoggedIn || isMemberLoggedIn) && notificationReadsLoaded;
+  const readNotificationKeySet = useMemo(() => new Set(notificationReadKeys), [notificationReadKeys]);
+  const isAnnouncementRead = (id: number) => hasPersistentNotificationReads
+    ? readNotificationKeySet.has(`announcement:${id}`)
+    : seenAnnouncementIds.includes(id);
+  const isFamilyEventRead = (key: string) => hasPersistentNotificationReads
+    ? readNotificationKeySet.has(`event:${key}`)
+    : seenFamilyEventIds.includes(key);
+  const unseenAnnouncementCount = activeAnnouncements.filter((announcement) => !isAnnouncementRead(announcement.id)).length;
   // Clearing a stream also updates its timestamp, but that must not look like a
   // new visitor notification. Only an active stream can produce a live badge.
   const hasActiveLiveStream = Boolean(state.liveStream?.url?.trim());
   const unseenLiveStreamCount = hasActiveLiveStream && state.liveStream?.updatedAt && state.liveStream.updatedAt !== seenLiveStreamUpdatedAt ? 1 : 0;
   const unseenGuestbookCommentCount = state.profileComments.filter((comment) => !seenGuestbookCommentIds.includes(comment.id)).length;
   const unseenFamilyEvents = familyCalendarEvents.filter((event) =>
-    event.date.toDateString() === new Date().toDateString() && !seenFamilyEventIds.includes(`${event.id}-${event.date.getFullYear()}`)
+    event.date.toDateString() === new Date().toDateString() && !isFamilyEventRead(`${event.id}-${event.date.getFullYear()}`)
   );
   const unseenDonationCauseCount = state.donationSettings.activeCauses.filter((cause) => !seenDonationCauseKeys.includes(cause)).length;
   const unseenAdminSuggestionCount = state.suggestions.filter((suggestion) => suggestion.status === "pending" && !seenAdminSuggestionIds.includes(suggestion.id)).length;
@@ -3723,15 +3786,22 @@ export default function App() {
       localStorage.setItem("sajra-seen-announcements", JSON.stringify(next));
       return next;
     });
-    const todayEventIds = familyCalendarEvents
-      .filter((event) => event.date.toDateString() === new Date().toDateString())
-      .map((event) => `${event.id}-${event.date.getFullYear()}`);
+    const eventKeys = familyCalendarEvents.map((event) => `${event.id}-${event.date.getFullYear()}`);
     setSeenFamilyEventIds((previous) => {
-      const next = [...new Set([...previous, ...todayEventIds])].slice(-500);
+      const next = [...new Set([...previous, ...eventKeys])].slice(-500);
       localStorage.setItem("sajra-seen-family-events", JSON.stringify(next));
       return next;
     });
-  }, [route.page, activeAnnouncements, familyCalendarEvents]);
+    if (isLoggedIn || isMemberLoggedIn) {
+      const keys = [...ids.map((id) => `announcement:${id}`), ...eventKeys.map((key) => `event:${key}`)];
+      setNotificationReadKeys((previous) => [...new Set([...previous, ...keys])].slice(-1000));
+      void markNotificationReadKeys(
+        keys,
+        isMemberLoggedIn ? Number(memberProfileSession?.member.id) : undefined,
+        isMemberLoggedIn ? memberProfileSession?.token : undefined
+      ).catch((error) => console.warn("Could not save Alerts read status.", error));
+    }
+  }, [route.page, activeAnnouncements, familyCalendarEvents, isLoggedIn, isMemberLoggedIn, memberProfileSession?.member.id, memberProfileSession?.token]);
 
   useEffect(() => {
     if (route.page !== "live" || !state.liveStream?.updatedAt) return;
@@ -3926,6 +3996,7 @@ export default function App() {
               {memberResolutionAlerts.map((alert) => (
                 <article key={`member-resolution-${alert.id}`} className="card announcement-card">
                   <div className="announcement-card-body">
+                    <strong className="announcement-message">{alert.title}</strong>
                     <span className="chip announcement-admin-badge">{language === "ur" ? "تجویز کی تازہ کاری" : "Suggestion update"}</span>
                     <p className="announcement-message">{alert.message}</p>
                     <div className="tree-sub">{formatDate(alert.createdAt, language)}</div>
@@ -4624,20 +4695,38 @@ export default function App() {
           actorEmail: entry.uniqueId,
           createdAt: entry.loggedInAt
         }));
-        const combinedLogs = [...state.activityLog, ...memberLoginLogs].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+        const allLogs = [...state.activityLog, ...memberLoginLogs].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+        const search = logsSearch.trim().toLocaleLowerCase();
+        const combinedLogs = allLogs.filter((entry) => {
+          if (logsType !== "all" && entry.type !== logsType) return false;
+          const date = entry.createdAt.slice(0, 10);
+          if (logsFrom && date < logsFrom) return false;
+          if (logsTo && date > logsTo) return false;
+          if (!search) return true;
+          const user = state.users.find((candidate) => candidate.email?.trim().toLowerCase() === entry.actorEmail?.trim().toLowerCase());
+          return [entry.label, entry.actorEmail, user?.name, user?.username, t(language, actionLabelKeys[entry.action]), t(language, typeLabelKeys[entry.type])]
+            .some((value) => value?.toLocaleLowerCase().includes(search));
+        });
         const logsTotalPages = Math.max(1, Math.ceil(combinedLogs.length / LOGS_PAGE_SIZE));
         const logsCurrentPage = Math.min(logsPage, logsTotalPages - 1);
         const pagedLogs = combinedLogs.slice(logsCurrentPage * LOGS_PAGE_SIZE, (logsCurrentPage + 1) * LOGS_PAGE_SIZE);
-        sectionBody = combinedLogs.length || memberLoginHistoryLoading || memberLoginHistoryError ? (
+        sectionBody = (
           <>
           <div className="actions-row" style={{ justifyContent: "space-between", marginBottom: 12 }}>
             <span className="tree-sub">{t(language, "logHistorySubtitle")}</span>
-            {isAdmin ? <button className="btn-ghost danger" type="button" disabled={clearLogsBusy || memberLoginHistoryLoading || (!combinedLogs.length && !memberLoginHistoryError)} onClick={() => void clearLogHistory()}>{clearLogsBusy ? t(language, "loadingLabel") : t(language, "clearLogHistoryButton")}</button> : null}
+            {isAdmin ? <button className="btn-ghost danger" type="button" disabled={clearLogsBusy || memberLoginHistoryLoading || (!allLogs.length && !memberLoginHistoryError)} onClick={() => void clearLogHistory()}>{clearLogsBusy ? t(language, "loadingLabel") : t(language, "clearLogHistoryButton")}</button> : null}
           </div>
           {clearLogsNotice ? <div className={clearLogsNotice === t(language, "logHistoryCleared") ? "notice" : "notice danger"}>{clearLogsNotice}</div> : null}
+          <div className="actions-row admin-log-filters">
+            <label className="admin-log-search"><span className="sr-only">{t(language, "logSearchLabel")}</span><input className="field" type="search" value={logsSearch} onChange={(event) => setLogsSearch(event.target.value)} placeholder={t(language, "logSearchPlaceholder")} /></label>
+            <label><span className="sr-only">{t(language, "logTypeFilterLabel")}</span><select className="field" value={logsType} onChange={(event) => setLogsType(event.target.value as typeof logsType)}><option value="all">{t(language, "allLogTypesLabel")}</option><option value="member">{t(language, "logTypeMember")}</option><option value="user">{t(language, "logTypeUser")}</option><option value="gallery">{t(language, "logTypeGallery")}</option></select></label>
+            <label><span className="sr-only">{t(language, "logFromDateLabel")}</span><input className="field" type="date" aria-label={t(language, "logFromDateLabel")} value={logsFrom} max={logsTo || undefined} onChange={(event) => setLogsFrom(event.target.value)} /></label>
+            <label><span className="sr-only">{t(language, "logToDateLabel")}</span><input className="field" type="date" aria-label={t(language, "logToDateLabel")} value={logsTo} min={logsFrom || undefined} onChange={(event) => setLogsTo(event.target.value)} /></label>
+            {(logsSearch || logsType !== "all" || logsFrom || logsTo) ? <button className="btn-ghost" type="button" onClick={() => { setLogsSearch(""); setLogsType("all"); setLogsFrom(""); setLogsTo(""); }}>{t(language, "clearFiltersButton")}</button> : null}
+          </div>
           {memberLoginHistoryLoading ? <div className="empty">{t(language, "loadingLabel")}</div> : null}
           {memberLoginHistoryError ? <div className="notice danger">{memberLoginHistoryError}</div> : null}
-          <div className="list">
+          {combinedLogs.length ? <div className="list">
             {pagedLogs.map((entry) => (
               <div key={entry.id} className="card" style={{ padding: 14 }}>
                 <div className="tree-head">
@@ -4653,7 +4742,7 @@ export default function App() {
                 </div>
               </div>
             ))}
-          </div>
+          </div> : <div className="empty">{allLogs.length ? t(language, "noLogMatches") : t(language, "noLogEntries")}</div>}
           {logsTotalPages > 1 ? (
             <div className="actions-row" style={{ marginTop: 14, justifyContent: "center" }}>
               <button className="btn-ghost" type="button" disabled={logsCurrentPage === 0} onClick={() => setLogsPage(logsCurrentPage - 1)}>{t(language, "previousButtonLabel")}</button>
@@ -4661,12 +4750,6 @@ export default function App() {
               <button className="btn-ghost" type="button" disabled={logsCurrentPage >= logsTotalPages - 1} onClick={() => setLogsPage(logsCurrentPage + 1)}>{t(language, "nextButtonLabel")}</button>
             </div>
           ) : null}
-          </>
-        ) : (
-          <>
-            {isAdmin ? <div className="actions-row" style={{ justifyContent: "flex-end", marginBottom: 12 }}><button className="btn-ghost danger" type="button" disabled={clearLogsBusy} onClick={() => void clearLogHistory()}>{clearLogsBusy ? t(language, "loadingLabel") : t(language, "clearLogHistoryButton")}</button></div> : null}
-            {clearLogsNotice ? <div className={clearLogsNotice === t(language, "logHistoryCleared") ? "notice" : "notice danger"}>{clearLogsNotice}</div> : null}
-            <div className="empty">{t(language, "noLogEntries")}</div>
           </>
         );
       } else if (activeSection.key === "backup") {
@@ -4682,6 +4765,7 @@ export default function App() {
               </div>
             ) : null}
             <button className="btn" type="button" onClick={exportState}>{t(language, "downloadBackupButton")}</button>
+            <button className="btn-ghost" type="button" onClick={exportMembersCsv}>{t(language, "exportMembersCsvButton")}</button>
             <button className="btn-ghost" type="button" onClick={triggerImport}>{t(language, "importBackupButton")}</button>
             <button className="btn-ghost" type="button" onClick={() => navigate({ page: "familyBook" })}>{t(language, "generateFamilyBookButton")}</button>
             <button className="btn-ghost danger" type="button" onClick={resetToEmpty}>{t(language, "resetArchiveButton")}</button>

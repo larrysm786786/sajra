@@ -4011,3 +4011,13 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .sajra-chat-header > .popup-close-button,
 .lightbox-toolbar > .popup-close-button,
 .member-gallery-modal .modal-head > .popup-close-button { flex: 0 0 40px; width: 40px; height: 40px; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: var(--surface-strong); }
+
+.admin-log-filters { align-items: end; gap: 10px; margin: 0 0 16px; }
+.admin-log-filters label { display: grid; flex: 0 1 170px; gap: 5px; }
+.admin-log-filters .admin-log-search { flex: 1 1 260px; }
+.admin-log-filters .field { min-height: 42px; }
+@media (max-width: 680px) {
+  .admin-log-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-log-filters .admin-log-search { grid-column: 1 / -1; }
+  .admin-log-filters > button { min-height: 42px; }
+}

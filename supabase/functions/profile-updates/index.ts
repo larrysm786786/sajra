@@ -97,6 +97,78 @@ Deno.serve(async (req) => {
     return respond({ alerts: (data ?? []).map((entry: { id: number; suggestion_id: number; title: string; message: string; created_at: string; read_at: string | null }) => ({ id: String(entry.id), suggestionId: Number(entry.suggestion_id), title: entry.title, message: entry.message, createdAt: entry.created_at, readAt: entry.read_at })) });
   }
 
+  async function verifiedNotificationReader(): Promise<string | Response> {
+    const memberId = Number(body.memberId);
+    const memberToken = typeof body.memberToken === "string" ? body.memberToken : "";
+    if (Number.isSafeInteger(memberId) && memberId > 0 && memberToken.length >= 32 && memberToken.length <= 128) {
+      const sessionHash = await hashToken(memberToken);
+      const { data: session } = await admin.from("member_profile_sessions").select("member_id").eq("session_hash", sessionHash).gt("expires_at", new Date().toISOString()).maybeSingle();
+      const { data: legacy } = session ? { data: null } : await admin.from("member_profile_access").select("member_id").eq("session_hash", sessionHash).gt("session_expires_at", new Date().toISOString()).maybeSingle();
+      if (Number((session ?? legacy)?.member_id) !== memberId) return fail("Your Sajra member session has expired. Sign in again.", 401);
+      return `member:${memberId}`;
+    }
+    const authorization = req.headers.get("Authorization") ?? "";
+    const caller = createClient(url, anonKey, { global: { headers: { Authorization: authorization } }, auth: { autoRefreshToken: false, persistSession: false } });
+    const { data: { user }, error } = await caller.auth.getUser();
+    if (error || !user) return fail("Sign in to sync your Alerts read status.", 401);
+    return `user:${user.id}`;
+  }
+
+  if (action === "list_notification_reads" || action === "mark_notification_reads") {
+    const readerKey = await verifiedNotificationReader();
+    if (readerKey instanceof Response) return readerKey;
+    if (action === "list_notification_reads") {
+      const { data, error } = await admin.from("sajra_notification_reads").select("notification_key").eq("reader_key", readerKey).limit(1000);
+      if (error) return fail("Could not load your saved Alerts status.", 500);
+      return respond({ keys: (data ?? []).map((entry: { notification_key: string }) => entry.notification_key) });
+    }
+    const keys = Array.isArray(body.keys) ? [...new Set(body.keys.filter((key): key is string => typeof key === "string" && key.length > 0 && key.length <= 120))].slice(0, 500) : [];
+    if (keys.length) {
+      const rows = keys.map((notificationKey) => ({ reader_key: readerKey, notification_key: notificationKey, read_at: new Date().toISOString() }));
+      const { error } = await admin.from("sajra_notification_reads").upsert(rows, { onConflict: "reader_key,notification_key" });
+      if (error) return fail("Could not save your Alerts read status.", 500);
+    }
+    return respond({ saved: keys.length });
+  }
+
+  if (action === "notify_member_update_decision") {
+    const authorization = req.headers.get("Authorization") ?? "";
+    const caller = createClient(url, anonKey, { global: { headers: { Authorization: authorization } }, auth: { autoRefreshToken: false, persistSession: false } });
+    const { data: { user }, error } = await caller.auth.getUser();
+    if (error || !user?.email) return fail("Sign in to notify this family member.", 401);
+    const { data: archive, error: archiveError } = await admin.from("sajra_state").select("users:state->users").eq("id", "main").maybeSingle();
+    if (archiveError || !archive) return fail("Could not verify your profile review permission.", 500);
+    const directoryUser = (archive.users ?? []).find((entry: { email?: string }) => entry.email?.trim().toLowerCase() === user.email?.trim().toLowerCase());
+    const role = String(user.app_metadata?.role ?? directoryUser?.role ?? "admin").toLowerCase();
+    const canReview = role !== "editor" && role !== "contributor" || directoryUser?.permissions?.reviewProfileUpdates === true || (role === "contributor" && directoryUser?.permissions?.reviewProfileUpdates === undefined);
+    if (!canReview) return fail("Your account cannot review profile updates.", 403);
+    const memberId = Number(body.memberId), requestId = Number(body.requestId), status = body.status;
+    if (!Number.isSafeInteger(memberId) || memberId <= 0 || !Number.isSafeInteger(requestId) || requestId <= 0 || (status !== "approved" && status !== "rejected")) return fail("Invalid profile update decision.");
+    const { data: member, error: memberError } = await admin.rpc("sajra_member_by_id", { p_member_id: memberId });
+    if (memberError || !member) return fail("Could not find the family member for this request.", 404);
+    const approved = status === "approved";
+    const title = approved ? "Profile update approved" : "Profile update reviewed";
+    const message = approved ? "Your profile update was approved and the changes are now visible." : "The admin reviewed your profile update request but did not approve the changes.";
+    const { error: alertError } = await admin.from("member_resolution_alerts").upsert({ member_id: memberId, suggestion_id: -requestId, title, message }, { onConflict: "suggestion_id" });
+    if (alertError) return fail("Could not save the member's profile update alert.", 500);
+    const { data: devices } = await admin.from("member_meeting_push_tokens").select("fcm_token").eq("member_id", memberId);
+    let notificationSent = false;
+    const serviceAccountJson = Deno.env.get("FIREBASE_SERVICE_ACCOUNT_JSON");
+    if (devices?.length && serviceAccountJson) {
+      try {
+        const serviceAccount = JSON.parse(serviceAccountJson) as { client_email: string; private_key: string; project_id: string };
+        const accessToken = await firebaseAccessToken(serviceAccount);
+        const results = await Promise.all(devices.map(async (device: { fcm_token: string }) => {
+          const response = await fetch(`https://fcm.googleapis.com/v1/projects/${serviceAccount.project_id}/messages:send`, { method: "POST", headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" }, body: JSON.stringify({ message: { token: device.fcm_token, notification: { title, body: message }, android: { priority: "HIGH", notification: { channel_id: "sajra_member_updates" } }, data: { kind: "profile_update_decision", requestId: String(requestId), status } } }) });
+          if (response.status === 404 || response.status === 400) await admin.from("member_meeting_push_tokens").delete().eq("fcm_token", device.fcm_token);
+          return response.ok;
+        }));
+        notificationSent = results.some(Boolean);
+      } catch (error) { console.error("Could not send profile update decision push notification.", error); }
+    }
+    return respond({ saved: true, notificationSent });
+  }
+
   if (action === "issue_member_access_batch") {
     const authorization = req.headers.get("Authorization") ?? "";
     const caller = createClient(url, anonKey, { global: { headers: { Authorization: authorization } }, auth: { autoRefreshToken: false, persistSession: false } });

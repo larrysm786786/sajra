@@ -245,6 +245,20 @@ export async function listMemberResolutionAlerts(memberId: number, memberToken: 
   return Array.isArray(result.alerts) ? result.alerts as MemberResolutionAlert[] : [];
 }
 
+export async function notifyMemberUpdateDecision(input: { memberId: number; requestId: number; status: "approved" | "rejected" }): Promise<void> {
+  await invokeProfileUpdates({ action: "notify_member_update_decision", ...input });
+}
+
+export async function listNotificationReadKeys(memberId?: number, memberToken?: string): Promise<string[]> {
+  const result = await invokeProfileUpdates({ action: "list_notification_reads", ...(memberId && memberToken ? { memberId, memberToken } : {}) });
+  return Array.isArray(result.keys) ? result.keys.filter((key): key is string => typeof key === "string") : [];
+}
+
+export async function markNotificationReadKeys(keys: string[], memberId?: number, memberToken?: string): Promise<void> {
+  if (!keys.length) return;
+  await invokeProfileUpdates({ action: "mark_notification_reads", keys, ...(memberId && memberToken ? { memberId, memberToken } : {}) });
+}
+
 export async function submitDonation(payload: { donorMemberId: number; cause: AppState["donationSettings"]["activeCauses"][number]; amount: number }): Promise<AppState["donationEntries"][number]> {
   const result = await invokeProfileUpdates({ action: "donation", ...payload });
   if (!result.item || typeof result.item !== "object") throw new Error("Could not save your donation.");
