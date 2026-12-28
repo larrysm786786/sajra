@@ -6,3 +6,6 @@ verify_jwt = true
 
 [functions.sajra-family-features]
 verify_jwt = false
+
+[functions.send-quiz-events]
+verify_jwt = false

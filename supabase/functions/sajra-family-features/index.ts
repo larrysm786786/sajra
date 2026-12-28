@@ -1035,7 +1035,9 @@ Deno.serve(async (req) => {
       if (!text(q.prompt, 500) || choices.length < 2 || !Number.isInteger(correctIndex) || correctIndex < 0 || correctIndex >= choices.length) throw new Error(`Question ${index + 1} is incomplete.`);
       return { prompt: text(q.prompt, 500), choices, correct_index: correctIndex, position: index };
     });
-    const { data, error } = await admin.from("quiz_competitions").insert({ title, description: description || null, prize, starts_at: new Date(startsAt).toISOString(), ends_at: new Date(endsAt).toISOString(), duration_seconds: durationSeconds, question_time_seconds: questionTimeSeconds, status: "open", created_by: actor.user.id }).select().single();
+    const status = body.status === "draft" ? "draft" : "open";
+    const startNotificationSentAt = startsAt <= Date.now() + 5000 ? new Date().toISOString() : null;
+    const { data, error } = await admin.from("quiz_competitions").insert({ title, description: description || null, prize, starts_at: new Date(startsAt).toISOString(), ends_at: new Date(endsAt).toISOString(), duration_seconds: durationSeconds, question_time_seconds: questionTimeSeconds, status, start_notification_sent_at: startNotificationSentAt, created_by: actor.user.id }).select().single();
     if (error) return fail("Could not create the quiz competition.", 500);
     const { error: questionError } = await admin.from("quiz_questions").insert(cleanQuestions.map((q) => ({ ...q, competition_id: data.id })));
     if (questionError) { await admin.from("quiz_competitions").delete().eq("id", data.id); return fail("Could not save the competition questions.", 500); }
@@ -1063,6 +1065,11 @@ Deno.serve(async (req) => {
     if (!isStaff) query = query.in("status", ["open", "closed", "completed"]);
     const { data, error } = await query;
     if (error) return fail("Could not load quiz competitions.", 500);
+    const ownEntriesByCompetition = new Map<string, { id: string; member_id: number | null; member_name: string; participant_father_name: string | null; score: number | null; started_at: string | null; submitted_at: string | null }>();
+    if (participantKey && data?.length) {
+      const { data: ownEntries } = await admin.from("quiz_entries").select("id,competition_id,member_id,member_name,participant_father_name,score,started_at,submitted_at").eq("participant_key", participantKey).in("competition_id", data.map((row) => row.id));
+      for (const entry of ownEntries ?? []) ownEntriesByCompetition.set(entry.competition_id, entry);
+    }
     const competitions = await Promise.all((data ?? []).map(async (row) => {
       const { count } = await admin.from("quiz_entries").select("id", { count: "exact", head: true }).eq("competition_id", row.id);
       // The winner's public name and score power the visitor-facing winners list. Keep the
@@ -1071,6 +1078,7 @@ Deno.serve(async (req) => {
       const winnerPrivate = isStaff && row.winner_entry_id
         ? (await admin.from("quiz_entries").select("participant_father_name,participant_contact").eq("id", row.winner_entry_id).maybeSingle()).data
         : null;
+      const ownEntry = ownEntriesByCompetition.get(row.id) ?? null;
       // Older member entries may have an empty member_name. Use the current public
       // Sajra profile name as a fallback so the public winners list still identifies them.
       const winnerMemberName = typeof winner?.member_name === "string" ? winner.member_name.trim() : "";
@@ -1083,11 +1091,8 @@ Deno.serve(async (req) => {
         if (!entryId || ![1, 2, 3].includes(place)) return [];
         return [{ entryId, place, memberId: typeof placement.memberId === "number" ? placement.memberId : null, memberName: text(placement.memberName, 120) || "Participant", memberUniqueId: typeof placement.memberUniqueId === "string" ? placement.memberUniqueId : null, participantFatherName: typeof placement.participantFatherName === "string" ? placement.participantFatherName : null, participantType: placement.participantType === "guest" ? "guest" : "member", score: typeof placement.score === "number" ? placement.score : null, prizeLabel: text(placement.prizeLabel, 32) }];
       }) : [];
-      if (participantKey && (row.winner_entry_id || winners.length)) {
-        const { data: ownEntry } = await admin.from("quiz_entries").select("id").eq("competition_id", row.id).eq("participant_key", participantKey).maybeSingle();
-        isWinner = Boolean(ownEntry && (ownEntry.id === row.winner_entry_id || winners.some((winner) => winner.entryId === ownEntry.id)));
-      }
-      return { id: row.id, title: row.title, description: row.description, prize: row.prize, startsAt: row.starts_at, endsAt: row.ends_at, durationSeconds: row.duration_seconds, questionTimeSeconds: row.question_time_seconds ?? 30, status: row.status, winnerEntryId: row.winner_entry_id, winnerName: publicWinnerName, winnerFatherName: isStaff ? winnerPrivate?.participant_father_name ?? null : null, winnerScore: winner?.score ?? null, winners, winnerContact: isStaff ? winnerPrivate?.participant_contact ?? null : null, isWinner, prizeHandoverStatus: row.prize_handover_status ?? "pending", prizeHandoverNote: isStaff ? row.prize_handover_note ?? null : null, entries: count ?? 0 };
+      if (row.winner_entry_id || winners.length) isWinner = Boolean(ownEntry && (ownEntry.id === row.winner_entry_id || winners.some((winner) => winner.entryId === ownEntry.id)));
+      return { id: row.id, title: row.title, description: row.description, prize: row.prize, startsAt: row.starts_at, endsAt: row.ends_at, durationSeconds: row.duration_seconds, questionTimeSeconds: row.question_time_seconds ?? 30, status: row.status, winnerEntryId: row.winner_entry_id, winnerName: publicWinnerName, winnerFatherName: isStaff ? winnerPrivate?.participant_father_name ?? null : null, winnerScore: winner?.score ?? null, winners, winnerContact: isStaff ? winnerPrivate?.participant_contact ?? null : null, isWinner, myEntry: ownEntry ? { id: ownEntry.id, memberId: ownEntry.member_id, memberName: ownEntry.member_name, participantFatherName: ownEntry.participant_father_name, score: ownEntry.score, startedAt: ownEntry.started_at, submittedAt: ownEntry.submitted_at } : null, prizeHandoverStatus: row.prize_handover_status ?? "pending", prizeHandoverNote: isStaff ? row.prize_handover_note ?? null : null, entries: count ?? 0 };
     }));
     return respond({ competitions });
   }
@@ -1108,7 +1113,8 @@ Deno.serve(async (req) => {
     if (requestedMemberId === null && !participantFatherNameInput) return fail("Enter the guest participant's father name.");
     if (requestedMemberId === null && (!participantPhoneInput || !/^[+0-9().\-\s]{7,24}$/.test(participantPhoneInput))) return fail("Enter a valid guest contact number.");
     const memberVerified = requestedMemberId !== null && await verifyMemberSession(requestedMemberId, body.memberToken);
-    const guestKey = requestedMemberId === null ? await guestParticipantKey(body.guestToken) : null;
+    const guestUser = requestedMemberId === null ? await verifiedPhoneUser() : null;
+    const guestKey = requestedMemberId === null ? guestUser ? `guest:${guestUser.id}` : await guestParticipantKey(body.guestToken) : null;
     if (requestedMemberId !== null && !memberVerified) return fail("Sign in to your Sajra member profile before joining the quiz.", 401);
     if (requestedMemberId === null && !guestKey) return fail("Enable browser storage to join as a guest.", 401);
     const participantName = member?.name ?? participantNameInput;
@@ -1116,11 +1122,11 @@ Deno.serve(async (req) => {
     const participantKey = member ? `member:${requestedMemberId}` : guestKey!;
     const participantContact = member?.contact ? text(member.contact, 120) : participantPhoneInput;
     const participantFatherName = member ? null : participantFatherNameInput;
-    const { data, error } = await admin.from("quiz_entries").insert({ competition_id: competitionId, member_id: requestedMemberId, participant_user_id: null, participant_contact: participantContact, participant_father_name: participantFatherName, participant_key: participantKey, member_name: participantName }).select("id,member_id,member_name,participant_father_name,score,submitted_at,participant_contact").single();
+    const { data, error } = await admin.from("quiz_entries").insert({ competition_id: competitionId, member_id: requestedMemberId, participant_user_id: guestUser?.id ?? null, participant_contact: participantContact, participant_father_name: participantFatherName, participant_key: participantKey, member_name: participantName }).select("id,member_id,member_name,participant_father_name,score,submitted_at,participant_contact").single();
     if (error?.code === "23505") {
-      const { data: existing } = await admin.from("quiz_entries").select("id,member_id,member_name,participant_father_name,score,submitted_at,participant_contact").eq("competition_id", competitionId).eq("participant_key", participantKey).maybeSingle();
+      const { data: existing } = await admin.from("quiz_entries").select("id,member_id,participant_user_id,member_name,participant_father_name,score,submitted_at,participant_contact").eq("competition_id", competitionId).eq("participant_key", participantKey).maybeSingle();
       if (existing && !existing.submitted_at) {
-        const { data: refreshed, error: refreshError } = await admin.from("quiz_entries").update({ member_name: participantName, participant_father_name: participantFatherName, participant_contact: participantContact }).eq("id", existing.id).select("id,member_id,member_name,participant_father_name,score,submitted_at,participant_contact").single();
+        const { data: refreshed, error: refreshError } = await admin.from("quiz_entries").update({ member_name: participantName, participant_user_id: guestUser?.id ?? existing.participant_user_id ?? null, participant_father_name: participantFatherName, participant_contact: participantContact }).eq("id", existing.id).select("id,member_id,member_name,participant_father_name,score,submitted_at,participant_contact").single();
         if (refreshError || !refreshed) return fail("Could not update the guest contact number.", 500);
         return respond({ entry: { id: refreshed.id, memberId: refreshed.member_id, memberName: refreshed.member_name, participantFatherName: refreshed.participant_father_name, score: refreshed.score, submittedAt: refreshed.submitted_at, participantContact: refreshed.participant_contact } });
       }
@@ -1134,14 +1140,16 @@ Deno.serve(async (req) => {
     const competitionId = body.competitionId, entryId = body.entryId;
     if (!uuid(competitionId) || !uuid(entryId)) return fail("Invalid quiz entry.");
     const { data: competition } = await admin.from("quiz_competitions").select("status,starts_at,ends_at,duration_seconds,question_time_seconds").eq("id", competitionId).maybeSingle();
-    if (!competition || competition.status !== "open" || Date.now() < Date.parse(competition.starts_at) || Date.now() > Date.parse(competition.ends_at)) return fail("This competition is not open right now.");
+    if (!competition || competition.status !== "open") return fail("This competition is not open right now.");
     const { data: entry } = await admin.from("quiz_entries").select("id,member_id,participant_user_id,participant_key,started_at,submitted_at,presented_questions").eq("competition_id", competitionId).eq("id", entryId).maybeSingle();
     if (!entry || entry.submitted_at) return fail("No unused entry is available for this member.", 409);
     if (!(await ownsQuizEntry(entry, body.memberToken, body.guestToken))) return fail("Use the same phone account or browser/device that joined this quiz to continue.", 403);
     if (entry.started_at && Array.isArray(entry.presented_questions)) {
+      if (Date.now() > Date.parse(entry.started_at) + competition.duration_seconds * 1000) return fail("The timer for this attempt has expired.", 409);
       const saved = entry.presented_questions as Array<{ id: string; prompt: string; choices: string[]; optionOrder: number[] }>;
       return respond({ entryId: entry.id, startedAt: entry.started_at, durationSeconds: competition.duration_seconds, questionTimeSeconds: competition.question_time_seconds ?? 30, questions: saved.map(({ optionOrder: _order, ...question }) => question) });
     }
+    if (Date.now() < Date.parse(competition.starts_at) || Date.now() > Date.parse(competition.ends_at)) return fail("This competition is not open for new attempts right now.");
     const { data: questionRows, error } = await admin.from("quiz_questions").select("id,prompt,choices,position").eq("competition_id", competitionId).order("position");
     if (error || !questionRows?.length) return fail("Could not load the quiz questions.", 500);
     const questions = shuffle(questionRows.map((row) => {
@@ -1158,8 +1166,8 @@ Deno.serve(async (req) => {
     const competitionId = body.competitionId, entryId = body.entryId;
     if (!uuid(competitionId) || !uuid(entryId) || !Array.isArray(body.answers)) return fail("Invalid quiz response.");
     const { data: entry } = await admin.from("quiz_entries").select("id,member_id,participant_user_id,participant_key,started_at,submitted_at,presented_questions").eq("id", entryId).eq("competition_id", competitionId).maybeSingle();
-    const { data: competition } = await admin.from("quiz_competitions").select("status,ends_at,duration_seconds").eq("id", competitionId).maybeSingle();
-    if (!entry || !entry.started_at || entry.submitted_at || !competition || competition.status !== "open" || Date.now() > Date.parse(competition.ends_at)) return fail("This quiz attempt is no longer available.", 409);
+    const { data: competition } = await admin.from("quiz_competitions").select("status,duration_seconds").eq("id", competitionId).maybeSingle();
+    if (!entry || !entry.started_at || entry.submitted_at || !competition || competition.status !== "open" || Date.now() > Date.parse(entry.started_at) + competition.duration_seconds * 1000) return fail("This quiz attempt is no longer available.", 409);
     if (!(await ownsQuizEntry(entry, body.memberToken, body.guestToken))) return fail("Use the same phone account or browser/device that joined this quiz to submit your answers.", 403);
     const presented = entry.presented_questions as Array<{ id: string; prompt: string; choices: string[]; optionOrder: number[] }>;
     const answers = body.answers as Array<{ questionId: string; choiceIndex: number }>;
@@ -1192,20 +1200,56 @@ Deno.serve(async (req) => {
   if (action === "set_competition_status") {
     const actor = await staff(); if (actor instanceof Response) return actor;
     const id = body.id, status = body.status;
-    if (!uuid(id) || !["open", "closed", "completed", "cancelled"].includes(String(status))) return fail("Invalid competition status.");
+    if (!uuid(id) || !["open", "paused", "closed", "completed", "cancelled"].includes(String(status))) return fail("Invalid competition status.");
     const { error } = await admin.from("quiz_competitions").update({ status }).eq("id", id);
     if (error) return fail("Could not update the competition.", 500);
     await audit(actor, "quiz", String(id), String(status));
     return respond({ ok: true });
   }
 
+  if (action === "manage_competition") {
+    const actor = await staff(); if (actor instanceof Response) return actor;
+    const id = body.id, operation = text(body.action, 24);
+    if (!uuid(id) || !["publish", "start_now", "pause", "resume", "end", "extend"].includes(operation)) return fail("Choose a valid competition action.");
+    const { data: current, error: lookupError } = await admin.from("quiz_competitions").select("status,starts_at,ends_at,duration_seconds").eq("id", id).maybeSingle();
+    if (lookupError || !current) return fail("Competition not found.", 404);
+    const patch: Record<string, unknown> = {};
+    if (operation === "publish") {
+      if (current.status !== "draft") return fail("Only a saved draft can be published.", 409);
+      patch.status = "open";
+    } else if (operation === "start_now") {
+      if (!["draft", "open", "paused"].includes(current.status)) return fail("This competition cannot be started now.", 409);
+      patch.status = "open"; patch.starts_at = new Date().toISOString(); patch.start_notification_sent_at = new Date().toISOString();
+    } else if (operation === "pause") {
+      if (current.status !== "open") return fail("Only an open competition can be paused.", 409);
+      patch.status = "paused";
+    } else if (operation === "resume") {
+      if (current.status !== "paused") return fail("Only a paused competition can be resumed.", 409);
+      patch.status = "open";
+    } else if (operation === "end") {
+      if (!["open", "paused"].includes(current.status)) return fail("This competition is already stopped.", 409);
+      patch.status = "closed"; patch.ends_at = new Date().toISOString();
+    } else {
+      const minutes = Number(body.minutes);
+      if (current.status !== "open" || !Number.isInteger(minutes) || minutes < 1 || minutes > 1440) return fail("Choose an open competition and an extension from 1 to 1440 minutes.");
+      const extensionBase = Math.max(Date.now(), Date.parse(current.ends_at));
+      const extendedEnd = extensionBase + minutes * 60_000;
+      if (!Number.isFinite(extendedEnd) || extendedEnd > 8_640_000_000_000_000) return fail("The extended end time is out of range.");
+      patch.ends_at = new Date(extendedEnd).toISOString();
+    }
+    const { error } = await admin.from("quiz_competitions").update(patch).eq("id", id);
+    if (error) return fail("Could not update the competition.", 500);
+    await audit(actor, "quiz", String(id), operation, operation === "extend" ? { minutes: Number(body.minutes) } : {});
+    return respond({ ok: true });
+  }
+
   if (action === "list_quiz_entries") {
     const actor = await staff(); if (actor instanceof Response) return actor;
     const id = body.competitionId; if (!uuid(id)) return fail("Invalid competition.");
-    const { data, error } = await admin.from("quiz_entries").select("id,member_id,member_name,participant_father_name,score,submitted_at,participant_contact").eq("competition_id", id).order("score", { ascending: false, nullsFirst: false }).order("submitted_at", { ascending: true });
+    const { data, error } = await admin.from("quiz_entries").select("id,member_id,member_name,participant_father_name,score,started_at,submitted_at,participant_contact").eq("competition_id", id).order("score", { ascending: false, nullsFirst: false }).order("submitted_at", { ascending: true });
     if (error) return fail("Could not load quiz entries.", 500);
     const { data: competition } = await admin.from("quiz_competitions").select("winner_entry_id").eq("id", id).maybeSingle();
-    return respond({ entries: (data ?? []).map((row) => ({ id: row.id, memberId: row.member_id, memberName: row.member_name, participantFatherName: row.participant_father_name, score: row.score, submittedAt: row.submitted_at, participantContact: row.member_id === null ? row.participant_contact : row.id === competition?.winner_entry_id ? row.participant_contact : null })) });
+    return respond({ entries: (data ?? []).map((row) => ({ id: row.id, memberId: row.member_id, memberName: row.member_name, participantFatherName: row.participant_father_name, score: row.score, startedAt: row.started_at, submittedAt: row.submitted_at, participantContact: row.member_id === null ? row.participant_contact : row.id === competition?.winner_entry_id ? row.participant_contact : null })) });
   }
 
   if (action === "list_quiz_winner_records") {
