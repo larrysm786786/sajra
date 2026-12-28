@@ -92,6 +92,7 @@ export interface GalleryImage {
   id: number;
   src: string;
   caption?: string | null;
+  album?: string | null;
   uploadedAt: string;
 }
 

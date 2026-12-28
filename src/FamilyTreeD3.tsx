@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import * as d3 from "d3";
 import type { Language, Member } from "./types";
@@ -71,6 +71,7 @@ export default function FamilyTreeD3({ members, language, onOpenMember }: Props)
   const containerRef = useRef<HTMLDivElement>(null);
   const findRef = useRef<(query: string) => void>(() => {});
   const [viewMode, setViewMode] = useState<ViewMode>("horizontal");
+  const [branchRootId, setBranchRootId] = useState("all");
   const [query, setQuery] = useState("");
   const [message, setMessage] = useState("");
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
@@ -79,8 +80,25 @@ export default function FamilyTreeD3({ members, language, onOpenMember }: Props)
   const onOpenRef = useRef(onOpenMember);
   onOpenRef.current = onOpenMember;
 
+  const branchRoots = members.filter((member) => !members.some((candidate) => candidate.id === member.fatherId || candidate.id === member.motherId)).sort((a, b) => displayName(a, language).localeCompare(displayName(b, language)));
+  const treeMembers = useMemo(() => {
+    if (branchRootId === "all") return members;
+    const rootId = Number(branchRootId);
+    const included = new Set<number>([rootId]);
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const member of members) {
+        if (!included.has(member.id) && (included.has(member.fatherId ?? -1) || included.has(member.motherId ?? -1))) {
+          included.add(member.id);
+          changed = true;
+        }
+      }
+    }
+    return members.filter((member) => included.has(member.id));
+  }, [branchRootId, members]);
   const suggestions = query.trim()
-    ? members.filter((member) => fullLabel(member, language).toLowerCase().includes(query.trim().toLowerCase())).slice(0, 8)
+    ? treeMembers.filter((member) => fullLabel(member, language).toLowerCase().includes(query.trim().toLowerCase())).slice(0, 8)
     : [];
 
   function selectSuggestion(member: Member) {
@@ -118,7 +136,7 @@ export default function FamilyTreeD3({ members, language, onOpenMember }: Props)
     container.innerHTML = "";
     setMessage("");
 
-    const roots = buildTree(members);
+    const roots = buildTree(treeMembers);
     if (roots.length === 0) {
       container.innerHTML = `<p class="hint">${t(language, "treeEmptyState")}</p>`;
       return;
@@ -431,7 +449,7 @@ export default function FamilyTreeD3({ members, language, onOpenMember }: Props)
       container.innerHTML = "";
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [members, language, viewMode, resizeTick]);
+  }, [treeMembers, language, viewMode, resizeTick]);
 
   function handleSearch(event: FormEvent) {
     event.preventDefault();
@@ -499,6 +517,14 @@ export default function FamilyTreeD3({ members, language, onOpenMember }: Props)
 
   return (
     <div>
+      {branchRoots.length > 1 ? <label className="tree-branch-filter">
+        <span>{language === "ur" ? "خاندانی شاخ" : "Family branch"}</span>
+        <select className="field" value={branchRootId} onChange={(event) => { setBranchRootId(event.target.value); setQuery(""); }}>
+          <option value="all">{language === "ur" ? "تمام شاخیں" : "All branches"}</option>
+          {branchRoots.map((rootMember) => <option key={rootMember.id} value={rootMember.id}>{displayName(rootMember, language)}{rootMember.uniqueId ? ` · ${rootMember.uniqueId}` : ""}</option>)}
+        </select>
+        <small>{language === "ur" ? `${treeMembers.length} اراکین` : `${treeMembers.length} members`}</small>
+      </label> : null}
       <div className="view-toggle">
         <IconActionButton icon="leftRight" className={`view-toggle-btn${viewMode === "horizontal" ? " active" : ""}`} label={t(language, "viewLeftRight")} onClick={() => setViewMode("horizontal")} pressed={viewMode === "horizontal"} />
         <IconActionButton icon="topBottom" className={`view-toggle-btn${viewMode === "vertical" ? " active" : ""}`} label={t(language, "viewTopDown")} onClick={() => setViewMode("vertical")} pressed={viewMode === "vertical"} />

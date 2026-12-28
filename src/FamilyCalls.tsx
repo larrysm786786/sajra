@@ -56,6 +56,7 @@ export function FamilyCallsPage({ language, members, roomCode: routeRoom, isAuth
   const [attendees, setAttendees] = useState<FamilyMeetingParticipant[]>([]);
   const [live, setLive] = useState<JitsiParticipant[]>([]);
   const [callLoading, setCallLoading] = useState(true);
+  const [reminderIds, setReminderIds] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem("sajra-meeting-reminder-ids") || "[]") as string[]; } catch { return []; } });
   const apiRef = useRef<JitsiApi | null>(null);
   const meetingRef = useRef<FamilyMeeting | null>(null);
   const hostNode = useRef<HTMLDivElement>(null);
@@ -145,7 +146,11 @@ export function FamilyCallsPage({ language, members, roomCode: routeRoom, isAuth
     startAt: "Start at:",
     sajraIds: "Sajra ID:",
     callDuration: "Duration:",
-    shareInvite: "Share invite"
+    shareInvite: "Share invite",
+    remindMe: "Remind me 15 minutes before",
+    cancelReminder: "Reminder set · cancel",
+    reminderSet: "Reminder set for 15 minutes before the meeting. Keep Sajra open for the reminder.",
+    reminderUnavailable: "Notifications are unavailable or blocked in this browser."
   };
   const auth = authFor(memberId, memberToken);
   const room = routeRoom ? roomCode(routeRoom) : "";
@@ -164,6 +169,35 @@ export function FamilyCallsPage({ language, members, roomCode: routeRoom, isAuth
     catch (e) { setError(e instanceof Error ? e.message : "Could not load meeting history."); }
   }, [isAuthenticated, memberId, memberToken]);
   useEffect(() => { void refresh(); }, [refresh]);
+
+  useEffect(() => {
+    const timers: number[] = [];
+    for (const id of reminderIds) {
+      const item = meetings.find((candidate) => candidate.id === id && candidate.status === "scheduled");
+      if (!item) continue;
+      const delay = Math.max(0, Date.parse(item.startsAt) - 15 * 60_000 - Date.now());
+      timers.push(window.setTimeout(() => {
+        if (typeof Notification !== "undefined" && Notification.permission === "granted") new Notification("Apna Sajra meeting reminder", { body: `${item.title} starts at ${time(item.startsAt, language)}.` });
+        setMessage(`${item.title}: ${copy.reminderSet || "Reminder set for 15 minutes before the meeting."}`);
+        setReminderIds((current) => { const next = current.filter((value) => value !== id); try { localStorage.setItem("sajra-meeting-reminder-ids", JSON.stringify(next)); } catch { /* Best-effort reminder state. */ } return next; });
+      }, Math.min(delay, 2_147_000_000)));
+    }
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, [meetings, reminderIds, language]);
+
+  async function toggleReminder(item: FamilyMeeting) {
+    if (reminderIds.includes(item.id)) {
+      setReminderIds((current) => { const next = current.filter((value) => value !== item.id); try { localStorage.setItem("sajra-meeting-reminder-ids", JSON.stringify(next)); } catch { /* Best effort. */ } return next; });
+      setMessage(ur ? "یاد دہانی منسوخ کر دی گئی۔" : "Meeting reminder cancelled.");
+      return;
+    }
+    if (typeof Notification === "undefined") { setError(copy.reminderUnavailable || "Notifications are unavailable or blocked in this browser."); return; }
+    const permission = Notification.permission === "default" ? await Notification.requestPermission() : Notification.permission;
+    if (permission !== "granted") { setError(copy.reminderUnavailable || "Notifications are unavailable or blocked in this browser."); return; }
+    setError("");
+    setReminderIds((current) => { const next = [...new Set([...current, item.id])]; try { localStorage.setItem("sajra-meeting-reminder-ids", JSON.stringify(next)); } catch { /* Best effort. */ } return next; });
+    setMessage(copy.reminderSet || "Reminder set for 15 minutes before the meeting.");
+  }
 
   async function leaveCall() {
     if (leaving.current) return;
@@ -293,7 +327,7 @@ export function FamilyCallsPage({ language, members, roomCode: routeRoom, isAuth
         <footer className="family-call-form-actions"><button className="btn-ghost" disabled={busy} type="button" onClick={() => setScheduleOpen(false)}>{ur ? "منسوخ کریں" : "Cancel"}</button><button className="btn-ghost" disabled={busy || !title.trim()} type="button" onClick={() => void schedule(true)}>{copy.startNow}</button><button className="btn" disabled={busy || !title.trim()} type="submit">{busy ? copy.scheduling : copy.scheduleButton}</button></footer>
       </form>
     </section></div>, document.body) : null}    {message && <p className="notice success family-call-message" role="status">{message}</p>}
-    <section className="family-call-list-section"><h2>{copy.upcoming}</h2>{upcoming.length ? <div className="family-call-meeting-list">{upcoming.map(m => { const canJoin = m.status === "live" || Date.now() >= Date.parse(m.startsAt) - 15 * 60000; const minutes = Math.round((Date.parse(m.endsAt) - Date.parse(m.startsAt)) / 60000); return <article className="family-call-meeting-card" key={m.id}><div className="family-call-meeting-main"><h3>{m.title}</h3><p>{copy.startAt} {time(m.startsAt, language)}</p><p>{copy.sajraIds} {m.invitedMemberUniqueIds?.length ? m.invitedMemberUniqueIds.join(", ") : copy.noInvitees}</p><p>{copy.callDuration} {durationLabel(minutes, ur)}</p><p>{copy.inviteCode} <code className="family-call-room-code">{m.roomCode}</code></p><p>{copy.host}{m.hostName} · {m.participants.length} {copy.participants}</p></div><div className="family-call-actions"><button className="btn" disabled={busy || !canJoin} type="button" onClick={() => onJoin(m.roomCode)}>{copy.joinButton}</button><button className="btn-ghost" disabled={busy} type="button" onClick={() => void share(m.roomCode)}>{copy.shareInvite}</button>{m.status === "scheduled" && m.isHost && <><button className="btn-ghost danger" disabled={busy} type="button" onClick={() => void cancel(m)}>{ur ? "منسوخ کریں" : "Cancel"}</button><button className="btn-ghost danger" disabled={busy} type="button" onClick={() => void removeHistory(m)}>{copy.deleteMeeting}</button></>}</div>{!canJoin ? <small className="family-call-field-help">{copy.joinOpensSoon}</small> : null}<details className="family-call-participant-history"><summary>{copy.participantList} ({m.participants.length})</summary>{m.participants.length ? <ul>{m.participants.map((p, i) => <li key={p.name + i}>{p.name}{p.memberUniqueId ? " · " + p.memberUniqueId : ""}</li>)}</ul> : <p>{copy.noParticipants}</p>}</details></article>; })}</div> : <p className="family-call-empty">{copy.noUpcoming}</p>}</section>
+    <section className="family-call-list-section"><h2>{copy.upcoming}</h2>{upcoming.length ? <div className="family-call-meeting-list">{upcoming.map(m => { const canJoin = m.status === "live" || Date.now() >= Date.parse(m.startsAt) - 15 * 60000; const minutes = Math.round((Date.parse(m.endsAt) - Date.parse(m.startsAt)) / 60000); return <article className="family-call-meeting-card" key={m.id}><div className="family-call-meeting-main"><h3>{m.title}</h3><p>{copy.startAt} {time(m.startsAt, language)}</p><p>{copy.sajraIds} {m.invitedMemberUniqueIds?.length ? m.invitedMemberUniqueIds.join(", ") : copy.noInvitees}</p><p>{copy.callDuration} {durationLabel(minutes, ur)}</p><p>{copy.inviteCode} <code className="family-call-room-code">{m.roomCode}</code></p><p>{copy.host}{m.hostName} · {m.participants.length} {copy.participants}</p></div><div className="family-call-actions"><button className="btn" disabled={busy || !canJoin} type="button" onClick={() => onJoin(m.roomCode)}>{copy.joinButton}</button><button className="btn-ghost" disabled={busy} type="button" onClick={() => void share(m.roomCode)}>{copy.shareInvite}</button>{m.status === "scheduled" && <button className="btn-ghost" disabled={busy} type="button" onClick={() => void toggleReminder(m)}>{reminderIds.includes(m.id) ? (copy.cancelReminder || "Cancel reminder") : (copy.remindMe || "Remind me 15 minutes before")}</button>}{m.status === "scheduled" && m.isHost && <><button className="btn-ghost danger" disabled={busy} type="button" onClick={() => void cancel(m)}>{ur ? "منسوخ کریں" : "Cancel"}</button><button className="btn-ghost danger" disabled={busy} type="button" onClick={() => void removeHistory(m)}>{copy.deleteMeeting}</button></>}</div>{!canJoin ? <small className="family-call-field-help">{copy.joinOpensSoon}</small> : null}<details className="family-call-participant-history"><summary>{copy.participantList} ({m.participants.length})</summary>{m.participants.length ? <ul>{m.participants.map((p, i) => <li key={p.name + i}>{p.name}{p.memberUniqueId ? " · " + p.memberUniqueId : ""}</li>)}</ul> : <p>{copy.noParticipants}</p>}</details></article>; })}</div> : <p className="family-call-empty">{copy.noUpcoming}</p>}</section>
     <section className="family-call-list-section"><h2>{copy.past}</h2>{history.length ? <div className="family-call-meeting-list">{history.map(m => <article className="family-call-meeting-card" key={m.id}><div className="family-call-meeting-main"><h3>{m.title}</h3><p>{copy.startAt} {time(m.startsAt, language)}</p><p>{copy.sajraIds} {m.invitedMemberUniqueIds?.length ? m.invitedMemberUniqueIds.join(", ") : copy.noInvitees}</p><p>{copy.callDuration} {durationLabel(Math.round((Date.parse(m.endsAt) - Date.parse(m.startsAt)) / 60000), ur)}</p><p>{ur ? "حالت: " : "Status: "}{m.status === "ended" ? (ur ? "ختم ہو گئی" : "Ended") : (ur ? "منسوخ" : "Cancelled")}</p></div><details className="family-call-participant-history"><summary>{copy.participantList} ({m.participants.length})</summary>{m.participants.length ? <ul>{m.participants.map((p, i) => <li key={p.name + i}>{p.name}{p.memberUniqueId ? " · " + p.memberUniqueId : ""}</li>)}</ul> : <p>{copy.noParticipants}</p>}</details>{m.isHost && <button className="btn-ghost danger" disabled={busy} type="button" onClick={() => void removeHistory(m)}>{copy.deleteHistory}</button>}</article>)}</div> : <p className="family-call-empty">{copy.noPast}</p>}</section>
   </section>;
 }

@@ -287,6 +287,7 @@ type GalleryDraft = {
   id?: number;
   src: string;
   caption: string;
+  album: string;
 };
 
 type SuggestionDraft = {
@@ -467,8 +468,8 @@ function emptyUserDraft(user?: User): UserDraft {
 
 function emptyGalleryDraft(image?: GalleryImage): GalleryDraft {
   return image
-    ? { id: image.id, src: image.src, caption: image.caption ?? "" }
-    : { src: "", caption: "" };
+    ? { id: image.id, src: image.src, caption: image.caption ?? "", album: image.album ?? "" }
+    : { src: "", caption: "", album: "" };
 }
 
 function Card({
@@ -1040,6 +1041,7 @@ export default function App() {
   const stateRef = useRef(state);
   stateRef.current = state;
   const [supabaseSession, setSupabaseSession] = useState<Session | null>(null);
+  const [isOnline, setIsOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine);
   const [memberProfileSession, setMemberProfileSession] = useState<MemberProfileSession | null>(() => readMemberProfileSession());
   const [memberResolutionAlerts, setMemberResolutionAlerts] = useState<MemberResolutionAlert[]>([]);
   const [notificationReadKeys, setNotificationReadKeys] = useState<string[]>([]);
@@ -1058,6 +1060,30 @@ export default function App() {
   const [memberAccessBatch, setMemberAccessBatch] = useState<{ uniqueId: string; setupCode: string; name: string }[] | null>(null);
   const [homeSearchQuery, setHomeSearchQuery] = useState("");
   const [homeSearchOpen, setHomeSearchOpen] = useState(false);
+  const [homeSearchFiltersOpen, setHomeSearchFiltersOpen] = useState(false);
+  const [homeSearchLocation, setHomeSearchLocation] = useState("");
+  const [homeSearchProfession, setHomeSearchProfession] = useState("");
+  const [galleryAlbumFilter, setGalleryAlbumFilter] = useState("");
+  const [textScale, setTextScale] = useState(() => {
+    try { const value = Number(localStorage.getItem("sajra-accessibility-text-scale")); return [1, 1.1, 1.2].includes(value) ? value : 1; } catch { return 1; }
+  });
+  const [reduceMotion, setReduceMotion] = useState(() => {
+    try { return localStorage.getItem("sajra-accessibility-reduce-motion") === "true"; } catch { return false; }
+  });
+  useEffect(() => {
+    document.documentElement.style.setProperty("--app-font-scale", String(textScale));
+    document.documentElement.dataset.reduceMotion = reduceMotion ? "true" : "false";
+    try {
+      localStorage.setItem("sajra-accessibility-text-scale", String(textScale));
+      localStorage.setItem("sajra-accessibility-reduce-motion", String(reduceMotion));
+    } catch { /* Accessibility preferences remain applied for this session. */ }
+  }, [textScale, reduceMotion]);
+  useEffect(() => {
+    const updateOnline = () => setIsOnline(navigator.onLine);
+    window.addEventListener("online", updateOnline);
+    window.addEventListener("offline", updateOnline);
+    return () => { window.removeEventListener("online", updateOnline); window.removeEventListener("offline", updateOnline); };
+  }, []);
   const homeSearchInputRef = useRef<HTMLInputElement | null>(null);
   const [relativeAId, setRelativeAId] = useState("");
   const [relativeBId, setRelativeBId] = useState("");
@@ -3484,6 +3510,7 @@ export default function App() {
       id,
       src: galleryDraft.src.trim(),
       caption: galleryDraft.caption.trim() || null,
+      album: galleryDraft.album.trim() || null,
       uploadedAt: state.gallery.find((image) => image.id === id)?.uploadedAt || new Date().toISOString()
     };
     const actorEmail = supabaseSession?.user.email ?? null;
@@ -4126,6 +4153,14 @@ export default function App() {
                     </div>
                   </article>)}</div>
                 </section> : null}
+                {(canEditMembers || (isMemberLoggedIn && memberSessionId === member.id)) && state.memberUpdateRequests.some((request) => request.memberId === member.id) ? <section className="member-change-history card">
+                  <div className="section-head"><div><span className="eyebrow">{language === "ur" ? "پروفائل ریکارڈ" : "PROFILE RECORD"}</span><h2 className="section-title" style={{ marginTop: 12 }}>{language === "ur" ? "پروفائل کی تبدیلیوں کی تاریخ" : "Profile change history"}</h2></div></div>
+                  <div className="member-change-history-list">{state.memberUpdateRequests.filter((request) => request.memberId === member.id).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).map((request) => <article key={request.id}>
+                    <strong>{request.status === "approved" ? (language === "ur" ? "منظور" : "Approved") : request.status === "rejected" ? (language === "ur" ? "نامنظور" : "Not approved") : (language === "ur" ? "زیرِ جائزہ" : "Pending review")}</strong>
+                    <time dateTime={request.createdAt}>{formatDate(request.createdAt, language)}</time>
+                    <p>{[request.name, request.profession, request.bio].filter((value) => typeof value === "string" && value.trim()).join(" · ") || (language === "ur" ? "پروفائل میں تبدیلی کی درخواست" : "Profile update request")}</p>
+                  </article>)}</div>
+                </section> : null}
               </div>
               <div className="card-grid profile-relations-grid" style={{ marginTop: 20 }}>
                 <Card title={t(language, "parentsTitle")} subtitle={t(language, "parentsSubtitle")}>
@@ -4243,6 +4278,8 @@ export default function App() {
     }
 
     if (route.page === "gallery") {
+      const galleryAlbums = [...new Set(state.gallery.map((image) => image.album?.trim()).filter((album): album is string => Boolean(album)))].sort((a, b) => a.localeCompare(b));
+      const visibleGallery = state.gallery.filter((image) => !galleryAlbumFilter || image.album?.trim() === galleryAlbumFilter);
       return (
         <section className="section">
           <div className="section-head">
@@ -4253,9 +4290,13 @@ export default function App() {
             </div>
             {canAddGalleryPhoto ? <button className="btn" type="button" onClick={() => openGalleryEditor()}>{t(language, "addPhotoButton")}</button> : null}
           </div>
-          {state.gallery.length ? (
+          {galleryAlbums.length ? <div className="gallery-album-controls" aria-label={language === "ur" ? "تصویری البمز" : "Gallery albums"}>
+            <button type="button" className={`btn-ghost${galleryAlbumFilter ? "" : " active"}`} onClick={() => setGalleryAlbumFilter("")}>{language === "ur" ? "تمام" : "All photos"}</button>
+            {galleryAlbums.map((album) => <button type="button" className={`btn-ghost${galleryAlbumFilter === album ? " active" : ""}`} key={album} onClick={() => setGalleryAlbumFilter(album)}>{album}</button>)}
+          </div> : null}
+          {visibleGallery.length ? (
             <div className="gallery-grid">
-              {state.gallery.map((image) => (
+              {visibleGallery.map((image) => (
                 <article className="gallery-card" key={image.id}>
                   <button type="button" className="gallery-thumb-btn" onClick={() => openLightbox(image)}>
                     <img className="gallery-photo" src={photoSrc(image.src)} alt={image.caption ?? t(language, "galleryImageAlt")} />
@@ -4263,6 +4304,7 @@ export default function App() {
                   <div className="gallery-meta">
                     <div className="tree-name">{image.caption || t(language, "untitledPhoto")}</div>
                     <div className="tree-sub">{formatDate(image.uploadedAt, language)}</div>
+                    {image.album?.trim() ? <span className="gallery-album-tag">{image.album}</span> : null}
                   </div>
                   {isAdmin ? (
                     <div className="actions-row">
@@ -4849,6 +4891,11 @@ export default function App() {
           <span className="eyebrow">{t(language, "eyebrowSettings")}</span>
           <h2 className="section-title" style={{ marginTop: 12 }}>{t(language, "settingsTitle")}</h2>
           <p className="section-subtitle" style={{ marginTop: 12 }}>{Capacitor.isNativePlatform() ? t(language, "settingsSubtitle") : t(language, "changePasswordSubtitle")}</p>
+          <section className="card accessibility-settings" aria-labelledby="accessibility-settings-title">
+            <h3 id="accessibility-settings-title">{language === "ur" ? "رسائی کی سہولت" : "Accessibility"}</h3>
+            <label><span>{language === "ur" ? "متن کا سائز" : "Text size"}</span><select className="field" value={textScale} onChange={(event) => setTextScale(Number(event.target.value))}><option value="1">{language === "ur" ? "معیاری" : "Standard"}</option><option value="1.1">{language === "ur" ? "بڑا" : "Large"}</option><option value="1.2">{language === "ur" ? "زیادہ بڑا" : "Extra large"}</option></select></label>
+            <label className="accessibility-motion-toggle"><input type="checkbox" checked={reduceMotion} onChange={(event) => setReduceMotion(event.target.checked)} /><span>{language === "ur" ? "حرکت کم کریں" : "Reduce motion"}</span></label>
+          </section>
           {Capacitor.isNativePlatform() ? <AppUpdaterCard language={language} isAdmin={isAdmin} canReceiveAdminAlerts={isLoggedIn && (isAdmin || userRole === "editor" || userRole === "contributor")} /> : null}
           {isLoggedIn ? renderAccountSecuritySettings() : null}
           {isMemberLoggedIn && memberProfileSession ? <MemberPasswordSettings language={language} session={memberProfileSession} onSessionChange={setMemberProfileSession} /> : null}
@@ -5295,9 +5342,18 @@ export default function App() {
             <div className="hero-search">
               <input id="home-member-search" ref={homeSearchInputRef} className="field" placeholder="Search member" value={homeSearchQuery} onChange={(e) => setHomeSearchQuery(e.target.value)} onFocus={() => setHomeSearchOpen(true)} onBlur={() => setHomeSearchOpen(false)} />
               <span className="home-slider-search-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.5 15.5 4.2 4.2"/></svg></span>
+              <details className="home-search-filters"><summary>{language === "ur" ? "فلٹر" : "Filters"}</summary><div>
+                <label><span>{language === "ur" ? "علاقہ" : "Location"}</span><select className="field" value={homeSearchLocation} onChange={(event) => setHomeSearchLocation(event.target.value)}><option value="">{language === "ur" ? "تمام علاقے" : "All locations"}</option>{[...new Set(state.members.map((member) => member.birthplace?.trim()).filter((place): place is string => Boolean(place)))].sort().map((place) => <option key={place} value={place}>{place}</option>)}</select></label>
+                <label><span>{language === "ur" ? "پیشہ" : "Profession"}</span><select className="field" value={homeSearchProfession} onChange={(event) => setHomeSearchProfession(event.target.value)}><option value="">{language === "ur" ? "تمام پیشے" : "All professions"}</option>{[...new Set(state.members.map((member) => member.profession?.trim()).filter((profession): profession is string => Boolean(profession)))].sort().map((profession) => <option key={profession} value={profession}>{professionLabel(language, profession)}</option>)}</select></label>
+                <button className="btn-ghost" type="button" onClick={() => { setHomeSearchLocation(""); setHomeSearchProfession(""); }}>{language === "ur" ? "صاف کریں" : "Clear filters"}</button>
+              </div></details>
               {homeSearchOpen && homeSearchQuery.trim() ? (
                 <div className="autocomplete-list">
-                  {state.members.filter((member) => fullLabel(member, language).toLowerCase().includes(homeSearchQuery.trim().toLowerCase())).slice(0, 8).map((member) => (
+                  {state.members.filter((member) => {
+                    const needle = homeSearchQuery.trim().toLowerCase();
+                    const searchable = [fullLabel(member, language), member.uniqueId, member.birthplace, member.profession].filter(Boolean).join(" ").toLowerCase();
+                    return searchable.includes(needle) && (!homeSearchLocation || member.birthplace?.trim() === homeSearchLocation) && (!homeSearchProfession || member.profession?.trim() === homeSearchProfession);
+                  }).slice(0, 8).map((member) => (
                     <button key={member.id} type="button" className="autocomplete-item" onMouseDown={(e) => { e.preventDefault(); setHomeSearchQuery(""); navigate({ page: "member", memberId: member.id }); }}>
                       {fullLabel(member, language)}{member.uniqueId ? <span className="autocomplete-id">{member.uniqueId}</span> : null}
                     </button>
@@ -5917,6 +5973,7 @@ export default function App() {
       {mobileNavOpen && !isNativeApp ? <div className="nav-backdrop" onClick={() => setMobileNavOpen(false)} /> : null}
 
       {content}
+      {!isOnline ? <div className="offline-cache-banner" role="status"><strong>{language === "ur" ? "آف لائن موڈ" : "Offline mode"}</strong><span>{language === "ur" ? "محفوظ شدہ خاندانی معلومات دکھائی جا رہی ہیں؛ رابطہ واپس آنے پر مطابقت ہو جائے گی۔" : "Showing saved family data. Changes will sync when the connection returns."}</span></div> : null}
       {isNativeApp ? <nav className="native-bottom-bar" aria-label={language === "ur" ? "ایپ نیویگیشن" : "App navigation"}>
         <button type="button" className={`native-bottom-item native-bottom-home${route.page === "home" ? " active" : ""}`} aria-label={language === "ur" ? "ہوم" : "Home"} title={language === "ur" ? "ہوم" : "Home"} onClick={() => navigate({ page: "home" })}>
           <HomeNavIcon /><span className="native-bottom-label">{language === "ur" ? "ہوم" : "Home"}</span>
@@ -6339,6 +6396,10 @@ export default function App() {
             <label className="span-12">
               {t(language, "captionLabel")}
               <input className="field" value={galleryDraft.caption} onChange={(e) => setGalleryDraft((current) => current ? { ...current, caption: e.target.value } : current)} />
+            </label>
+            <label className="span-12">
+              {language === "ur" ? "البم / تقریب" : "Album / event"}
+              <input className="field" value={galleryDraft.album} onChange={(e) => setGalleryDraft((current) => current ? { ...current, album: e.target.value } : current)} placeholder={language === "ur" ? "مثلاً: عید 2026" : "For example: Eid 2026"} maxLength={60} />
             </label>
           </div>
           <div className="actions-row" style={{ marginTop: 18 }}>
