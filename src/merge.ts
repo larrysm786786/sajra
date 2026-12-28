@@ -21,6 +21,7 @@ export function mergeStates(base: AppState, local: AppState, remote: AppState): 
   const duaRequests = mergeById(base.duaRequests ?? [], local.duaRequests ?? [], remote.duaRequests ?? []);
   const memberUpdateRequests = mergeById(base.memberUpdateRequests ?? [], local.memberUpdateRequests ?? [], remote.memberUpdateRequests ?? []);
   const donationEntries = mergeById(base.donationEntries ?? [], local.donationEntries ?? [], remote.donationEntries ?? []);
+  const donationAuditLog = mergeById(base.donationAuditLog ?? [], local.donationAuditLog ?? [], remote.donationAuditLog ?? []);
   // Apply only what this browser actually added to the counter, on top of whatever remote has now,
   // so a concurrent visit elsewhere isn't overwritten by our (possibly stale) count.
   const visitorDelta = Math.max(0, (local.visitorCount ?? 0) - (base.visitorCount ?? 0));
@@ -40,6 +41,7 @@ export function mergeStates(base: AppState, local: AppState, remote: AppState): 
     duaRequests: [...duaRequests.items].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 200),
     memberUpdateRequests: [...memberUpdateRequests.items].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 200),
     donationEntries: [...donationEntries.items].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 500),
+    donationAuditLog: [...donationAuditLog.items].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 1000),
     visitorCount: (remote.visitorCount ?? 0) + visitorDelta,
     liveStream: JSON.stringify(local.liveStream) !== JSON.stringify(base.liveStream) ? local.liveStream : remote.liveStream,
     donationSettings: JSON.stringify(local.donationSettings) !== JSON.stringify(base.donationSettings) ? local.donationSettings : remote.donationSettings

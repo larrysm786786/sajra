@@ -216,6 +216,19 @@ export interface DonationEntry {
   status: "pending" | "confirmed";
   createdAt: string;
   confirmedAt?: string | null;
+  paymentReference?: string | null;
+  note?: string | null;
+  recordedBy?: string | null;
+}
+
+export interface DonationAuditEntry {
+  id: number;
+  donationId: number;
+  donorName: string;
+  action: "added" | "updated" | "confirmed" | "deleted";
+  summary: string;
+  actor: string;
+  createdAt: string;
 }
 
 export interface AppState {
@@ -235,6 +248,7 @@ export interface AppState {
   memberUpdateRequests: MemberUpdateRequest[];
   donationSettings: DonationSettings;
   donationEntries: DonationEntry[];
+  donationAuditLog: DonationAuditEntry[];
 }
 
 export interface TreeNode {

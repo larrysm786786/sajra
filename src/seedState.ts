@@ -2688,5 +2688,6 @@ export const SAJRA_SEED_STATE: AppState = {
   "duaRequests": [],
   "memberUpdateRequests": [],
   "donationSettings": { "activeCauses": [], "qrCodeImage": null, "upiId": null },
-  "donationEntries": []
+  "donationEntries": [],
+  "donationAuditLog": []
 } as AppState;
