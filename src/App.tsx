@@ -325,8 +325,11 @@ function readGuestDonationIds(): number[] {
 
 type ManualDonationDraft = {
   id?: number;
+  donorType: "guest" | "family";
+  donorName: string;
   donorMemberId: string;
-  cause: DonationCauseKey;
+  memberSearch: string;
+  cause: DonationCauseKey | "";
   amount: string;
   paymentReference: string;
   note: string;
@@ -2779,18 +2782,21 @@ export default function App() {
 
   function openManualDonation(entry?: DonationEntry) {
     setManualDonationError("");
-    setManualDonationDraft(entry ? { id: entry.id, donorMemberId: String(entry.donorMemberId), cause: entry.cause, amount: String(entry.amount), paymentReference: entry.paymentReference ?? "", note: entry.note ?? "" } : { donorMemberId: "", cause: DONATION_CAUSE_KEYS[0], amount: "", paymentReference: "", note: "" });
+    const donor = entry?.donorMemberId ? memberMap.get(entry.donorMemberId) : undefined;
+    setManualDonationDraft(entry ? { id: entry.id, donorType: donor ? "family" : "guest", donorName: donor ? "" : entry.donorName, donorMemberId: donor ? String(donor.id) : "", memberSearch: donor ? fullLabel(donor, language) : "", cause: entry.cause, amount: String(entry.amount), paymentReference: entry.paymentReference ?? "", note: entry.note ?? "" } : { donorType: "guest", donorName: "", donorMemberId: "", memberSearch: "", cause: "", amount: "", paymentReference: "", note: "" });
   }
 
   async function saveManualDonation() {
     if (!manualDonationDraft || manualDonationBusy) return;
     const donorId = Number(manualDonationDraft.donorMemberId);
     const amount = Number(manualDonationDraft.amount);
-    const donor = memberMap.get(donorId);
-    if (!donor || !Number.isFinite(amount) || amount <= 0) {
-      setManualDonationError("Choose a family member and enter an amount greater than zero.");
+    const donor = manualDonationDraft.donorType === "family" ? memberMap.get(donorId) : undefined;
+    const donorName = manualDonationDraft.donorType === "family" ? (donor ? displayName(donor, language) : "") : manualDonationDraft.donorName.trim();
+    if (!donorName || !manualDonationDraft.cause || !Number.isFinite(amount) || amount <= 0) {
+      setManualDonationError("Choose a donor, cause, and enter an amount greater than zero.");
       return;
     }
+    const cause = manualDonationDraft.cause as DonationCauseKey;
     setManualDonationBusy(true);
     setManualDonationError("");
     try {
@@ -2799,10 +2805,10 @@ export default function App() {
       updateState((current) => {
         const previous = manualDonationDraft.id ? current.donationEntries.find((entry) => entry.id === manualDonationDraft.id) : undefined;
         const entry: DonationEntry = previous ? {
-          ...previous, donorMemberId: donor.id, donorName: displayName(donor, language), cause: manualDonationDraft.cause, amount,
+          ...previous, donorMemberId: donor?.id ?? null, donorName, cause, amount,
           paymentReference: manualDonationDraft.paymentReference.trim() || null, note: manualDonationDraft.note.trim() || null, recordedBy: actor
         } : {
-          id: nextId(current.donationEntries), donorMemberId: donor.id, donorName: displayName(donor, language), cause: manualDonationDraft.cause, amount,
+          id: nextId(current.donationEntries), donorMemberId: donor?.id ?? null, donorName, cause, amount,
           status: "confirmed", createdAt: now, confirmedAt: now, paymentReference: manualDonationDraft.paymentReference.trim() || null,
           note: manualDonationDraft.note.trim() || null, recordedBy: actor
         };
@@ -4531,7 +4537,7 @@ export default function App() {
               <StatCard value={stats.roots} language={language} label={t(language, "rootsLabel")} />
               <StatCard value={stats.gallery} language={language} label={t(language, "galleryItemsLabel")} />
               <StatCard value={stats.users} language={language} label={t(language, "usersLabel")} />
-              {isAdmin ? <StatCard value={stats.visitors} language={language} label={t(language, "totalVisitorsLabel")} icon={<EyeIcon />} /> : null}
+              {isAdmin ? <StatCard value={stats.visitors} language={language} label={t(language, "totalVisitorsLabel")} /> : null}
             </div>
             <div style={{ marginTop: 18 }}>
               <div className="section-head">
@@ -4813,7 +4819,6 @@ export default function App() {
           <>
             <div className="card" style={{ padding: 16, marginBottom: 18 }}>
               <strong>{t(language, "donationCausesTitle")}</strong>
-              <p className="hint" style={{ marginTop: 4, marginBottom: 12 }}>{t(language, "donationCausesHint")}</p>
               <div className="donation-cause-toggle-list">
                 {DONATION_CAUSE_KEYS.map((cause) => (
                   <div key={cause} className="donation-admin-cause-config">
@@ -4867,14 +4872,15 @@ export default function App() {
                 <div className="actions-row donation-record-actions">{entry.status === "confirmed" ? <button className="btn-ghost" type="button" onClick={() => { setDonationReceiptMessage(""); setDonationReceipt(entry); }}>Receipt</button> : null}{entry.status === "pending" ? <><button className="btn-ghost" type="button" onClick={() => confirmDonation(entry.id)}>Confirm successful</button><button className="btn-ghost danger" type="button" onClick={() => failDonation(entry.id)}>Mark failed</button></> : null}<button className="btn-ghost" type="button" onClick={() => openManualDonation(entry)}>{language === "ur" ? "ترمیم" : "Edit"}</button><IconActionButton icon="delete" className="btn-ghost danger" label={t(language, "deleteButton")} onClick={() => { if (window.confirm(language === "ur" ? "یہ عطیہ حذف کریں؟" : "Delete this donation record?")) deleteDonation(entry.id); }} /></div>
               </article>;
             })}</div> : <div className="empty">{state.donationEntries.length ? (language === "ur" ? "ان فلٹرز کے مطابق کوئی عطیہ نہیں ملا۔" : "No donations match these filters.") : t(language, "noDonationsYet")}</div>}
-            <section className="donation-audit-panel"><div className="donation-admin-list-heading"><h3 className="section-title" style={{ fontSize: "1.05rem", margin: 0 }}>{language === "ur" ? "حالیہ تبدیلیاں" : "Recent changes"}</h3><span className="tree-sub">{language === "ur" ? "آخری 12 کارروائیاں" : "Last 12 actions"}</span></div>{state.donationAuditLog.length ? <ul>{state.donationAuditLog.slice(0, 12).map((entry) => <li key={entry.id}><span><strong>{entry.donorName}</strong> · {entry.summary}</span><small>{entry.actor} · {formatDate(entry.createdAt, language)}</small></li>)}</ul> : <p className="hint">{language === "ur" ? "ابھی کوئی تبدیلی نہیں ہوئی۔" : "No donation changes recorded yet."}</p>}</section>
+            <section className="donation-audit-panel"><div className="donation-admin-list-heading"><h3 className="section-title" style={{ fontSize: "1.05rem", margin: 0 }}>{language === "ur" ? "حالیہ تبدیلیاں" : "Recent changes"}</h3><span className="tree-sub">{language === "ur" ? "آخری 12 کارروائیاں" : "Last 12 actions"}</span></div>{state.donationAuditLog.length ? <ul>{state.donationAuditLog.slice(0, 12).map((entry) => <li key={entry.id}><span><strong>{entry.donorName}</strong> · {entry.summary}<small>{entry.actor} · {formatDate(entry.createdAt, language)}</small></span><IconActionButton icon="delete" className="btn-ghost danger" label={`Delete recent change for ${entry.donorName}`} onClick={() => { if (window.confirm(`Delete this recent change for ${entry.donorName}?`)) updateState((current) => ({ ...current, donationAuditLog: current.donationAuditLog.filter((item) => item.id !== entry.id) })); }} /></li>)}</ul> : <p className="hint">{language === "ur" ? "ابھی کوئی تبدیلی نہیں ہوئی۔" : "No donation changes recorded yet."}</p>}</section>
             <div id="donation-print-export"><h1>Apna Sajra · Donation records</h1><p>Exported {formatDate(new Date().toISOString(), language)} · {filteredAdminDonations.length} records</p><table><thead><tr><th>Donor</th><th>Sajra ID</th><th>Amount</th><th>Cause</th><th>Status</th><th>Date</th><th>Reference</th></tr></thead><tbody>{filteredAdminDonations.map((entry) => <tr key={entry.id}><td>{entry.anonymous ? "Anonymous donor" : entry.donorName}</td><td>{entry.donorMemberId ? memberMap.get(entry.donorMemberId)?.uniqueId ?? "—" : "—"}</td><td>₹{entry.amount}</td><td>{t(language, donationCauseLabelKey(entry.cause))}</td><td>{donationStatusLabel(entry.status)}</td><td>{formatDate(entry.createdAt, language)}</td><td>{entry.paymentReference ?? "—"}</td></tr>)}</tbody></table></div>
             {manualDonationDraft ? <Modal title={manualDonationDraft.id ? (language === "ur" ? "عطیہ ترمیم کریں" : "Edit donation") : (language === "ur" ? "آف لائن عطیہ شامل کریں" : "Add offline donation")} subtitle={language === "ur" ? "کیش یا آف لائن موصول شدہ عطیہ درج کریں۔" : "Record a cash or offline donation already received."} onClose={() => { if (!manualDonationBusy) setManualDonationDraft(null); }}>
-              <div className="form-grid"><label className="span-12"><span>{language === "ur" ? "فیملی ممبر" : "Family member"}</span><select className="field" value={manualDonationDraft.donorMemberId} onChange={(event) => setManualDonationDraft((current) => current ? { ...current, donorMemberId: event.target.value } : current)}><option value="">{language === "ur" ? "ممبر منتخب کریں" : "Select member"}</option>{members.map((member) => <option key={member.id} value={member.id}>{fullLabel(member, language)}{member.uniqueId ? ` · ${member.uniqueId}` : ""}</option>)}</select></label>
-                <label className="span-6"><span>{language === "ur" ? "مقصد" : "Cause"}</span><select className="field" value={manualDonationDraft.cause} onChange={(event) => setManualDonationDraft((current) => current ? { ...current, cause: event.target.value as DonationCauseKey } : current)}>{DONATION_CAUSE_KEYS.map((cause) => <option key={cause} value={cause}>{t(language, donationCauseLabelKey(cause))}</option>)}</select></label>
-                <label className="span-6"><span>{language === "ur" ? "رقم (₹)" : "Amount (₹)"}</span><input className="field" type="number" min="1" step="0.01" value={manualDonationDraft.amount} onChange={(event) => setManualDonationDraft((current) => current ? { ...current, amount: event.target.value } : current)} /></label>
+              <div className="form-grid"><label className="span-6"><span className="sr-only">Donor type</span><select className="field" aria-label="Donor type" value={manualDonationDraft.donorType} onChange={(event) => setManualDonationDraft((current) => current ? { ...current, donorType: event.target.value as "guest" | "family", donorMemberId: "", memberSearch: "", donorName: "" } : current)}><option value="guest">Guest</option><option value="family">Family member</option></select></label>
+                {manualDonationDraft.donorType === "guest" ? <label className="span-6"><span className="sr-only">Guest name</span><input className="field" aria-label="Guest name" maxLength={120} value={manualDonationDraft.donorName} onChange={(event) => setManualDonationDraft((current) => current ? { ...current, donorName: event.target.value } : current)} placeholder="Guest name" /></label> : <label className="span-6 manual-donation-member-search"><span className="sr-only">Search family member</span><input className="field" aria-label="Search family member" value={manualDonationDraft.memberSearch} onChange={(event) => setManualDonationDraft((current) => current ? { ...current, memberSearch: event.target.value, donorMemberId: "" } : current)} placeholder="Search family member" />{manualDonationDraft.memberSearch.trim() && !manualDonationDraft.donorMemberId ? <div className="autocomplete-list">{members.filter((member) => `${fullLabel(member, language)} ${member.uniqueId ?? ""}`.toLowerCase().includes(manualDonationDraft.memberSearch.trim().toLowerCase())).slice(0, 8).map((member) => <button type="button" className="autocomplete-item" key={member.id} onMouseDown={(event) => event.preventDefault()} onClick={() => setManualDonationDraft((current) => current ? { ...current, donorMemberId: String(member.id), memberSearch: `${fullLabel(member, language)}${member.uniqueId ? ` · ${member.uniqueId}` : ""}` } : current)}>{fullLabel(member, language)}{member.uniqueId ? ` · ${member.uniqueId}` : ""}</button>)}{!members.some((member) => `${fullLabel(member, language)} ${member.uniqueId ?? ""}`.toLowerCase().includes(manualDonationDraft.memberSearch.trim().toLowerCase())) ? <div className="autocomplete-item" aria-live="polite">No members found</div> : null}</div> : null}</label>}
+                <label className="span-6"><span className="sr-only">Cause</span><select className="field" aria-label="Cause" value={manualDonationDraft.cause} onChange={(event) => setManualDonationDraft((current) => current ? { ...current, cause: event.target.value as DonationCauseKey | "" } : current)}><option value="">Cause</option>{DONATION_CAUSE_KEYS.map((cause) => <option key={cause} value={cause}>{t(language, donationCauseLabelKey(cause))}</option>)}</select></label>
+                <label className="span-6"><span className="sr-only">Amount (₹)</span><input className="field" aria-label="Amount (₹)" placeholder="Amount (₹)" type="number" min="1" step="0.01" value={manualDonationDraft.amount} onChange={(event) => setManualDonationDraft((current) => current ? { ...current, amount: event.target.value } : current)} /></label>
                 <label className="span-12"><span>{language === "ur" ? "ادائیگی حوالہ (اختیاری)" : "Payment reference (optional)"}</span><input className="field" maxLength={80} value={manualDonationDraft.paymentReference} onChange={(event) => setManualDonationDraft((current) => current ? { ...current, paymentReference: event.target.value } : current)} placeholder="UTR / receipt number" /></label>
-                <label className="span-12"><span>{language === "ur" ? "نوٹ (اختیاری)" : "Note (optional)"}</span><textarea className="textarea" maxLength={300} value={manualDonationDraft.note} onChange={(event) => setManualDonationDraft((current) => current ? { ...current, note: event.target.value } : current)} /></label>
+                <label className="span-12"><span className="sr-only">Note (optional)</span><textarea className="textarea" aria-label="Note (optional)" placeholder="Note (optional)" maxLength={300} value={manualDonationDraft.note} onChange={(event) => setManualDonationDraft((current) => current ? { ...current, note: event.target.value } : current)} /></label>
               </div>{manualDonationError ? <p className="hint error-hint" role="alert">{manualDonationError}</p> : null}<div className="actions-row" style={{ marginTop: 14 }}><button className="btn" type="button" disabled={manualDonationBusy} onClick={() => void saveManualDonation()}>{manualDonationBusy ? (language === "ur" ? "محفوظ ہو رہا ہے…" : "Saving…") : (language === "ur" ? "محفوظ کریں" : "Save donation")}</button><button className="btn-ghost" type="button" disabled={manualDonationBusy} onClick={() => setManualDonationDraft(null)}>{t(language, "cancelButton")}</button></div>
             </Modal> : null}
             {donationReceipt ? <Modal title={language === "ur" ? "عطیہ رسید" : "Donation receipt"} subtitle={`SJ-${donationReceipt.id}`} onClose={() => setDonationReceipt(null)}><div className="donation-receipt"><strong>Apna Sajra</strong><p>{language === "ur" ? "عطیہ دینے والے" : "Donor"}: {donationReceipt.donorName}</p><p>Sajra ID: {donationReceipt.donorMemberId ? memberMap.get(donationReceipt.donorMemberId)?.uniqueId ?? "—" : "Visitor"}</p><p>{language === "ur" ? "رقم" : "Amount"}: ₹{formatNumber(donationReceipt.amount, language)}</p><p>{language === "ur" ? "مقصد" : "Cause"}: {t(language, donationCauseLabelKey(donationReceipt.cause))}</p><p>{language === "ur" ? "حالت" : "Status"}: {donationStatusLabel(donationReceipt.status)}</p><p>{language === "ur" ? "تاریخ" : "Date"}: {formatDate(donationReceipt.confirmedAt ?? donationReceipt.createdAt, language)}</p>{donationReceipt.paymentReference ? <p>Reference: {donationReceipt.paymentReference}</p> : null}</div>{donationReceiptMessage ? <p className="hint" role="status">{donationReceiptMessage}</p> : null}<div className="actions-row" style={{ marginTop: 16 }}><button className="btn" type="button" onClick={() => void shareDonationReceipt(donationReceipt)}>{language === "ur" ? "رسید شیئر کریں" : "Share receipt"}</button><button className="btn-ghost" type="button" onClick={printDonationReceipt}>Download / Print receipt</button></div></Modal> : null}
@@ -4982,7 +4988,7 @@ export default function App() {
         ) : (
           <>
             <div className="stat-grid">
-              <StatCard value={state.visitorCount ?? 0} language={language} label={t(language, "totalVisitorsLabel")} icon={<EyeIcon />} />
+              <StatCard value={state.visitorCount ?? 0} language={language} label={t(language, "totalVisitorsLabel")} />
               <StatCard value={visitStats?.today ?? 0} language={language} label={t(language, "todayVisitsLabel")} />
               <StatCard value={visitStats?.activeNow ?? 0} language={language} label={t(language, "activeNowLabel")} />
             </div>

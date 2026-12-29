@@ -2505,6 +2505,7 @@ input[type="file"]:not([hidden]):focus-visible {
   padding: 6px;
   gap: 2px;
 }
+.manual-donation-member-search { position: relative; }
 
 .autocomplete-item {
   text-align: left;
@@ -3445,7 +3446,8 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .donation-record-actions { padding-top: 10px; border-top: 1px solid var(--border); }
 .donation-audit-panel { margin-top: 24px; padding: 14px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface-strong); }
 .donation-audit-panel ul { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }
-.donation-audit-panel li { display: grid; gap: 3px; padding-bottom: 9px; border-bottom: 1px solid var(--border); font-size: .82rem; }
+.donation-audit-panel li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 9px; border-bottom: 1px solid var(--border); font-size: .82rem; }
+.donation-audit-panel li > span { display: grid; gap: 3px; min-width: 0; }
 .donation-audit-panel li:last-child { border-bottom: 0; padding-bottom: 0; }
 .donation-audit-panel small { color: var(--muted); }
 .donation-receipt { padding: 16px; border: 1px dashed var(--accent); border-radius: 14px; background: var(--surface); }
@@ -3674,7 +3676,11 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .sajra-daily-preview-questions ul { display: grid; gap: 3px; margin: 5px 0; padding-inline-start: 20px; }
 .sajra-daily-participants-empty { margin: 0; color: var(--muted); font-size: .9rem; }
 .sajra-daily-lock-note { max-width: 76ch; margin: 12px 0 0; line-height: 1.5; overflow-wrap: anywhere; }
-.sajra-daily-add-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
+.sajra-daily-header-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
+.sajra-daily-admin-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 16px 0 20px; }
+.sajra-daily-admin-stat { display: flex; min-height: 72px; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border: 1px solid var(--border); border-top: 3px solid color-mix(in oklab, var(--accent) 72%, white); border-radius: 14px; background: var(--surface-strong); }
+.sajra-daily-admin-stat span { color: var(--muted); font-size: .84rem; font-weight: 650; }
+.sajra-daily-admin-stat strong { color: var(--text); font-size: 1.5rem; line-height: 1; }
 .sajra-daily-question-list, .sajra-daily-final-winners { display: grid; gap: 10px; min-width: 0; padding-top: 14px; border-top: 1px solid var(--border); }
 .sajra-daily-question-list h4, .sajra-daily-final-winners h4 { margin: 0; color: var(--ink); font-family: "Playfair Display", Georgia, serif; font-size: 1.08rem; }
 .sajra-daily-question-list ol, .sajra-daily-final-winners ol { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
@@ -3721,7 +3727,7 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 @keyframes sajra-daily-medal-pop { from { opacity: 0; transform: scale(.45) rotate(-18deg); } to { opacity: 1; transform: scale(1) rotate(0); } }
 @keyframes sajra-daily-confetti { 0% { opacity: 0; transform: translateY(0) rotate(0); } 12% { opacity: 1; } 100% { opacity: 0; transform: translateY(190px) rotate(190deg); } }
 @keyframes sajra-daily-feedback { 0% { opacity: 0; transform: translateY(3px); } 12%, 70% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; transform: translateY(-3px); } }
-@media (max-width: 600px) { .sajra-daily-quiz-complete { min-height: 230px; padding: 24px 14px; } .sajra-daily-add-actions { justify-content: flex-start; } }
+@media (max-width: 600px) { .sajra-daily-quiz-complete { min-height: 230px; padding: 24px 14px; } .sajra-daily-admin-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .sajra-daily-admin-stat { min-height: 60px; padding: 10px 12px; } .sajra-daily-header-actions { justify-content: flex-start; } }
 @media (prefers-reduced-motion: reduce) { .sajra-daily-quiz-complete, .sajra-daily-celebration i, .sajra-daily-celebration-medal { animation: none; } }
 .sajra-daily-preview > div { min-width: 0; }
 .sajra-daily-preview h2 { margin: 12px 0 6px; color: var(--ink); font-family: "Playfair Display", Georgia, serif; font-size: clamp(1.15rem, 2vw, 1.45rem); line-height: 1.3; overflow-wrap: anywhere; }
