@@ -40,7 +40,7 @@ export function createEmptyState(): AppState {
     profileComments: [],
     duaRequests: [],
     memberUpdateRequests: [],
-    donationSettings: { activeCauses: [], qrCodeImage: null, upiId: null },
+    donationSettings: { activeCauses: [], targetAmounts: {}, causeNeeds: {}, qrCodeImage: null, upiId: null },
     donationEntries: [],
     donationAuditLog: []
   };
@@ -59,8 +59,8 @@ function finalizeState(state: AppState): AppState {
     duaRequests: Array.isArray(state.duaRequests) ? state.duaRequests : [],
     memberUpdateRequests: Array.isArray(state.memberUpdateRequests) ? state.memberUpdateRequests : [],
     donationSettings: state.donationSettings && typeof state.donationSettings === "object"
-      ? { activeCauses: Array.isArray(state.donationSettings.activeCauses) ? state.donationSettings.activeCauses : [], qrCodeImage: state.donationSettings.qrCodeImage ?? null, upiId: state.donationSettings.upiId ?? null }
-      : { activeCauses: [], qrCodeImage: null, upiId: null },
+      ? { activeCauses: Array.isArray(state.donationSettings.activeCauses) ? state.donationSettings.activeCauses : [], targetAmounts: state.donationSettings.targetAmounts ?? {}, causeNeeds: state.donationSettings.causeNeeds ?? {}, qrCodeImage: state.donationSettings.qrCodeImage ?? null, upiId: state.donationSettings.upiId ?? null }
+      : { activeCauses: [], targetAmounts: {}, causeNeeds: {}, qrCodeImage: null, upiId: null },
     donationEntries: Array.isArray(state.donationEntries) ? state.donationEntries : [],
     donationAuditLog: Array.isArray(state.donationAuditLog) ? state.donationAuditLog : []
   };

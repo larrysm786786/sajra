@@ -525,17 +525,49 @@ Deno.serve(async (req) => {
   }
 
   if (action === "donation") {
-    const donorMemberId = Number(body.donorMemberId);
-    if (!Number.isSafeInteger(donorMemberId) || donorMemberId <= 0) return fail("Please pick who is donating.");
+    const donorMemberId = body.donorMemberId == null ? null : Number(body.donorMemberId);
+    const donorName = typeof body.donorName === "string" ? body.donorName.trim().slice(0, 100) : "";
+    const donorContact = typeof body.donorContact === "string" ? body.donorContact.trim().slice(0, 100) : "";
+    const memberToken = typeof body.memberToken === "string" ? body.memberToken : "";
+    if (donorMemberId !== null) {
+      if (!Number.isSafeInteger(donorMemberId) || donorMemberId <= 0 || memberToken.length < 32 || memberToken.length > 128) return fail("Your Sajra member session has expired. Sign in again.", 401);
+      const { data: session } = await admin.from("member_profile_sessions").select("member_id").eq("session_hash", await hashToken(memberToken)).gt("expires_at", new Date().toISOString()).maybeSingle();
+      const { data: legacySession } = session ? { data: null } : await admin.from("member_profile_access").select("member_id").eq("session_hash", await hashToken(memberToken)).gt("session_expires_at", new Date().toISOString()).maybeSingle();
+      if (Number((session ?? legacySession)?.member_id) !== donorMemberId) return fail("Your Sajra member session has expired. Sign in again.", 401);
+    }
     const cause = typeof body.cause === "string" ? body.cause : "";
     if (!["sickMember", "masjid", "madarsa", "iftari", "sehri"].includes(cause)) return fail("Please pick a cause.");
     const amount = Number(body.amount);
     if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000) return fail("Please enter a valid amount.");
-    const { data, error } = await admin.rpc("append_public_sajra_action", {
-      p_action: "donation", p_payload: { donorMemberId, cause, amount }, p_token_hash: null
+    const { data, error } = await admin.rpc("submit_sajra_donation", {
+      p_payload: { donorMemberId, donorName: donorName || "Visitor", donorContact, anonymous: body.anonymous === true || !donorName, cause, amount }
     });
-    if (error) return fail(error.message.includes("not currently open") ? "This cause isn't open for donations right now." : "Could not save your donation.", 400);
+    if (error) {
+      const message = error.message.includes("not currently open") ? "This cause isn't open for donations right now."
+        : error.message.includes("reached its target") ? "This cause has reached its fundraising target and is closed."
+        : error.message.includes("remaining target") ? "Please lower the amount to fit the remaining target."
+        : "Could not save your donation.";
+      return fail(message, 400);
+    }
     return respond({ item: data });
+  }
+
+  if (action === "my_donations") {
+    const memberId = Number(body.memberId);
+    const memberToken = typeof body.memberToken === "string" ? body.memberToken : "";
+    if (!Number.isSafeInteger(memberId) || memberId <= 0 || memberToken.length < 32 || memberToken.length > 128) return fail("Your Sajra member session has expired. Sign in again.", 401);
+    const sessionHash = await hashToken(memberToken);
+    const { data: session } = await admin.from("member_profile_sessions").select("member_id").eq("session_hash", sessionHash).gt("expires_at", new Date().toISOString()).maybeSingle();
+    const { data: legacySession } = session ? { data: null } : await admin.from("member_profile_access").select("member_id").eq("session_hash", sessionHash).gt("session_expires_at", new Date().toISOString()).maybeSingle();
+    if (Number((session ?? legacySession)?.member_id) !== memberId) return fail("Your Sajra member session has expired. Sign in again.", 401);
+    const [{ data: archive, error: archiveError }, { data: privateRows, error: privateError }] = await Promise.all([
+      admin.from("sajra_state").select("state").eq("id", "main").maybeSingle(),
+      admin.from("sajra_donation_private_details").select("donation_id").eq("member_id", memberId)
+    ]);
+    if (archiveError || privateError) return fail("Could not load your donation history.", 500);
+    const privateIds = new Set((privateRows ?? []).map((row: { donation_id: number }) => Number(row.donation_id)));
+    const items = (Array.isArray(archive?.state?.donationEntries) ? archive.state.donationEntries : []).filter((entry: { donorMemberId?: number; id?: number }) => Number(entry.donorMemberId) === memberId || privateIds.has(Number(entry.id)));
+    return respond({ items });
   }
 
   return fail("Unsupported action.");

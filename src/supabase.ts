@@ -259,10 +259,15 @@ export async function markNotificationReadKeys(keys: string[], memberId?: number
   await invokeProfileUpdates({ action: "mark_notification_reads", keys, ...(memberId && memberToken ? { memberId, memberToken } : {}) });
 }
 
-export async function submitDonation(payload: { donorMemberId: number; cause: AppState["donationSettings"]["activeCauses"][number]; amount: number }): Promise<AppState["donationEntries"][number]> {
+export async function submitDonation(payload: { donorMemberId?: number | null; memberToken?: string; donorName: string; donorContact?: string; anonymous?: boolean; cause: AppState["donationSettings"]["activeCauses"][number]; amount: number }): Promise<AppState["donationEntries"][number]> {
   const result = await invokeProfileUpdates({ action: "donation", ...payload });
   if (!result.item || typeof result.item !== "object") throw new Error("Could not save your donation.");
   return result.item as AppState["donationEntries"][number];
+}
+
+export async function listMyDonations(memberId: number, memberToken: string): Promise<AppState["donationEntries"]> {
+  const result = await invokeProfileUpdates({ action: "my_donations", memberId, memberToken });
+  return Array.isArray(result.items) ? result.items as AppState["donationEntries"] : [];
 }
 
 export async function signInWithPassword(email: string, password: string): Promise<void> {

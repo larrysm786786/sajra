@@ -197,6 +197,10 @@ export type DonationCauseKey = "sickMember" | "masjid" | "madarsa" | "iftari" | 
  */
 export interface DonationSettings {
   activeCauses: DonationCauseKey[];
+  /** Optional fundraising goal for each cause; zero or unset means no fixed target. */
+  targetAmounts?: Partial<Record<DonationCauseKey, number>>;
+  /** Short admin supplied explanation of each cause. */
+  causeNeeds?: Partial<Record<DonationCauseKey, string>>;
   qrCodeImage?: string | null;
   upiId?: string | null;
 }
@@ -209,11 +213,13 @@ export interface DonationSettings {
 export interface DonationEntry {
   id: number;
   cause: DonationCauseKey;
-  donorMemberId: number;
+  donorMemberId?: number | null;
   /** Snapshot of the donor's name at submission time. */
   donorName: string;
   amount: number;
-  status: "pending" | "confirmed";
+  status: "pending" | "confirmed" | "failed";
+  anonymous?: boolean;
+  donorContact?: string | null;
   createdAt: string;
   confirmedAt?: string | null;
   paymentReference?: string | null;
