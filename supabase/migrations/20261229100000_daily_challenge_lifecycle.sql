@@ -1,3 +1,16 @@
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.sajra_daily_activities'::regclass
+      and conname = 'sajra_daily_activities_pkey'
+  ) then
+    alter table public.sajra_daily_activities
+      add constraint sajra_daily_activities_pkey primary key (id);
+  end if;
+end;
+$$;
+
 alter table public.sajra_daily_activities
   add column if not exists result_announced_at timestamptz,
   add column if not exists start_notification_sent_at timestamptz,
