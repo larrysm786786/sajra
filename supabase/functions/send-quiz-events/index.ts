@@ -12,6 +12,7 @@ const corsHeaders = {
 
 type ServiceAccount = { client_email: string; private_key: string; project_id: string };
 type Competition = { id: string; title: string; starts_at: string };
+type DailyChallenge = { id: string; title: string; starts_at: string };
 
 function respond(body: Record<string, unknown>, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -67,7 +68,17 @@ Deno.serve(async (request) => {
     .order("starts_at", { ascending: true })
     .limit(30);
   if (queryError) return respond({ error: "Could not load scheduled competitions." }, 500);
-  if (!due?.length) return respond({ ok: true, sent: 0 });
+  const { data: dueChallenges, error: challengeError } = await admin.from("sajra_daily_activities")
+    .select("id,title,starts_at")
+    .eq("kind", "quiz")
+    .eq("is_published", true)
+    .lte("starts_at", now)
+    .gt("ends_at", now)
+    .is("start_notification_sent_at", null)
+    .order("starts_at", { ascending: true })
+    .limit(30);
+  if (challengeError) return respond({ error: "Could not load scheduled Daily Challenges." }, 500);
+  if (!due?.length && !dueChallenges?.length) return respond({ ok: true, sent: 0 });
 
   const claimed: Competition[] = [];
   for (const item of due as Competition[]) {
@@ -80,26 +91,43 @@ Deno.serve(async (request) => {
       .maybeSingle();
     if (!error && data) claimed.push(data as Competition);
   }
-  if (!claimed.length) return respond({ ok: true, sent: 0 });
+  const claimedChallenges: DailyChallenge[] = [];
+  for (const item of (dueChallenges ?? []) as DailyChallenge[]) {
+    const { data, error } = await admin.from("sajra_daily_activities")
+      .update({ start_notification_sent_at: now })
+      .eq("id", item.id)
+      .eq("is_published", true)
+      .gt("ends_at", now)
+      .is("start_notification_sent_at", null)
+      .select("id,title,starts_at")
+      .maybeSingle();
+    if (!error && data) claimedChallenges.push(data as DailyChallenge);
+  }
+  if (!claimed.length && !claimedChallenges.length) return respond({ ok: true, sent: 0 });
 
   try {
     const serviceAccount = JSON.parse(serviceAccountJson) as ServiceAccount;
     const accessToken = await getGoogleAccessToken(serviceAccount);
-    const titles = claimed.slice(0, 3).map((item) => item.title).join(", ");
-    const extra = claimed.length > 3 ? ` and ${claimed.length - 3} more` : "";
-    const body = `${titles}${extra} is open now. Join Inami Muqabla in Apna Sajra.`.slice(0, 180);
+    const competitionTitles = claimed.slice(0, 2).map((item) => item.title).join(", ");
+    const challengeTitles = claimedChallenges.slice(0, 2).map((item) => item.title).join(", ");
+    const details = [competitionTitles ? `Inami Muqabla: ${competitionTitles}` : "", challengeTitles ? `Daily Challenge: ${challengeTitles}` : ""].filter(Boolean).join(" | ");
+    const total = claimed.length + claimedChallenges.length;
+    const extra = total > 4 ? ` | +${total - 4} more` : "";
+    const body = `${details} is open now. Open Apna Sajra to take part.${extra}`.slice(0, 180);
     const response = await fetch(`https://fcm.googleapis.com/v1/projects/${serviceAccount.project_id}/messages:send`, {
       method: "POST",
       headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ message: { topic: "sajra_announcements", data: { type: "announcement", title: "Inami muqabla is live", body } } })
+      body: JSON.stringify({ message: { topic: "sajra_announcements", data: { type: "announcement", title: claimed.length && claimedChallenges.length ? "Daily Challenge and muqabla are live" : claimedChallenges.length ? "Daily Challenge is live" : "Inami muqabla is live", body, route: claimedChallenges.length ? "sajraDaily" : "inami" } } })
     });
     if (!response.ok) {
       await admin.from("quiz_competitions").update({ start_notification_sent_at: null }).in("id", claimed.map((item) => item.id));
+      if (claimedChallenges.length) await admin.from("sajra_daily_activities").update({ start_notification_sent_at: null }).in("id", claimedChallenges.map((item) => item.id));
       return respond({ error: "Could not send the competition start notification." }, 502);
     }
-    return respond({ ok: true, sent: claimed.length });
+    return respond({ ok: true, sent: total });
   } catch {
     await admin.from("quiz_competitions").update({ start_notification_sent_at: null }).in("id", claimed.map((item) => item.id));
+    if (claimedChallenges.length) await admin.from("sajra_daily_activities").update({ start_notification_sent_at: null }).in("id", claimedChallenges.map((item) => item.id));
     return respond({ error: "Could not send the competition start notification." }, 500);
   }
 });

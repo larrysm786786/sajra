@@ -3661,7 +3661,17 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .sajra-daily-participant-info { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; overflow-wrap: anywhere; }
 .sajra-daily-participant-info strong { color: var(--ink); }
 .sajra-daily-participant-info small, .sajra-daily-member-id, .sajra-daily-guest-tag { color: var(--muted); font-size: .82rem; }
-.sajra-daily-participant-delete { flex: 0 0 auto; }
+.sajra-daily-participant-actions { display: flex; flex: 0 0 auto; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.sajra-daily-participant-delete, .sajra-daily-participant-notify { flex: 0 0 auto; }
+.sajra-daily-private-updates { display: grid; gap: 9px; padding: 12px; border: 1px solid color-mix(in oklab, var(--accent) 35%, var(--border)); border-radius: 12px; background: color-mix(in oklab, var(--accent) 6%, var(--surface-strong)); }
+.sajra-daily-private-updates h4, .sajra-daily-private-updates p { margin: 0; }
+.sajra-daily-private-updates article { display: grid; gap: 5px; }
+.sajra-daily-private-updates small { color: var(--muted); }
+.sajra-daily-winner-select { display: grid; gap: 5px; width: min(100%, 420px); color: var(--muted); font-size: .84rem; }
+.sajra-daily-preview-questions { display: grid; gap: 10px; margin: 0; padding-inline-start: 22px; }
+.sajra-daily-preview-questions > li { padding-inline-start: 4px; }
+.sajra-daily-preview-questions p { margin: 4px 0; }
+.sajra-daily-preview-questions ul { display: grid; gap: 3px; margin: 5px 0; padding-inline-start: 20px; }
 .sajra-daily-participants-empty { margin: 0; color: var(--muted); font-size: .9rem; }
 .sajra-daily-lock-note { max-width: 76ch; margin: 12px 0 0; line-height: 1.5; overflow-wrap: anywhere; }
 .sajra-daily-add-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
