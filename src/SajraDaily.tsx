@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { getSupabaseClient } from "./supabase";
+import { getSupabaseClient, memberProfileLogin } from "./supabase";
 import { FeatureModal } from "./Modal";
 import type { Language } from "./types";
 
@@ -98,6 +98,18 @@ function readDailyCache(key: string): { activities: DailyItem[]; fetchedAt: numb
 function writeDailyCache(key: string, activities: DailyItem[]) {
   try { localStorage.setItem(key, JSON.stringify({ activities, fetchedAt: Date.now() })); } catch { /* cache is best-effort */ }
 }
+function cacheDailyAnswer(activityId: string, member: DailyMemberIdentity | undefined, cycleNumber: number, questionIndex: number, answerIndex: number, correct: boolean) {
+  const key = dailyCacheKey(member, false);
+  const cached = readDailyCache(key);
+  if (!cached) return;
+  const activities = cached.activities.map((activity) => {
+    if (activity.id !== activityId) return activity;
+    const answers = (activity.myAnswers ?? []).filter((answer) => !(answer.cycleNumber === cycleNumber && answer.questionIndex === questionIndex));
+    answers.push({ questionIndex, answerIndex, correct, cycleNumber });
+    return { ...activity, myAnswers: answers };
+  });
+  writeDailyCache(key, activities);
+}
 async function loadDailyActivities(member?: DailyMemberIdentity, isAdminEditor = false, force = false) {
   const key = dailyCacheKey(member, isAdminEditor);
   const cached = readDailyCache(key);
@@ -163,9 +175,9 @@ export function SajraDaily({ isStaff, isAdminEditor = isStaff, language, member 
   const defaultDurationDays = Math.max(1, Math.ceil(quizLineCount / DAILY_QUESTION_BATCH_SIZE));
   const selectedDurationDays = Math.min(Number(durationDays) || defaultDurationDays, Math.max(1, quizLineCount));
   const labels = useMemo(() => ur ? {
-    eyebrow: "?????? ?????", title: "?????? ?????", intro: "?????? ?? ????? ?? ????? ?????? ??? ????? ??? ??? ??? ????", poll: "??????? ???", quiz: "?????? ????", familyPoll: "??????? ???", titleLabel: "?????", question: "????", pollQuestion: "??? ?? ????", choices: "???? ?? ???????? (?? ??? ??? ???)", correct: "???? ????", explanation: "????? ?????", reference: "????? ?? ?? ???? (???????)", closes: "???? ???? ?? ???? ?????", publish: "???? ????", publishing: "???? ?? ??? ??…", answered: "?? ?? ???? ????? ?? ????", voted: "?? ?? ??? ????? ?? ????", result: "?????", right: "???? ????!", wrong: "???? ??? ???? ?????", expired: "??? ???", closesAt: "???? ???", delete: "??? ????", deleteConfirm: "?? ?????? ?????? ??? ?? ?? ????? ?? ????? ??? ?????", noItems: "???? ???? ?????? ?????? ?????? ?????", submit: "???? ??? ????", pollSubmit: "??? ???", remaining: "???? ???", referenceLabel: "?????", loadError: "?????? ?????? ??? ???? ?? ????", optionsError: "2 ?? 5 ???????? ??? ?????", sourceHelp: "?????? ??????? ???? ?????? ?? ??? ????? ????? ???? ??? ?????"
+    eyebrow: "?????? ?????", title: "?????? ?????", intro: "?????? ?? ????? ?? ????? ?????? ??? ????? ??? ??? ??? ????", poll: "??????? ???", quiz: "?????? ????", familyPoll: "??????? ???", titleLabel: "?????", question: "????", pollQuestion: "??? ?? ????", choices: "???? ?? ???????? (?? ??? ??? ???)", correct: "???? ????", explanation: "????? ?????", reference: "????? ?? ?? ???? (???????)", closes: "???? ???? ?? ???? ?????", publish: "???? ????", publishing: "???? ?? ??? ??", answered: "?? ?? ???? ????? ?? ????", voted: "?? ?? ??? ????? ?? ????", result: "?????", right: "???? ????!", wrong: "???? ??? ???? ?????", expired: "??? ???", closesAt: "???? ???", delete: "??? ????", deleteConfirm: "?? ?????? ?????? ??? ?? ?? ????? ?? ????? ??? ?????", noItems: "???? ???? ?????? ?????? ?????? ?????", submit: "???? ??? ????", pollSubmit: "??? ???", remaining: "???? ???", referenceLabel: "?????", loadError: "?????? ?????? ??? ???? ?? ????", optionsError: "2 ?? 5 ???????? ??? ?????", sourceHelp: "?????? ??????? ???? ?????? ?? ??? ????? ????? ???? ??? ?????"
   } : {
-    eyebrow: "?????? ?????", title: "?????? ?????", intro: "Join a quick family-history question or share your opinion in a family poll.", poll: "FAMILY POLL", quiz: "Daily quiz", familyPoll: "Family poll", titleLabel: "Short title", question: "Question", pollQuestion: "Poll question", choices: "Answer options (one per line)", correct: "Correct answer", explanation: "Short explanation", reference: "Source or context (optional)", closes: "Response deadline", publish: "Publish activity", publishing: "Publishing…", answered: "Your answer has been saved.", voted: "Your vote has been saved.", result: "Results", right: "Correct answer!", wrong: "Good try—learn something new today.", expired: "Closed", closesAt: "Closes", delete: "Delete", deleteConfirm: "Permanently delete this daily activity and its results?", noItems: "No daily activities are open right now. Check back soon.", submit: "Submit answer", pollSubmit: "Vote", remaining: "Time left", referenceLabel: "Reference", loadError: "Could not load Daily Challenge.", optionsError: "Enter 2 to 5 answer options.", sourceHelp: "Add a reliable reference when publishing Islamic knowledge questions."
+    eyebrow: "?????? ?????", title: "?????? ?????", intro: "Join a quick family-history question or share your opinion in a family poll.", poll: "FAMILY POLL", quiz: "Daily quiz", familyPoll: "Family poll", titleLabel: "Short title", question: "Question", pollQuestion: "Poll question", choices: "Answer options (one per line)", correct: "Correct answer", explanation: "Short explanation", reference: "Source or context (optional)", closes: "Response deadline", publish: "Publish activity", publishing: "Publishing...", answered: "Your answer has been saved.", voted: "Your vote has been saved.", result: "Results", right: "Correct answer!", wrong: "Good try - learn something new today.", expired: "Closed", closesAt: "Closes", delete: "Delete", deleteConfirm: "Permanently delete this daily activity and its results?", noItems: "No daily activities are open right now. Check back soon.", submit: "Submit answer", pollSubmit: "Vote", remaining: "Time left", referenceLabel: "Reference", loadError: "Could not load Daily Challenge.", optionsError: "Enter 2 to 5 answer options.", sourceHelp: "Add a reliable reference when publishing Islamic knowledge questions."
   }, [ur]);
   const refresh = useCallback(async (force = true) => {
     const activities = await loadDailyActivities(member, isAdminEditor, force);
@@ -232,7 +244,7 @@ export function SajraDaily({ isStaff, isAdminEditor = isStaff, language, member 
     const winnerId = winnerSelections[item.id] || dailyWinnerCandidates(item.participants)[0]?.id || "";
     const winner = item.participants?.find((entry) => entry.id === winnerId);
     const winnerText = winner ? ` Winner: ${winner.displayName}${winner.uniqueId ? ` (${winner.uniqueId})` : ""}.` : " No winner selected; the result will be announced without a winner.";
-    if (!window.confirm(`Announce the final answers and winner details for “${item.title}” to all participants?${winnerText}`)) return;
+    if (!window.confirm(`Announce the final answers and winner details for "${item.title}" to all participants?${winnerText}`)) return;
     setBusy(true); setError(""); setActionId(`announce-${item.id}`);
     try {
       const result = await callDaily("announce_daily_results", { activityId: item.id, winnerParticipantId: winnerId || null }, member);
@@ -328,27 +340,6 @@ export function SajraDaily({ isStaff, isAdminEditor = isStaff, language, member 
     finally { setBusy(false); setActionId(""); }
   }
 
-  async function removeParticipant(item: DailyItem, participant: DailyParticipant) {
-    if (!window.confirm(`Remove ${participant.displayName} from the Daily Challenge public list and clear their answers?`)) return;
-    setBusy(true); setError(""); setActionId(`participant-${participant.id}`);
-    try {
-      await callDaily("delete_daily_participant", { participantId: participant.id }, member);
-      await refresh(); setNotice("Participant removed.");
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not remove this participant."); }
-    finally { setBusy(false); setActionId(""); }
-  }
-  async function sendParticipantNotice(item: DailyItem, participant: DailyParticipant) {
-    const title = window.prompt(`Private update for ${participant.displayName}: enter a short title`, "Daily Challenge update");
-    if (title === null || !title.trim()) return;
-    const message = window.prompt("Enter the result or correction message for this participant");
-    if (message === null || !message.trim()) return;
-    setBusy(true); setError(""); setActionId(`notice-${participant.id}`);
-    try {
-      const result = await callDaily("send_daily_participant_notice", { activityId: item.id, participantId: participant.id, title: title.trim(), message: message.trim() }, member);
-      await refresh(); setNotice(result.pushSent ? "Private update saved and push notification sent." : "Private update saved. It will appear in this participant's Daily Challenge.");
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not send this private update."); }
-    finally { setBusy(false); setActionId(""); }
-  }
 
   const quizItems = items.filter((item) => item.kind === "quiz");
   const pollItems = items.filter((item) => item.kind === "poll");
@@ -388,19 +379,18 @@ export function SajraDaily({ isStaff, isAdminEditor = isStaff, language, member 
       const savedToday = (item.myAnswers ?? []).filter((entry) => (entry.cycleNumber ?? 0) === batch.cycleNumber && batch.questionIndices.includes(entry.questionIndex));
       const completedToday = batch.questionIndices.length > 0 && batch.questionIndices.every((questionIndex) => savedToday.some((entry) => entry.questionIndex === questionIndex));
       const winnerCandidates = dailyWinnerCandidates(item.participants);
+      const completedParticipants = (item.participants ?? []).filter((entry) => entry.status === "completed" && entry.score !== null).sort((left, right) => Number(right.score) - Number(left.score) || left.displayName.localeCompare(right.displayName));
       return <article className="card sajra-daily-card" key={`leaderboard-${item.id}`}>
         {isStaff ? <div className="sajra-daily-card-head"><div><span className={`sajra-daily-status is-${item.status ?? "live"}`}>{dailyStatusLabel(item, ur)}</span><h3>{item.title}</h3><p className="sajra-daily-admin-schedule">Starts {new Date(item.startsAt).toLocaleString(ur ? "ur-IN" : "en-IN", { dateStyle: "medium", timeStyle: "short" })}</p></div><button className="btn-ghost danger" type="button" disabled={busy} onClick={() => void remove(item)}>{actionId === `delete-${item.id}` ? "Deleting..." : labels.delete}</button></div> : <div className="sajra-daily-card-head"><div><span className={`sajra-daily-status is-${item.status ?? "live"}`}>{dailyStatusLabel(item, ur)}</span><h3>{item.title}</h3></div></div>}
         {!isStaff && item.status === "scheduled" ? <p className="sajra-daily-result">Starts {new Date(item.startsAt).toLocaleString(ur ? "ur-IN" : "en-IN", { dateStyle: "medium", timeStyle: "short" })}. You can return when it opens.</p> : null}
         {!isAdminEditor && item.status === "live" && !completedToday && !item.myParticipant ? <DailyQuizRunner key={`attempt-${item.id}-${batch.cycleNumber}-${batch.dayInCycle}`} activity={item} language={language} member={member} onParticipantSaved={() => void refresh()} /> : null}
         {!isAdminEditor && (completedToday || item.myParticipant) ? <DailyQuizRunner key={`completion-${item.id}-${batch.cycleNumber}-${batch.dayInCycle}`} activity={item} language={language} member={member} celebrateCompleted onParticipantSaved={() => void refresh()} /> : null}
-        {isStaff ? <DailyAdminParticipantSummary participants={item.participants ?? []} /> : null}
-        <DailyParticipantList participants={item.participants ?? []} isStaff={isStaff} resultsVisible={isStaff || Boolean(item.resultAnnounced)} busyId={actionId.startsWith("participant-") || actionId.startsWith("notice-") ? actionId.slice(actionId.indexOf("-") + 1) : ""} onDelete={(participant) => void removeParticipant(item, participant)} onNotify={(participant) => void sendParticipantNotice(item, participant)} />
-        {isStaff ? <div className="sajra-daily-admin-controls">{item.status === "draft" ? <><button type="button" className="btn-ghost" disabled={busy} onClick={() => void setActivityStatus(item, "live")}>Publish now</button><button type="button" className="btn" disabled={busy} onClick={() => void setActivityStatus(item, "scheduled")}>Schedule at selected time</button></> : item.status === "scheduled" ? <><button type="button" className="btn-ghost" disabled={busy} onClick={() => void setActivityStatus(item, "draft")}>Move to draft</button><button type="button" className="btn" disabled={busy} onClick={() => void setActivityStatus(item, "live")}>Start now</button></> : item.status === "live" ? <button type="button" className="btn-ghost danger" disabled={busy} onClick={() => { if (window.confirm(`Close “${item.title}” now? Participants will not be able to submit more answers.`)) void setActivityStatus(item, "closed"); }}>Close challenge</button> : null}{item.isFinal && !item.resultAnnounced ? <><label className="sajra-daily-winner-select">Winner · tie-break: score, then earliest completion<select className="field" value={winnerSelections[item.id] ?? winnerCandidates[0]?.id ?? ""} onChange={(event) => setWinnerSelections((current) => ({ ...current, [item.id]: event.target.value }))}><option value="">No winner selected</option>{winnerCandidates.map((entry) => <option key={entry.id} value={entry.id}>{entry.displayName}{entry.uniqueId ? ` · ${entry.uniqueId}` : " · Guest"} · {entry.score}/{entry.questionCount} · {entry.completedAt ? new Date(entry.completedAt).toLocaleString("en-IN", { dateStyle: "short", timeStyle: "short" }) : "time unavailable"}</option>)}</select></label><button type="button" className="btn" disabled={busy} onClick={() => void announceResults(item)}>{actionId === `announce-${item.id}` ? "Announcing..." : "Announce final results"}</button></> : null}<button type="button" className="btn-ghost" disabled={!item.participants?.length} onClick={() => exportParticipants(item)}>Export CSV</button></div> : null}
-        {item.isFinal && item.resultAnnounced ? <DailyFinalWinners winner={item.winnerParticipant ?? null} participants={item.participants ?? []} questionCount={questions.length} /> : null}
+        {isStaff ? <div className="sajra-daily-admin-controls">{item.status === "draft" ? <><button type="button" className="btn-ghost" disabled={busy} onClick={() => void setActivityStatus(item, "live")}>Publish now</button><button type="button" className="btn" disabled={busy} onClick={() => void setActivityStatus(item, "scheduled")}>Schedule at selected time</button></> : item.status === "scheduled" ? <><button type="button" className="btn-ghost" disabled={busy} onClick={() => void setActivityStatus(item, "draft")}>Move to draft</button><button type="button" className="btn" disabled={busy} onClick={() => void setActivityStatus(item, "live")}>Start now</button></> : item.status === "live" ? <button type="button" className="btn-ghost danger" disabled={busy} onClick={() => { if (window.confirm(`Close "${item.title}" now? Participants will not be able to submit more answers.`)) void setActivityStatus(item, "closed"); }}>Close challenge</button> : null}{item.isFinal && !item.resultAnnounced ? <><label className="sajra-daily-winner-select">Winner - tie-break: score, then earliest completion<select className="field" value={winnerSelections[item.id] ?? winnerCandidates[0]?.id ?? ""} onChange={(event) => setWinnerSelections((current) => ({ ...current, [item.id]: event.target.value }))}><option value="">No winner selected</option>{winnerCandidates.map((entry) => <option key={entry.id} value={entry.id}>{entry.displayName}{entry.uniqueId ? `   -   ${entry.uniqueId}` : "   -   Guest"}   -   {entry.score}/{entry.questionCount}   -   {entry.completedAt ? new Date(entry.completedAt).toLocaleString("en-IN", { dateStyle: "short", timeStyle: "short" }) : "time unavailable"}</option>)}</select></label><button type="button" className="btn" disabled={busy} onClick={() => void announceResults(item)}>{actionId === `announce-${item.id}` ? "Announcing..." : "Announce final results"}</button></> : null}<button type="button" className="btn-ghost" disabled={!item.participants?.length} onClick={() => exportParticipants(item)}>Export CSV</button></div> : null}
+        {completedParticipants.length ? <DailyFinalWinners participants={item.participants ?? []} questionCount={questions.length} /> : null}
         {!isAdminEditor && item.privateNotices?.length ? <section className="sajra-daily-private-updates" aria-label="Private Daily Challenge updates"><h4>Updates for you</h4>{item.privateNotices.map((notice, index) => <article key={`${notice.createdAt}-${index}`}><strong>{notice.title}</strong><p>{notice.message}</p><small>{new Date(notice.createdAt).toLocaleString(ur ? "ur-IN" : "en-IN", { dateStyle: "medium", timeStyle: "short" })}</small></article>)}</section> : null}
         {isStaff?<section className="sajra-daily-question-list"><h4>Questions ({questions.length})</h4><ol>{questions.map((question,index)=><li key={`${item.id}-question-${index}`}>
-          <div className="sajra-daily-question-copy"><strong>Question {index+1}</strong><p>{question.prompt}</p><small>{question.options.map((option,optionIndex)=>`${optionIndex+1}. ${option}${question.correctIndex===optionIndex?" ?":""}`).join(" · ")}</small></div>
-          <div className="sajra-daily-question-actions"><button type="button" className="icon-btn" aria-label={`Move question ${index+1} up`} title="Move up" disabled={busy||Boolean(item.isFinal)||index===0||Boolean(item.responseCount)} onClick={()=>void reorderQuestion(item,index,-1)}>?</button><button type="button" className="icon-btn" aria-label={`Move question ${index+1} down`} title="Move down" disabled={busy||Boolean(item.isFinal)||index===questions.length-1||Boolean(item.responseCount)} onClick={()=>void reorderQuestion(item,index,1)}>?</button><button type="button" className="icon-btn" aria-label={`Duplicate question ${index+1}`} title="Duplicate question" disabled={busy||Boolean(item.isFinal)||questions.length>=50||Boolean(item.responseCount)} onClick={()=>void duplicateQuestion(item,index)}>?</button><button type="button" className="icon-btn" aria-label={`Edit question ${index+1}`} title="Edit question" disabled={busy||Boolean(item.isFinal)} onClick={()=>editQuestion(item,index)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5 5 5M4 20l4.2-.8L19 8.4a2.1 2.1 0 0 0-3-3L5.2 16.2 4 20Z"/></svg></button><button type="button" className="icon-btn danger" aria-label={`Delete question ${index+1}`} title="Delete question" disabled={busy||Boolean(item.isFinal)} onClick={()=>void deleteQuestion(item,index)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M5 7l1 13h12l1-13M9 7V4h6v3"/></svg></button></div>
+          <div className="sajra-daily-question-copy"><strong>Question {index+1}</strong><p>{question.prompt}</p><small>{question.options.map((option,optionIndex)=>`${optionIndex+1}. ${option}${question.correctIndex===optionIndex?" (Correct)":""}`).join("   -   ")}</small></div>
+          <div className="sajra-daily-question-actions"><button type="button" className="icon-btn" aria-label={`Move question ${index+1} up`} title="Move up" disabled={busy||Boolean(item.isFinal)||index===0||Boolean(item.responseCount)} onClick={()=>void reorderQuestion(item,index,-1)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button><button type="button" className="icon-btn" aria-label={`Move question ${index+1} down`} title="Move down" disabled={busy||Boolean(item.isFinal)||index===questions.length-1||Boolean(item.responseCount)} onClick={()=>void reorderQuestion(item,index,1)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><button type="button" className="icon-btn" aria-label={`Duplicate question ${index+1}`} title="Duplicate question" disabled={busy||Boolean(item.isFinal)||questions.length>=50||Boolean(item.responseCount)} onClick={()=>void duplicateQuestion(item,index)}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button><button type="button" className="icon-btn" aria-label={`Edit question ${index+1}`} title="Edit question" disabled={busy||Boolean(item.isFinal)} onClick={()=>editQuestion(item,index)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5 5 5M4 20l4.2-.8L19 8.4a2.1 2.1 0 0 0-3-3L5.2 16.2 4 20Z"/></svg></button><button type="button" className="icon-btn danger" aria-label={`Delete question ${index+1}`} title="Delete question" disabled={busy||Boolean(item.isFinal)} onClick={()=>void deleteQuestion(item,index)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M5 7l1 13h12l1-13M9 7V4h6v3"/></svg></button></div>
           {editingQuestion?.activityId===item.id&&editingQuestion.index===index?<form className="sajra-daily-question-edit" onSubmit={event=>{event.preventDefault();void saveQuestion(item);}}><input className="field" required maxLength={500} value={editingQuestion.prompt} onChange={event=>setEditingQuestion(current=>current?{...current,prompt:event.target.value}:current)} placeholder="Question"/><textarea className="field textarea" required rows={4} value={editingQuestion.optionsText} onChange={event=>setEditingQuestion(current=>current?{...current,optionsText:event.target.value}:current)} placeholder="One answer option per line"/><label>Correct option number<input className="field" type="number" min={1} max={5} required value={editingQuestion.correctIndex} onChange={event=>setEditingQuestion(current=>current?{...current,correctIndex:Number(event.target.value)}:current)}/></label><div className="actions-row"><button className="btn" type="submit" disabled={busy||actionId===`question-edit-${item.id}-${index}`}>{busy?"Saving...":"Save question"}</button><button className="btn-ghost" type="button" onClick={()=>setEditingQuestion(null)}>Cancel</button></div></form>:null}
         </li>)}</ol>{!item.isFinal&&questions.length<50?<div className="sajra-daily-append"><button type="button" className="btn-ghost sajra-daily-append-trigger" disabled={busy} onClick={()=>setAddingQuestions(current=>current?.activityId===item.id?null:{activityId:item.id,text:""})}><span aria-hidden="true">+</span> Add questions</button>{addingQuestions?.activityId===item.id?<form className="sajra-daily-append-form" onSubmit={event=>{event.preventDefault();void appendQuestions(item);}}><label className="sr-only" htmlFor={`daily-add-questions-${item.id}`}>Additional questions</label><textarea id={`daily-add-questions-${item.id}`} className="field textarea" rows={4} maxLength={60000} value={addingQuestions.text} onChange={event=>setAddingQuestions(current=>current?.activityId===item.id?{...current,text:event.target.value}:current)} placeholder={"Question | Option 1 | Option 2 | Option 3 | Correct #\nAdd one question per line"}/><small>These questions will be scheduled across the remaining challenge days. Maximum 50 questions total.</small><div className="actions-row"><button className="btn" type="submit" disabled={busy}>{actionId===`question-add-${item.id}`?"Adding...":"Add questions"}</button><button className="btn-ghost" type="button" disabled={busy} onClick={()=>setAddingQuestions(null)}>Cancel</button></div></form>:null}</div>:null}</section>:null}
       </article>;
@@ -429,16 +419,19 @@ function DailyQuizRunner({ activity, language, isClosed = false, member, onCompl
   const batch = activityBatchInfo(activity, allQuestions.length);
   const questions = batch.questionIndices.map((questionIndex) => allQuestions[questionIndex]);
   const saved = (activity.myAnswers ?? []).filter((entry) => (entry.cycleNumber ?? 0) === batch.cycleNumber && batch.questionIndices.includes(entry.questionIndex));
-  const firstUnanswered = batch.questionIndices.findIndex((questionIndex) => !saved.some((entry) => entry.questionIndex === questionIndex));
-  const initialIndex = firstUnanswered < 0 ? questions.length : firstUnanswered;
-  const [index, setIndex] = useState(initialIndex);
-  const [selected, setSelected] = useState<number | null>(() => saved.find((entry) => entry.questionIndex === batch.questionIndices[initialIndex])?.answerIndex ?? null);
+  const [progressAnswers, setProgressAnswers] = useState(saved);
+  const firstUnanswered = batch.questionIndices.findIndex((questionIndex) => !progressAnswers.some((entry) => entry.questionIndex === questionIndex));
+  const [index, setIndex] = useState(firstUnanswered < 0 ? questions.length : firstUnanswered);
+  const [selected, setSelected] = useState<number | null>(() => progressAnswers.find((entry) => entry.questionIndex === batch.questionIndices[firstUnanswered])?.answerIndex ?? null);
   const [score] = useState(() => saved.filter((entry) => entry.correct === true).length);
   const [busy, setBusy] = useState(false);
-  const [feedback, setFeedback] = useState<{ error: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ error?: string; correct?: boolean } | null>(null);
   const [participantName, setParticipantName] = useState(activity.myParticipant?.displayName ?? readGuestName());
+  const [participantType, setParticipantType] = useState<"" | "guest" | "family_member">("");
+  const [memberUniqueId, setMemberUniqueId] = useState("");
+  const [memberPassword, setMemberPassword] = useState("");
   const [participantSaved, setParticipantSaved] = useState(() => Boolean(activity.myParticipant));
-  const showCelebration = participantSaved;
+  const showCelebration = participantSaved || index >= questions.length;
   const [completedParticipant, setCompletedParticipant] = useState<DailyParticipant | null>(activity.myParticipant ?? null);
   const [participantBusy, setParticipantBusy] = useState(false);
   const [participantError, setParticipantError] = useState("");
@@ -453,9 +446,12 @@ function DailyQuizRunner({ activity, language, isClosed = false, member, onCompl
     }
   }, [activity.myParticipant?.id, activity.myParticipant?.displayName]);
   useEffect(() => {
-    setIndex(initialIndex);
-    setSelected(saved.find((entry) => entry.questionIndex === batch.questionIndices[initialIndex])?.answerIndex ?? null);
-  }, [activity.id, batch.cycleNumber, batch.dayInCycle, initialIndex, activity.myAnswers]);
+    setProgressAnswers(saved);
+    const nextSavedIndex = batch.questionIndices.findIndex((questionIndex) => !saved.some((entry) => entry.questionIndex === questionIndex));
+    const nextIndex = nextSavedIndex < 0 ? questions.length : nextSavedIndex;
+    setIndex(nextIndex);
+    setSelected(saved.find((entry) => entry.questionIndex === batch.questionIndices[nextIndex])?.answerIndex ?? null);
+  }, [activity.id, batch.cycleNumber, batch.dayInCycle, activity.myAnswers]);
   useEffect(() => {
     if (attemptStarted.current || isClosed || index >= questions.length || activity.myParticipant) return;
     attemptStarted.current = true;
@@ -466,41 +462,49 @@ function DailyQuizRunner({ activity, language, isClosed = false, member, onCompl
     onCompleted();
   }, [index, questions.length, participantSaved, onCompleted]);
 
-  async function saveParticipant(name = participantName) {
+  async function saveParticipant(name = participantName, completionMember = member, answersParticipantToken?: string) {
     if (participantLock.current || participantSaved) return;
     const savedName = activity.myParticipant?.displayName ?? name.trim();
-    if (!member && !savedName) { setParticipantError("Enter your name to add your result to the public list."); return; }
+    if (!completionMember && !savedName) { setParticipantError("Enter your name to add your result to the public list."); return; }
     participantLock.current = true; setParticipantBusy(true); setParticipantError("");
     try {
-      const result = await callDaily("complete_daily_quiz", { activityId: activity.id, cycleNumber: batch.cycleNumber, participantName: member ? undefined : savedName }, member);
+      const result = await callDaily("complete_daily_quiz", { activityId: activity.id, cycleNumber: batch.cycleNumber, participantName: completionMember ? undefined : savedName, ...(answersParticipantToken ? { answersParticipantToken } : {}) }, completionMember);
       if (result.participant && typeof result.participant === "object") setCompletedParticipant(result.participant as DailyParticipant);
-      if (!member && savedName) { try { localStorage.setItem(GUEST_NAME_KEY, savedName); } catch { /* Name can be entered again if storage is unavailable. */ } }
+      if (!completionMember && savedName) { try { localStorage.setItem(GUEST_NAME_KEY, savedName); } catch { /* Name can be entered again if storage is unavailable. */ } }
       setParticipantSaved(true); onParticipantSaved?.();
     } catch (reason) { setParticipantError(reason instanceof Error ? reason.message : "Could not add your result to the public list."); }
     finally { participantLock.current = false; setParticipantBusy(false); }
   }
-  useEffect(() => {
-    if (index >= questions.length && !participantSaved && (member || activity.myParticipant)) void saveParticipant(activity.myParticipant?.displayName ?? "");
-  }, [index, questions.length, participantSaved, member?.memberId, member?.memberToken, activity.id, activity.myParticipant?.id, activity.myParticipant?.displayName, batch.cycleNumber]);
-
+  async function submitParticipant(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (participantType === "guest") { await saveParticipant(participantName); return; }
+    if (participantType !== "family_member") { setParticipantError("Choose Guest or Family Member to continue."); return; }
+    setParticipantBusy(true); setParticipantError("");
+    try {
+      const credentials = await memberProfileLogin(memberUniqueId.trim(), memberPassword);
+      if (credentials.setupRequired) throw new Error("This Sajra account needs first-time setup. Sign in from the app login page, then return to the Daily Challenge.");
+      const memberId = Number(credentials.member.id);
+      if (!Number.isSafeInteger(memberId) || memberId <= 0) throw new Error("Could not verify this Sajra member.");
+      await saveParticipant("", { memberId, memberToken: credentials.sessionToken }, participantToken());
+    } catch (reason) { setParticipantError(reason instanceof Error ? reason.message : "Could not sign in with this Sajra ID."); }
+    finally { setParticipantBusy(false); }
+  }
   function choose(answerIndex: number) {
     if (busy || !questions[index] || isClosed) return;
-    setFeedback(null);
     setSelected(answerIndex);
-  }
-  async function submitAnswer() {
-    if (busy || feedback || !questions[index] || isClosed || selected === null) return;
+    setFeedback(null);
     setBusy(true);
+    void submitAnswer(answerIndex);
+  }
+  async function submitAnswer(answerIndex: number) {
     try {
-      const existingAnswer = saved.find((entry) => entry.questionIndex === batch.questionIndices[index]);
-      if (existingAnswer && existingAnswer.answerIndex !== selected) {
-        await callDaily("change_daily_question_response", { activityId: activity.id, questionIndex: batch.questionIndices[index], cycleNumber: batch.cycleNumber, answerIndex: selected }, member);
-      } else if (!existingAnswer) {
-        await callDaily("submit_daily_question_response", { activityId: activity.id, questionIndex: batch.questionIndices[index], cycleNumber: batch.cycleNumber, answerIndex: selected }, member);
-      }
-      const savedNow = [...saved.filter((entry) => entry.questionIndex !== batch.questionIndices[index]), { questionIndex: batch.questionIndices[index], answerIndex: selected, cycleNumber: batch.cycleNumber }];
+      const result = await callDaily("submit_daily_question_response", { activityId: activity.id, questionIndex: batch.questionIndices[index], cycleNumber: batch.cycleNumber, answerIndex }, member);
+      cacheDailyAnswer(activity.id, member, batch.cycleNumber, batch.questionIndices[index], answerIndex, result.correct === true);
+      const savedNow = [...progressAnswers.filter((entry) => entry.questionIndex !== batch.questionIndices[index]), { questionIndex: batch.questionIndices[index], answerIndex, cycleNumber: batch.cycleNumber }];
+      setProgressAnswers(savedNow);
       const nextUnanswered = batch.questionIndices.findIndex((questionIndex) => !savedNow.some((entry) => entry.questionIndex === questionIndex));
-      timer.current = window.setTimeout(() => { setFeedback(null); setSelected(null); setBusy(false); setIndex(nextUnanswered < 0 ? questions.length : nextUnanswered); }, 240);
+      setFeedback({ correct: result.correct === true });
+      timer.current = window.setTimeout(() => { setFeedback(null); setSelected(null); setBusy(false); setIndex(nextUnanswered < 0 ? questions.length : nextUnanswered); }, 1100);
     } catch (reason) {
       setFeedback({ error: reason instanceof Error ? reason.message : "Could not save your answer." });
       setBusy(false);
@@ -512,70 +516,55 @@ function DailyQuizRunner({ activity, language, isClosed = false, member, onCompl
   const displayedQuestionCount = finalParticipant?.questionCount ?? questions.length;
   const rankedParticipants = [...(activity.participants ?? [])].sort((left, right) => Number(right.score ?? -1) - Number(left.score ?? -1) || left.displayName.localeCompare(right.displayName));
   const participantRank = finalParticipant?.score !== null && finalParticipant?.score !== undefined ? 1 + rankedParticipants.filter((participant) => participant.score !== null && participant.score > finalParticipant.score!).length : 0;
-  const completionDetail = activity.resultAnnounced ? participantRank > 0 ? `Position: ${participantRank}` : "Final results announced." : "Result pending — Admin will announce the final answers and winners.";
-  if (index >= questions.length && !participantSaved && !member && !activity.myParticipant) return <div className="sajra-daily-quiz-complete is-returned" dir={ur ? "rtl" : "ltr"}><strong>{ur ? "???? ????" : "Challenge complete"}</strong><p>{ur ? "????? ????? ???? ?? ??? ???? ??? ??? ?????" : "Enter your name to save your score before the celebration."}</p><span className="sajra-daily-score-badge">{ur ? `?????? ?? ????: ${questions.length} / ${questions.length}` : `Answered ${questions.length} of ${questions.length}`}</span><form className="sajra-daily-participant-entry" onSubmit={(event) => { event.preventDefault(); void saveParticipant(); }}><label className="sr-only" htmlFor={`sajra-daily-name-${activity.id}`}>Your name</label><input id={`sajra-daily-name-${activity.id}`} className="field" required minLength={2} maxLength={80} value={participantName} onChange={(event) => setParticipantName(event.target.value)} placeholder="Enter your name" disabled={participantBusy} />{participantError ? <p className="notice danger" role="alert">{participantError}</p> : null}<button className="btn" type="submit" disabled={participantBusy || participantName.trim().length < 2}>{participantBusy ? "Saving score..." : "Save name and show result"}</button></form></div>;
-  if (index >= questions.length && !participantSaved && member) return <div className="sajra-daily-quiz-complete is-returned" role="status">{participantBusy ? "Saving your Sajra result..." : participantError || "Saving your result..."}{participantError ? <button className="btn" type="button" disabled={participantBusy} onClick={() => void saveParticipant("")}>Try again</button> : null}</div>;
+  const completionDetail = activity.resultAnnounced ? participantRank > 0 ? `Position: ${participantRank}` : "Final results announced." : "Result pending - Admin will announce the final answers and winners.";
   if (index >= questions.length) return <div className={`sajra-daily-quiz-complete${showCelebration ? "" : " is-returned"}`} dir={ur ? "rtl" : "ltr"}>
     {showCelebration ? <>
       <span className="sajra-daily-celebration" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /><i /></span>
       <span className="sajra-daily-celebration-medal" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path d="M15 7h18v10a9 9 0 0 1-18 0V7Z" stroke="currentColor" strokeWidth="2.5"/><path d="M15 11H8v4a9 9 0 0 0 8 9M33 11h7v4a9 9 0 0 1-8 9M24 26v8m-7 7h14l-2-7h-10l-2 7Z" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/><path d="m24 10 1.5 3 3.5.5-2.5 2.5.6 3.5-3.1-1.7-3.1 1.7.6-3.5-2.5-2.5 3.5-.5L24 10Z" fill="currentColor"/></svg></span>
-      <div className="sajra-daily-congratulations"><strong>{finalParticipant?.displayName || participantName || (ur ? "\u0622\u067e \u06a9\u0627 \u0646\u062a\u06cc\u062c\u06c1" : "Your result")}</strong><p>{completionDetail}</p>{finalParticipant?.completedAt ? <small>Completed {new Date(finalParticipant.completedAt).toLocaleString(ur ? "ur-IN" : "en-IN", { dateStyle: "medium", timeStyle: "short" })}</small> : null}</div>
+      <div className="sajra-daily-congratulations"><strong>{finalParticipant?.displayName || participantName || (ur ? "\u0622\u067e \u06a9\u0627 \u0646\u0627\u0645" : "Participant")}</strong><p>{completionDetail}</p>{finalParticipant?.completedAt ? <small>Completed {new Date(finalParticipant.completedAt).toLocaleString(ur ? "ur-IN" : "en-IN", { dateStyle: "medium", timeStyle: "short" })}</small> : null}</div>
     </> : null}
-    <span className="sajra-daily-score-badge">{ur ? `${celebrateCompleted ? "\u0645\u062c\u0645\u0648\u0639\u06cc \u0627\u0633\u06a9\u0648\u0631" : "\u0627\u0633\u06a9\u0648\u0631"}: ${displayedScore} / ${displayedQuestionCount}` : `${celebrateCompleted ? "Your total score" : "Your score"}: ${displayedScore} / ${displayedQuestionCount}`}</span>
+    <span className="sajra-daily-score-badge">{ur ? `\u0627\u0633\u06a9\u0648\u0631: ${displayedScore} / ${displayedQuestionCount}` : `Your score: ${displayedScore} / ${displayedQuestionCount}`}</span>
     {activity.resultAnnounced ? <button className="btn-ghost" type="button" onClick={() => { const shareText = `My Daily Challenge result: ${displayedScore}/${displayedQuestionCount} in ${activity.title}.`; if (navigator.share) void navigator.share({ title: "Daily Challenge result", text: shareText }).catch(() => {}); else void navigator.clipboard?.writeText(shareText); }}>Share result</button> : null}
-    {participantSaved ? null : member ? <div className="sajra-daily-participant-entry"><p>{participantBusy ? "Adding your Sajra profile to the public list..." : "Your Sajra profile will appear in the public participants list."}</p>{participantError ? <p className="notice danger" role="alert">{participantError}</p> : null}{participantError ? <button className="btn" type="button" disabled={participantBusy} onClick={() => void saveParticipant("")}>{participantBusy ? "Submitting..." : "Try again"}</button> : null}</div> : <form className="sajra-daily-participant-entry" onSubmit={(event) => { event.preventDefault(); void saveParticipant(); }}>
-      <label className="sr-only" htmlFor={`sajra-daily-name-${activity.id}`}>Your name</label>
-      <input id={`sajra-daily-name-${activity.id}`} className="field" required maxLength={80} value={participantName} onChange={(event) => setParticipantName(event.target.value)} placeholder="Enter your name" disabled={Boolean(activity.myParticipant) || participantBusy} />
+    {participantSaved || finalParticipant ? null : member ? <div className="sajra-daily-participant-entry"><p>{participantBusy ? "Saving your Sajra result..." : "Your Sajra profile will appear in the results."}</p>{participantError ? <p className="notice danger" role="alert">{participantError}</p> : null}{participantError ? <button className="btn" type="button" disabled={participantBusy} onClick={() => void saveParticipant("", member)}>{participantBusy ? "Saving..." : "Try again"}</button> : null}</div> : <form className="sajra-daily-participant-entry" onSubmit={(event) => void submitParticipant(event)}>
+      <label htmlFor={`sajra-daily-type-${activity.id}`}>Participant type</label>
+      <select id={`sajra-daily-type-${activity.id}`} className="field" required value={participantType} onChange={(event) => { setParticipantType(event.target.value as "" | "guest" | "family_member"); setParticipantError(""); }} disabled={participantBusy}>
+        <option value="">Choose participant type</option><option value="guest">Guest</option><option value="family_member">Family Member</option>
+      </select>
+      {participantType === "guest" ? <><label className="sr-only" htmlFor={`sajra-daily-name-${activity.id}`}>Guest name</label><input id={`sajra-daily-name-${activity.id}`} className="field" required minLength={2} maxLength={80} value={participantName} onChange={(event) => setParticipantName(event.target.value)} placeholder="Enter guest name" disabled={participantBusy} /></> : null}
+      {participantType === "family_member" ? <><label htmlFor={`sajra-daily-member-id-${activity.id}`}>Sajra ID</label><input id={`sajra-daily-member-id-${activity.id}`} className="field" required autoComplete="username" value={memberUniqueId} onChange={(event) => setMemberUniqueId(event.target.value)} placeholder="Enter Sajra ID (for example, S00128)" disabled={participantBusy} /><label htmlFor={`sajra-daily-member-password-${activity.id}`}>Member password</label><input id={`sajra-daily-member-password-${activity.id}`} className="field" required type="password" autoComplete="current-password" value={memberPassword} onChange={(event) => setMemberPassword(event.target.value)} placeholder="Enter member password" disabled={participantBusy} /></> : null}
       {participantError ? <p className="notice danger" role="alert">{participantError}</p> : null}
-      <button className="btn" type="submit" disabled={participantBusy || !participantName.trim()}>{participantBusy ? "Submitting..." : "Submit name"}</button>
+      <button className="btn" type="submit" disabled={participantBusy || !participantType || participantType === "guest" && participantName.trim().length < 2 || participantType === "family_member" && !(memberUniqueId.trim() && memberPassword)}>{participantBusy ? "Saving result..." : "Submit and show result"}</button>
     </form>}
+
   </div>;
   if (isClosed) return <p className="sajra-daily-result">{ur ? "Quiz is closed." : "This quiz is closed."}</p>;
   const question = questions[index];
   return <div className="sajra-daily-runner" aria-live="polite">
-    <div className="sajra-daily-progress-head"><span>{ur ? `Question ${index + 1} / ${questions.length}` : `Question ${index + 1} of ${questions.length}`}</span><strong>{activity.myStatus === "in_progress" ? "In progress · resumes automatically" : activity.myStatus === "completed" ? "Completed" : "Not started"}</strong></div>
+    <div className="sajra-daily-progress-head"><span>{ur ? `Question ${index + 1} / ${questions.length}` : `Question ${index + 1} of ${questions.length}`}</span><strong>{activity.myStatus === "in_progress" ? "In progress - resumes automatically" : activity.myStatus === "completed" ? "Completed" : "Not started"}</strong></div>
     <div className="sajra-daily-progress"><span style={{ width: `${((index + 1) / questions.length) * 100}%` }} /></div>
     <div className="sajra-daily-question-step" key={`${activity.id}-${index}`}>
       <h4>{question.prompt}</h4>
       <div className="sajra-daily-options">{question.options.map((option, choiceIndex) => {
-        const isCorrectAnswer = activity.resultAnnounced && question.correctIndex === choiceIndex;
         const isSelectedAnswer = selected === choiceIndex;
-        return <button className={`sajra-daily-option sajra-daily-answer${isSelectedAnswer ? " is-selected" : ""}${isCorrectAnswer ? " is-correct" : ""}`} key={`${index}-${choiceIndex}`} type="button" disabled={busy} onClick={() => choose(choiceIndex)}><span className="sajra-daily-answer-mark" aria-hidden="true">{isCorrectAnswer ? "\u2713" : isSelectedAnswer ? "?" : ""}</span><span>{option}</span>{isCorrectAnswer ? <strong className="sajra-daily-answer-result">Correct answer</strong> : null}</button>;
+        const isCorrectAnswer = activity.resultAnnounced && question.correctIndex === choiceIndex || Boolean(feedback && !feedback.error && feedback.correct && isSelectedAnswer);
+        const isWrongAnswer = Boolean(feedback && !feedback.error && feedback.correct === false && isSelectedAnswer);
+        const resultLabel = feedback && !feedback.error && isSelectedAnswer ? (feedback.correct ? "Correct answer" : "Wrong answer") : isCorrectAnswer && activity.resultAnnounced ? "Correct answer" : "";
+        return <button className={`sajra-daily-option sajra-daily-answer${isSelectedAnswer ? " is-selected" : ""}${isCorrectAnswer ? " is-correct" : ""}${isWrongAnswer ? " is-wrong" : ""}`} key={`${index}-${choiceIndex}`} type="button" disabled={busy || Boolean(feedback && !feedback.error)} onClick={() => choose(choiceIndex)} aria-pressed={isSelectedAnswer}><span className="sajra-daily-answer-mark" aria-hidden="true">{isCorrectAnswer ? "\u2713" : isWrongAnswer ? "\u00d7" : ""}</span><span>{option}</span>{resultLabel ? <strong className="sajra-daily-answer-result">{resultLabel}</strong> : null}</button>;
       })}</div>
-      {feedback ? <p className="sajra-daily-feedback is-error" role="alert">{feedback.error}</p> : null}
-      <div className="actions-row"><button className="btn sajra-daily-submit" type="button" disabled={busy || selected === null} onClick={() => void submitAnswer()}>{busy ? "Saving answer..." : index === questions.length - 1 ? "Confirm and finish" : "Confirm answer"}</button><span className="sajra-daily-cycle-note">You can change your choice before confirming.</span></div>
+      {feedback?.error ? <p className="sajra-daily-feedback is-error" role="alert">{feedback.error}</p> : null}
     </div>
   </div>;
 }
 
-function DailyAdminParticipantSummary({ participants }: { participants: DailyParticipant[] }) {
-  const counts = { completed: participants.filter((entry) => entry.status === "completed").length, in_progress: participants.filter((entry) => entry.status === "in_progress").length, not_started: participants.filter((entry) => entry.status === "not_started").length };
-  return <div className="sajra-daily-participant-summary" aria-label="Participant status counts"><div><strong>{counts.completed}</strong><span>Completed</span></div><div><strong>{counts.in_progress}</strong><span>In progress</span></div><div><strong>{counts.not_started}</strong><span>Members not started</span></div></div>;
+function DailyFinalWinners({ participants, questionCount }: { participants: DailyParticipant[]; questionCount: number }) {
+  const rankedParticipants = dailyWinnerCandidates(participants);
+  const medals = ["\u{1F947}", "\u{1F948}", "\u{1F949}"];
+  const distinctScores = [...new Set(rankedParticipants.map((participant) => Number(participant.score)))];
+  return <section className="sajra-daily-final-winners" aria-labelledby="sajra-daily-final-title"><h4 id="sajra-daily-final-title">Leaderboard</h4>{rankedParticipants.length ? <ol>{rankedParticipants.map((entry, index) => {
+    const rank = distinctScores.indexOf(Number(entry.score)) + 1;
+    return <li className={rank <= 3 ? `is-place-${rank}` : "is-place-other"} key={entry.id}><span className="sajra-daily-rank" aria-label={`Rank ${rank}`}>{rank}.</span>{medals[rank - 1] ? <span className="sajra-daily-medal" aria-hidden="true">{medals[rank - 1]}</span> : null}<strong>{entry.displayName}</strong><span>{entry.uniqueId ? `Sajra ID: ${entry.uniqueId}` : "Guest"}</span><b>Score: {entry.score} / {questionCount}</b></li>;
+  })}</ol> : <p>No participant results were recorded for this challenge.</p>}</section>;
 }
-
-function DailyParticipantList({ participants, isStaff, resultsVisible, busyId, onDelete, onNotify }: { participants: DailyParticipant[]; isStaff: boolean; resultsVisible: boolean; busyId: string; onDelete: (participant: DailyParticipant) => void; onNotify: (participant: DailyParticipant) => void }) {
-  const rankedParticipants = [...participants].sort((left, right) => Number(right.score ?? -1) - Number(left.score ?? -1) || left.displayName.localeCompare(right.displayName));
-  return <section className="sajra-daily-participants" aria-labelledby="sajra-daily-participants-title">
-    <div className="sajra-daily-participants-head"><h4 id="sajra-daily-participants-title">{isStaff ? "Participant status" : "Leaderboard"}</h4><span>{participants.length}</span></div>
-    {rankedParticipants.length ? <ol>{rankedParticipants.map((participant) => {
-      const currentRank = 1 + rankedParticipants.filter((entry) => entry.score !== null && participant.score !== null && entry.score > participant.score).length;
-      const medal = currentRank === 1 ? "??" : currentRank === 2 ? "??" : currentRank === 3 ? "??" : null;
-      const rankLabel = currentRank === 1 ? "1st place, Gold" : currentRank === 2 ? "2nd place, Silver" : currentRank === 3 ? "3rd place, Bronze" : `Position ${currentRank}`;
-      const statusLabel = participant.status === "in_progress" ? "In progress" : participant.status === "not_started" ? "Not started" : "Completed";
-      return <li className={currentRank <= 3 ? `is-top-rank is-rank-${currentRank}` : undefined} key={participant.id}>
-      {!isStaff && resultsVisible ? <span className={`sajra-daily-participant-rank${medal ? " has-medal" : ""}`} aria-label={rankLabel}><strong>{currentRank}.</strong>{medal ? <span aria-hidden="true">{medal}</span> : null}</span> : null}
-      <div className="sajra-daily-participant-info"><strong>{participant.displayName}</strong>{participant.uniqueId ? <span className="sajra-daily-member-id">Sajra ID: {participant.uniqueId}</span> : <span className="sajra-daily-guest-tag">Guest</span>}<small>{isStaff ? statusLabel : `Score: ${participant.score ?? "—"} / ${participant.questionCount}`}</small></div>
-      {isStaff && /^[0-9a-f-]{36}$/i.test(participant.id) ? <div className="sajra-daily-participant-actions"><button className="btn-ghost sajra-daily-participant-notify" type="button" disabled={busyId === participant.id || participant.status !== "completed"} onClick={() => onNotify(participant)}>{busyId === participant.id ? "Sending..." : "Private update"}</button><button className="btn-ghost danger sajra-daily-participant-delete" type="button" disabled={busyId === participant.id} onClick={() => onDelete(participant)}>{busyId === participant.id ? "Deleting..." : "Delete"}</button></div> : null}
-    </li>;
-    })}</ol> : <p className="sajra-daily-participants-empty">No completed entries yet.</p>}
-  </section>;
-}
-
-function DailyFinalWinners({ winner, participants, questionCount }: { winner: DailyParticipant | null; participants: DailyParticipant[]; questionCount: number }) {
-  const ranked = dailyWinnerCandidates(participants);
-  return <section className="sajra-daily-final-winners" aria-labelledby="sajra-daily-final-title"><h4 id="sajra-daily-final-title">Final results</h4>{winner ? <ol><li><strong>{winner.displayName}</strong>{winner.uniqueId ? <span>Sajra ID: {winner.uniqueId}</span> : <span>Guest</span>}<b>Winner · Score: {winner.score} / {questionCount}</b></li></ol> : ranked.length ? <p>Results announced. Admin did not select a winner.</p> : <p>No participant results were recorded for this challenge.</p>}</section>;
-}
-
 export function SajraDailyPreview({ language, onOpen, member, isStaff = false }: { language: Language; onOpen: () => void; member?: DailyMemberIdentity; isStaff?: boolean }) {
   const [activity, setActivity] = useState<DailyItem | null>(() => currentDailyActivity(readDailyCache(dailyCacheKey(member, false))?.activities ?? []));
   const [dismissedKey, setDismissedKey] = useState(() => { try { return localStorage.getItem("sajra-daily-dismissed-challenge-v1") ?? ""; } catch { return ""; } });

@@ -3682,6 +3682,13 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .sajra-daily-admin-stat span { color: var(--muted); font-size: .84rem; font-weight: 650; }
 .sajra-daily-admin-stat strong { color: var(--text); font-size: 1.5rem; line-height: 1; }
 .sajra-daily-question-list, .sajra-daily-final-winners { display: grid; gap: 10px; min-width: 0; padding-top: 14px; border-top: 1px solid var(--border); }
+.sajra-daily-admin-participants { display: grid; gap: 10px; min-width: 0; padding-top: 14px; border-top: 1px solid var(--border); }
+.sajra-daily-admin-participants h4 { margin: 0; color: var(--ink); font-family: "Playfair Display", Georgia, serif; font-size: 1.08rem; }
+.sajra-daily-admin-participants > p { margin: 0; color: var(--muted); }
+.sajra-daily-admin-participants ol { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.sajra-daily-admin-participants li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-strong); }
+.sajra-daily-admin-participants li span, .sajra-daily-admin-participants li small { color: var(--muted); }
+.sajra-daily-admin-participants li b { margin-inline-start: auto; color: var(--accent-strong, var(--accent)); }
 .sajra-daily-question-list h4, .sajra-daily-final-winners h4 { margin: 0; color: var(--ink); font-family: "Playfair Display", Georgia, serif; font-size: 1.08rem; }
 .sajra-daily-question-list ol, .sajra-daily-final-winners ol { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .sajra-daily-question-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; padding: 11px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-strong); }
@@ -3703,6 +3710,12 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .sajra-daily-append-form small { color: var(--muted); line-height: 1.45; }
 .sajra-daily-final-winners > p { margin: 0; color: var(--muted); }
 .sajra-daily-final-winners li { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 14px; padding: 11px 12px; border: 1px solid color-mix(in oklab, #d6a72c 48%, var(--border)); border-radius: 10px; background: color-mix(in oklab, #f3cf68 10%, var(--surface-strong)); }
+.sajra-daily-final-winners li .sajra-daily-medal { color: inherit; font-size: 1.5rem; line-height: 1; }
+.sajra-daily-rank { min-width: 1.4em; color: var(--ink); font-weight: 750; }
+.sajra-daily-final-winners li.is-place-1 { border-color: color-mix(in oklab, #d6a72c 55%, var(--border)); background: color-mix(in oklab, #f3cf68 12%, var(--surface-strong)); }
+.sajra-daily-final-winners li.is-place-2 { border-color: color-mix(in oklab, #9aa7b7 52%, var(--border)); background: color-mix(in oklab, #aeb8c5 10%, var(--surface-strong)); }
+.sajra-daily-final-winners li.is-place-3 { border-color: color-mix(in oklab, #b97846 48%, var(--border)); background: color-mix(in oklab, #c78a5b 9%, var(--surface-strong)); }
+.sajra-daily-final-winners li.is-place-other { border-color: var(--border); background: var(--surface-strong); }
 .sajra-daily-final-winners li span { color: var(--muted); }
 .sajra-daily-final-winners li b { margin-inline-start: auto; color: var(--accent-strong, var(--accent)); }
 .admin-gallery-approval-card { display: grid; gap: 12px; }
