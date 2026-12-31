@@ -4197,3 +4197,50 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .accessibility-settings .field { width: min(210px, 55%); }
 .accessibility-motion-toggle { justify-content: flex-start !important; }
 .accessibility-motion-toggle input { width: 18px; height: 18px; accent-color: var(--accent-strong); }
+
+/* Shared motion for route changes, lists, dialogs, and feedback states. */
+.app-page-transition { animation: app-page-enter 180ms cubic-bezier(.2, .7, .25, 1) both; }
+@keyframes app-page-enter { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+button, [role="button"] { -webkit-tap-highlight-color: transparent; }
+button:active:not(:disabled), [role="button"]:active { transform: scale(.98); }
+:where(button, a, input, select, textarea, [tabindex]):focus-visible { outline: 3px solid color-mix(in oklab, var(--accent) 78%, white); outline-offset: 3px; }
+
+.sync-toast { animation: app-toast-enter 180ms cubic-bezier(.2, .7, .25, 1) both; }
+@keyframes app-toast-enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+.app-page-transition .list > :nth-child(-n + 5),
+.app-page-transition .sajra-daily-card:nth-child(-n + 5),
+.app-page-transition :is(.card-grid, .member-grid, .gallery-grid, .stat-grid, .sajra-daily-list) > :nth-child(-n + 5) {
+  animation: app-row-enter 300ms cubic-bezier(.2, .75, .25, 1) both;
+}
+.app-page-transition .list > :nth-child(2), .app-page-transition .sajra-daily-card:nth-child(2), .app-page-transition :is(.card-grid, .member-grid, .gallery-grid, .stat-grid, .sajra-daily-list) > :nth-child(2) { animation-delay: 45ms; }
+.app-page-transition .list > :nth-child(3), .app-page-transition .sajra-daily-card:nth-child(3), .app-page-transition :is(.card-grid, .member-grid, .gallery-grid, .stat-grid, .sajra-daily-list) > :nth-child(3) { animation-delay: 90ms; }
+.app-page-transition .list > :nth-child(4), .app-page-transition .sajra-daily-card:nth-child(4), .app-page-transition :is(.card-grid, .member-grid, .gallery-grid, .stat-grid, .sajra-daily-list) > :nth-child(4) { animation-delay: 135ms; }
+.app-page-transition .list > :nth-child(5), .app-page-transition .sajra-daily-card:nth-child(5), .app-page-transition :is(.card-grid, .member-grid, .gallery-grid, .stat-grid, .sajra-daily-list) > :nth-child(5) { animation-delay: 180ms; }
+@keyframes app-row-enter { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
+
+.modal-backdrop { animation: app-backdrop-enter 160ms ease-out both; }
+.modal-backdrop .modal-card { animation: app-modal-enter 220ms cubic-bezier(.2, .75, .25, 1) both; }
+@keyframes app-backdrop-enter { from { opacity: 0; } to { opacity: 1; } }
+@keyframes app-modal-enter { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+
+.notice.success { animation: app-success-enter 220ms cubic-bezier(.2, .75, .25, 1) both; }
+.notice.danger { animation: app-error-nudge 220ms ease-out both; }
+@keyframes app-success-enter { from { opacity: 0; transform: scale(.985); } to { opacity: 1; transform: scale(1); } }
+@keyframes app-error-nudge { 25% { transform: translateX(-2px); } 65% { transform: translateX(2px); } to { transform: translateX(0); } }
+
+.loading-shimmer { overflow: hidden; background-image: linear-gradient(105deg, transparent 25%, color-mix(in oklab, var(--accent) 12%, transparent) 48%, transparent 72%); background-size: 220% 100%; animation: app-loading-shimmer 1.35s linear infinite; }
+@keyframes app-loading-shimmer { to { background-position: -220% 0; } }
+
+@media (hover: none) {
+  .stat-card:hover, .card:hover, .member-card:hover, .gallery-card:hover, .btn:hover, .btn-ghost:hover { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-page-transition, .sync-toast, .app-page-transition .list > :nth-child(-n + 5),
+  .app-page-transition .sajra-daily-card:nth-child(-n + 5),
+  .app-page-transition :is(.card-grid, .member-grid, .gallery-grid, .stat-grid, .sajra-daily-list) > :nth-child(-n + 5),
+  .modal-backdrop, .modal-backdrop .modal-card, .notice.success, .notice.danger, .loading-shimmer { animation: none; }
+  button:active:not(:disabled), [role="button"]:active { transform: none; }
+}

@@ -530,7 +530,7 @@ export function FamilyReels({language,onClose,onOpenMember}:{language:"en"|"ur";
         {commentPhotoId===photo.id?<section className="family-reels-comments" aria-label="Photo comments" onClick={event=>event.stopPropagation()}>
           <header><strong>Comments</strong><button type="button" aria-label="Close comments" onClick={()=>setCommentPhotoId(null)}>{"×"}</button></header>
           {commentsError?<p className="family-reels-comment-error" role="alert">{commentsError}</p>:null}
-          <div className="family-reels-comment-list">{commentsLoading?<p>Loading comments...</p>:comments.length?comments.map(comment=><article key={comment.id}><strong>{comment.author}</strong><span>{comment.body}</span></article>):<p>No comments yet.</p>}</div>
+          <div className="family-reels-comment-list">{commentsLoading?<p className="loading-shimmer" role="status">Loading comments...</p>:comments.length?comments.map(comment=><article key={comment.id}><strong>{comment.author}</strong><span>{comment.body}</span></article>):<p>No comments yet.</p>}</div>
           <form onSubmit={event=>void postComment(event)}><input value={commentDraft} maxLength={500} onChange={event=>setCommentDraft(event.target.value)} placeholder="Add a comment..." aria-label="Add a comment"/><button type="submit" disabled={commentBusy||!commentDraft.trim()}>{commentBusy?"Posting...":"Post"}</button></form>
         </section>:null}
       </article>,

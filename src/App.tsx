@@ -1085,7 +1085,12 @@ export default function App() {
     try { const value = Number(localStorage.getItem("sajra-accessibility-text-scale")); return [1, 1.1, 1.2].includes(value) ? value : 1; } catch { return 1; }
   });
   const [reduceMotion, setReduceMotion] = useState(() => {
-    try { return localStorage.getItem("sajra-accessibility-reduce-motion") === "true"; } catch { return false; }
+    try {
+      const savedPreference = localStorage.getItem("sajra-accessibility-reduce-motion");
+      return savedPreference === null
+        ? window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false
+        : savedPreference === "true";
+    } catch { return false; }
   });
   useEffect(() => {
     document.documentElement.style.setProperty("--app-font-scale", String(textScale));
@@ -4853,7 +4858,7 @@ export default function App() {
               <article className="card donation-summary-card"><span>{language === "ur" ? "اس ماہ" : "Confirmed this month"}</span><strong>₹{formatNumber(monthDonationAmount, language)}</strong></article>
               <article className="card donation-summary-card"><span>{language === "ur" ? "زیرِ تصدیق" : "Pending review"}</span><strong>{formatNumber(pendingDonations.length, language)} · ₹{formatNumber(pendingDonationAmount, language)}</strong></article>
             </div>
-            {syncStatus === "loading" ? <div className="card donation-sync-state" role="status">{language === "ur" ? "عطیات لوڈ ہو رہے ہیں…" : "Loading donation records…"}</div> : null}
+            {syncStatus === "loading" ? <div className="card donation-sync-state loading-shimmer" role="status">{language === "ur" ? "عطیات لوڈ ہو رہے ہیں…" : "Loading donation records…"}</div> : null}
             {syncStatus === "error" ? <div className="notice danger donation-sync-state" role="alert"><span>{language === "ur" ? "کلاؤڈ سے رابطہ نہیں ہوا؛ محفوظ مقامی ریکارڈ دکھ رہے ہیں۔" : "Could not refresh cloud data. Showing saved records."}</span><button className="btn-ghost" type="button" onClick={() => void refreshFromSupabase(true)}>{language === "ur" ? "دوبارہ کوشش" : "Retry"}</button></div> : null}
             <div className="donation-admin-toolbar">
               <label className="donation-admin-search"><span className="sr-only">Search donations by member or reference</span><input className="field" type="search" value={donationSearch} onChange={(event) => setDonationSearch(event.target.value)} placeholder={language === "ur" ? "نام، سجرہ ID یا حوالہ تلاش کریں" : "Search member, Sajra ID or reference"} /></label>
@@ -4928,7 +4933,7 @@ export default function App() {
             <label><span className="sr-only">{t(language, "logToDateLabel")}</span><input className="field" type="date" aria-label={t(language, "logToDateLabel")} value={logsTo} min={logsFrom || undefined} onChange={(event) => setLogsTo(event.target.value)} /></label>
             {(logsSearch || logsType !== "all" || logsFrom || logsTo) ? <button className="btn-ghost" type="button" onClick={() => { setLogsSearch(""); setLogsType("all"); setLogsFrom(""); setLogsTo(""); }}>{t(language, "clearFiltersButton")}</button> : null}
           </div>
-          {memberLoginHistoryLoading ? <div className="empty">{t(language, "loadingLabel")}</div> : null}
+          {memberLoginHistoryLoading ? <div className="empty loading-shimmer" role="status">{t(language, "loadingLabel")}</div> : null}
           {memberLoginHistoryError ? <div className="notice danger">{memberLoginHistoryError}</div> : null}
           {combinedLogs.length ? <div className="list">
             {pagedLogs.map((entry) => (
@@ -4982,7 +4987,7 @@ export default function App() {
         sectionBody = !supabaseConfigured ? (
           <div className="empty">{t(language, "analyticsOfflineHint")}</div>
         ) : visitStatsLoading && !visitStats ? (
-          <div className="empty">{t(language, "loadingLabel")}</div>
+          <div className="empty loading-shimmer" role="status">{t(language, "loadingLabel")}</div>
         ) : visitStatsError ? (
           <div className="notice danger">{visitStatsError}</div>
         ) : (
@@ -6140,7 +6145,12 @@ export default function App() {
 
       {mobileNavOpen && !isNativeApp ? <div className="nav-backdrop" onClick={() => setMobileNavOpen(false)} /> : null}
 
-      {content}
+      <div
+        key={`${route.page}${route.page === "admin" ? `-${adminSection}` : ""}`}
+        className="app-page-transition"
+      >
+        {content}
+      </div>
       {!isOnline ? <div className="offline-cache-banner" role="status"><strong>{language === "ur" ? "آف لائن موڈ" : "Offline mode"}</strong><span>{language === "ur" ? "محفوظ شدہ خاندانی معلومات دکھائی جا رہی ہیں؛ رابطہ واپس آنے پر مطابقت ہو جائے گی۔" : "Showing saved family data. Changes will sync when the connection returns."}</span></div> : null}
       {isNativeApp ? <nav className="native-bottom-bar" aria-label={language === "ur" ? "ایپ نیویگیشن" : "App navigation"}>
         <button type="button" className={`native-bottom-item native-bottom-home${route.page === "home" ? " active" : ""}`} aria-label={language === "ur" ? "ہوم" : "Home"} title={language === "ur" ? "ہوم" : "Home"} onClick={() => navigate({ page: "home" })}>
