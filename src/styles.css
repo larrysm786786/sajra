@@ -3682,6 +3682,7 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .sajra-daily-admin-stat span { color: var(--muted); font-size: .84rem; font-weight: 650; }
 .sajra-daily-admin-stat strong { color: var(--text); font-size: 1.5rem; line-height: 1; }
 .sajra-daily-question-list, .sajra-daily-final-winners { display: grid; gap: 10px; min-width: 0; padding-top: 14px; border-top: 1px solid var(--border); }
+.sajra-daily-final-winners { padding-top: 0; border-top: 0; }
 .sajra-daily-admin-participants { display: grid; gap: 10px; min-width: 0; padding-top: 14px; border-top: 1px solid var(--border); }
 .sajra-daily-admin-participants h4 { margin: 0; color: var(--ink); font-family: "Playfair Display", Georgia, serif; font-size: 1.08rem; }
 .sajra-daily-admin-participants > p { margin: 0; color: var(--muted); }
