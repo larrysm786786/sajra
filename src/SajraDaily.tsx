@@ -423,7 +423,7 @@ function DailyQuizRunner({ activity, language, isClosed = false, member, onCompl
   const firstUnanswered = batch.questionIndices.findIndex((questionIndex) => !progressAnswers.some((entry) => entry.questionIndex === questionIndex));
   const [index, setIndex] = useState(firstUnanswered < 0 ? questions.length : firstUnanswered);
   const [selected, setSelected] = useState<number | null>(() => progressAnswers.find((entry) => entry.questionIndex === batch.questionIndices[firstUnanswered])?.answerIndex ?? null);
-  const [score] = useState(() => saved.filter((entry) => entry.correct === true).length);
+  const score = progressAnswers.filter((entry) => entry.correct === true).length;
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ error?: string; correct?: boolean } | null>(null);
   const [participantName, setParticipantName] = useState(activity.myParticipant?.displayName ?? readGuestName());
@@ -436,6 +436,7 @@ function DailyQuizRunner({ activity, language, isClosed = false, member, onCompl
   const [participantBusy, setParticipantBusy] = useState(false);
   const [participantError, setParticipantError] = useState("");
   const participantLock = useRef(false);
+  const participantAutoSaveStarted = useRef(false);
   const attemptStarted = useRef(false);
   const timer = useRef<number | null>(null);
   useEffect(() => () => { if (timer.current !== null) window.clearTimeout(timer.current); }, []);
@@ -475,6 +476,11 @@ function DailyQuizRunner({ activity, language, isClosed = false, member, onCompl
     } catch (reason) { setParticipantError(reason instanceof Error ? reason.message : "Could not add your result to the public list."); }
     finally { participantLock.current = false; setParticipantBusy(false); }
   }
+  useEffect(() => {
+    if (!member || isClosed || activity.myParticipant || participantSaved || index < questions.length || participantAutoSaveStarted.current) return;
+    participantAutoSaveStarted.current = true;
+    void saveParticipant("", member);
+  }, [member?.memberId, member?.memberToken, isClosed, activity.myParticipant?.id, participantSaved, index, questions.length]);
   async function submitParticipant(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (participantType === "guest") { await saveParticipant(participantName); return; }
@@ -562,7 +568,7 @@ function DailyFinalWinners({ participants, questionCount }: { participants: Dail
   const distinctScores = [...new Set(rankedParticipants.map((participant) => Number(participant.score)))];
   return <section className="sajra-daily-final-winners" aria-labelledby="sajra-daily-final-title"><h4 id="sajra-daily-final-title">Leaderboard</h4>{rankedParticipants.length ? <ol>{rankedParticipants.map((entry, index) => {
     const rank = distinctScores.indexOf(Number(entry.score)) + 1;
-    return <li className={rank <= 3 ? `is-place-${rank}` : "is-place-other"} key={entry.id}><span className="sajra-daily-rank" aria-label={`Rank ${rank}`}>{rank}.</span>{medals[rank - 1] ? <span className="sajra-daily-medal" aria-hidden="true">{medals[rank - 1]}</span> : null}<strong>{entry.displayName}</strong><span>{entry.uniqueId ? `Sajra ID: ${entry.uniqueId}` : "Guest"}</span><b>Score: {entry.score} / {questionCount}</b></li>;
+    return <li className={rank <= 3 ? `is-place-${rank}` : "is-place-other"} key={entry.id}><span className="sajra-daily-rank" aria-label={`Rank ${rank}`}>{rank}.</span>{medals[rank - 1] ? <span className="sajra-daily-medal" aria-hidden="true">{medals[rank - 1]}</span> : null}<strong>{entry.displayName}</strong><span>{entry.uniqueId ? `Sajra ID: ${entry.uniqueId}` : "Guest"}</span><b>Score: {entry.score} / {entry.questionCount ?? questionCount}</b></li>;
   })}</ol> : <p>No participant results were recorded for this challenge.</p>}</section>;
 }
 export function SajraDailyPreview({ language, onOpen, member, isStaff = false }: { language: Language; onOpen: () => void; member?: DailyMemberIdentity; isStaff?: boolean }) {

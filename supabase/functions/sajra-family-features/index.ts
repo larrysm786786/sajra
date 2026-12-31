@@ -537,13 +537,14 @@ Deno.serve(async (req) => {
       const dailyBatch = item.kind === "quiz" ? dailyQuestionBatch(questions.length, item.starts_at, item.duration_days, Date.now(), questions.map((question: any) => Number(question?.batchDay ?? -1))) : null;
       const questionResults = (questionResponses ?? []).filter((entry) => entry.activity_id === item.id);
       const myQuestionResults = (myQuestionResponses ?? []).filter((entry) => entry.activity_id === item.id).map((entry) => ({ questionIndex: entry.question_index, answerIndex: entry.answer_index, ...(resultsVisible ? { correct: entry.is_correct } : {}), cycleNumber: entry.cycle_number }));
-      const activityParticipants = (dailyParticipants ?? []).filter((entry) => entry.activity_id === item.id && (item.kind !== "quiz" || !dailyBatch || (entry.cycle_number === dailyBatch.cycleNumber && entry.batch_day === dailyBatch.dayInCycle)));
-      const myParticipant = activityParticipants.find((entry) => entry.participant_hash === participantHash && (item.kind !== "quiz" || !dailyBatch || entry.batch_day === dailyBatch.dayInCycle));
+      // Keep completed participants from earlier daily batches on the public leaderboard.
+      const activityParticipants = (dailyParticipants ?? []).filter((entry) => entry.activity_id === item.id);
+      const myParticipant = activityParticipants.find((entry) => entry.participant_hash === participantHash && (item.kind !== "quiz" || !dailyBatch || entry.cycle_number === dailyBatch.cycleNumber && entry.batch_day === dailyBatch.dayInCycle));
       if (item.kind === "quiz" && own && myQuestionResults.length === 0) myQuestionResults.push({ questionIndex: 0, answerIndex: own.answer_index, ...(resultsVisible ? { correct: Boolean(own.is_correct) } : {}), cycleNumber: 0 });
       const uniqueQuizParticipants = new Set(questionResults.map((entry) => entry.participant_hash)).size;
       const attempts = (attemptRows ?? []).filter((entry) => entry.activity_id === item.id && (item.kind !== "quiz" || !dailyBatch || entry.cycle_number === dailyBatch.cycleNumber));
       const attemptParticipants: Array<{ id: string; participant_hash?: string; participantType: string; displayName: string; uniqueId: string | null; score: number | null; questionCount: number; completedAt: string | null; startedAt: string | null; status: "not_started" | "in_progress" | "completed" }> = attempts.map((entry) => {
-        const completedEntry = activityParticipants.find((participant) => participant.participant_hash === entry.participant_hash);
+        const completedEntry = activityParticipants.find((participant) => participant.participant_hash === entry.participant_hash && (!dailyBatch || participant.cycle_number === entry.cycle_number && participant.batch_day === entry.batch_day));
         const answeredCount = new Set(questionResults.filter((answer) => answer.participant_hash === entry.participant_hash && (!dailyBatch || answer.cycle_number === dailyBatch.cycleNumber) && (!dailyBatch || dailyBatch.questionIndices.includes(answer.question_index))).map((answer) => answer.question_index)).size;
         const completeByAnswers = Boolean(dailyBatch?.questionIndices.length && answeredCount >= dailyBatch.questionIndices.length);
         return {
