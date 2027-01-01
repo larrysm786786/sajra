@@ -4197,6 +4197,31 @@ html[lang="ur"] .profession-photo-bio { text-align: justify; }
 .accessibility-settings .field { width: min(210px, 55%); }
 .accessibility-motion-toggle { justify-content: flex-start !important; }
 .accessibility-motion-toggle input { width: 18px; height: 18px; accent-color: var(--accent-strong); }
+.account-settings-card { margin-top: 24px; padding: clamp(16px, 2.2vw, 24px); }
+.account-settings-card > h3 { margin: 0 0 14px; }
+.account-settings-card > .form-stack { gap: 14px; }
+.account-settings-card .field { min-height: 48px; }
+.account-settings-card .form-stack > .btn { min-height: 48px; }
+.account-settings-security { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border); }
+.account-settings-security > h3 { margin: 0 0 8px; }
+.account-settings-security > .hint { margin: 0 0 14px; }
+.accessibility-settings > .accessibility-text-size { min-height: 48px; }
+.accessibility-text-size .field { min-height: 48px; }
+@media (max-width: 600px) {
+  .accessibility-settings { gap: 10px; margin: 14px 0; padding: 14px; }
+  .accessibility-settings h3 { font-size: 1.12rem; }
+  .accessibility-settings > .accessibility-text-size { gap: 10px; }
+  .accessibility-settings > .accessibility-text-size .field { width: min(54%, 190px); padding-inline: 11px; }
+  .accessibility-motion-toggle { min-height: 44px; }
+  .account-settings-card { margin-top: 18px; padding: 16px; }
+  .account-settings-card > .form-stack { gap: 12px; }
+  .account-profile-editor { gap: 12px; }
+  .account-profile-photo-box { gap: 12px; }
+  .account-photo-picker { min-height: 46px; padding-inline: 12px; }
+  .account-settings-security { margin-top: 20px; padding-top: 16px; }
+  .account-settings-security .admin-form-narrow { max-width: none; }
+  .account-settings-security .form-stack { gap: 10px; }
+}
 
 /* Shared motion for route changes, lists, dialogs, and feedback states. */
 .app-page-transition { animation: app-page-enter 180ms cubic-bezier(.2, .7, .25, 1) both; }

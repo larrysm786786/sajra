@@ -2443,7 +2443,7 @@ export default function App() {
 
   function renderAccountSecuritySettings(): ReactNode {
     return (
-      <div className="card" style={{ marginTop: 24, padding: 20 }}>
+      <div className="card account-settings-card">
         <h3 style={{ marginTop: 0 }}>{t(language, "accountProfileTitle")}</h3>
         <form className="form-stack" onSubmit={handleAccountProfileSubmit}>
           <div className="account-profile-editor">
@@ -2472,7 +2472,7 @@ export default function App() {
           </button>
         </form>
 
-        <div style={{ borderTop: "1px solid var(--border)", marginTop: 24, paddingTop: 20 }}>
+        <div className="account-settings-security">
         <h3 style={{ marginTop: 0 }}>{t(language, "adminNavSecurity")}</h3>
         <p className="hint">{t(language, "changePasswordSubtitle")}</p>
         <div className="admin-form-narrow">
@@ -5054,13 +5054,13 @@ export default function App() {
 
     if (route.page === "settings") {
       return (
-        <section className="section">
+        <section className="section settings-page">
           <span className="eyebrow">{t(language, "eyebrowSettings")}</span>
           <h2 className="section-title" style={{ marginTop: 12 }}>{t(language, "settingsTitle")}</h2>
           <p className="section-subtitle" style={{ marginTop: 12 }}>{Capacitor.isNativePlatform() ? t(language, "settingsSubtitle") : t(language, "changePasswordSubtitle")}</p>
           <section className="card accessibility-settings" aria-labelledby="accessibility-settings-title">
             <h3 id="accessibility-settings-title">{language === "ur" ? "رسائی کی سہولت" : "Accessibility"}</h3>
-            <label><span>{language === "ur" ? "متن کا سائز" : "Text size"}</span><select className="field" value={textScale} onChange={(event) => setTextScale(Number(event.target.value))}><option value="1">{language === "ur" ? "معیاری" : "Standard"}</option><option value="1.1">{language === "ur" ? "بڑا" : "Large"}</option><option value="1.2">{language === "ur" ? "زیادہ بڑا" : "Extra large"}</option></select></label>
+            <label className="accessibility-text-size"><span>{language === "ur" ? "متن کا سائز" : "Text size"}</span><select className="field" value={textScale} onChange={(event) => setTextScale(Number(event.target.value))}><option value="1">{language === "ur" ? "معیاری" : "Standard"}</option><option value="1.1">{language === "ur" ? "بڑا" : "Large"}</option><option value="1.2">{language === "ur" ? "زیادہ بڑا" : "Extra large"}</option></select></label>
             <label className="accessibility-motion-toggle"><input type="checkbox" checked={reduceMotion} onChange={(event) => setReduceMotion(event.target.checked)} /><span>{language === "ur" ? "حرکت کم کریں" : "Reduce motion"}</span></label>
           </section>
           {Capacitor.isNativePlatform() ? <AppUpdaterCard language={language} isAdmin={isAdmin} canReceiveAdminAlerts={isLoggedIn && (isAdmin || userRole === "editor" || userRole === "contributor")} /> : null}
